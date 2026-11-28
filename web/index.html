@@ -2520,7 +2520,7 @@ function flattenPlans(plans){
 }
 // górne granice wpisywanych wartości (bez nich np. 1000000000000 kg zawieszało kalkulator talerzy)
 const MAX_SETS = 20;
-const LIM = {kg:200, reps:100, sec:3600, tKg:200, tReps:100, tSec:3600};
+const LIM = {kg:200, reps:100, sec:3600, tKg:200, tReps:100, tSec:3600, bReps:100};   // bReps (B4): clampSets pilnuje go też w normalize i shareSanitize
 const clampV = (f, v) => v == null || !LIM[f] || !Number.isFinite(+v) ? v : Math.min(LIM[f], Math.max(0, +v));
 const clampSets = sets => Array.isArray(sets) ? sets.map(t => { if (!t || typeof t !== 'object') return t; const o = {...t}; for (const k in LIM) if (k in o) o[k] = clampV(k, o[k]); return o; }) : sets;
 function normalize(s){
@@ -3062,7 +3062,8 @@ function syncShares(){
   for (const c of shareKnown || []) if (!now.has(c)){ shareSent.delete(c); FB.deleteDoc(FB.doc(FB.db, 'shares', c)).catch(() => {}); }
   shareKnown = now;
 }
-// dane z cudzego kodu – nie ufamy im: tylko znane pola, rozsądne długości i limity
+// dane z cudzego kodu – nie ufamy im: tylko znane pola, rozsądne długości i limity.
+// kgAt (B4) celowo nie przechodzi: ciężar autora wygrywałby z historią odbiorcy; bez kgAt odbiorca z historią startuje ze swoich ciężarów, bez historii – z planu.
 function shareSanitize(d){
   if (!d || typeof d !== 'object' || !d.plan || !Array.isArray(d.plan.items)) return null;
   const str = (v, n) => String(v ?? '').slice(0, n);
@@ -3074,7 +3075,6 @@ function shareSanitize(d){
   const items = d.plan.items.filter(it => it && typeof it.exId === 'string').slice(0, 60).map(it => ({
     exId:str(it.exId, 120), mode:it.mode === 'time' ? 'time' : 'reps',
     rest:num(it.rest, 0, LIM.sec, S.settings.restSet), restAfter:num(it.restAfter, 0, LIM.sec, S.settings.restEx), note:str(it.note, 500), ssNext:!!it.ssNext,
-    ...(num(it.kgAt, 1, 1e14, null) != null ? {kgAt:num(it.kgAt, 1, 1e14, null)} : {}),
     sets:clampSets((Array.isArray(it.sets) ? it.sets : []).slice(0, MAX_SETS).filter(t => t && typeof t === 'object')
       .map(t => it.mode === 'time' ? {sec:num(t.sec, 0, LIM.sec, 30), kg:num(t.kg, 0, LIM.kg, null)}
         : {reps:num(t.reps, 0, LIM.reps, 10), kg:num(t.kg, 0, LIM.kg, null), ...(num(t.bReps, 0, LIM.reps, null) != null ? {bReps:num(t.bReps, 0, LIM.reps, null)} : {})}))}));
@@ -3464,8 +3464,8 @@ function vItem(p, it, ii){
     h += `</div><div class="row"><button class="btn sm" data-act="psetAdd" ${R}>${svg('plus','i s')}Dodaj serię</button><span class="muted small">Ciężar: puste = jak ostatnio (za pierwszym razem: masa ciała)</span></div>
       ${sp ? `<p class="muted small" style="margin:0">Superseria: obowiązuje dłuższa z przerw – po rundzie ${fmtRest(ssRest(p.items, ii))}, po całej superserii ${fmtRest(ssRest(p.items, ii, 'restAfter'))}.</p>` : ''}
       <div class="rests">
-        <div><span>Przerwa między seriami</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(it.rest)}</b><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
-        <div><span>Przerwa po ćwiczeniu</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(it.restAfter)}</b><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
+        <div><span>Przerwa między seriami</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(sp ? ssRest(p.items, ii) : it.rest)}</b><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
+        <div><span>Przerwa po ćwiczeniu</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(sp ? ssRest(p.items, ii, 'restAfter') : it.restAfter)}</b><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
       </div>
       <div class="field"><label class="lbl" for="nt-${esc(it.id)}">Notatka</label><input class="input" id="nt-${esc(it.id)}" maxlength="200" data-bind="note" ${R} value="${esc(it.note || '')}" placeholder="np. ustawienie siedziska 4, guma czerwona"></div>
       ${ii < p.items.length - 1 ? `<div class="row"><button class="btn sm" data-act="itemSS" ${R}>${it.ssNext ? 'Rozłącz z następnym' : 'Superseria z następnym'}</button><span class="muted small">${it.ssNext ? 'Robisz je na zmianę, przerwa po obu.' : 'Łączy z ćwiczeniem poniżej: robisz je na zmianę.'}</span></div>` : ''}
@@ -4771,6 +4771,7 @@ function tgtText(x, s){
 function kgStep(exId, kg){ const eq = getEx(exId).equipment; if (eq === 'Hantle') return kg < 10 ? 1 : 2; if (eq === 'Kettlebell') return 4; return 2.5; }
 const PROG_MAX = 0.10;   // E3-04: skok najwyżej ok. 10% ciężaru, ale nie mniejszy niż jeden krok sprzętu
 const PROG_MISSES = 3;   // E3-06: po tylu treningach z rzędu bez kompletu rada, żeby zejść z ciężarem albo powtórzeniami
+const PROG_DROP = 0.05;  // E3-06: proponowane zejście z ciężarem (co najmniej 5%)
 const kg2 = v => Math.round(v * 100) / 100;
 const topKg = sets => Math.max(0, ...sets.map(s => s.kg || 0));
 // Komplet: serie wspólne dla planu i treningu mają co najmniej tyle powtórzeń, ile cel bazowy (tBase; gdy go brak – obecny cel).
@@ -4817,24 +4818,32 @@ function progSuggest(x, last, hist){
   const d = from.map((w, j) => w == null ? null : kg2(sets[j] - w)).filter(v => v != null);
   const delta = d.length && d.every(v => v === d[0]) ? d[0] : null;   // wspólny przyrost wszystkich serii albo null
   const misses = hit ? 0 : progMisses(tgt, hist && hist.length ? hist : [last]);
-  return {hit, kg, rir, next, up, mixed, delta, sets, misses};
+  // E3-06: zejście o co najmniej 5%, w pełnych krokach sprzętu (lekkie hantle: jeden krok bywa większy niż 10%)
+  const drop = w => { const st = kgStep(x.exId, w), v = kg2(w - st * Math.max(1, Math.ceil(w * PROG_DROP / st - 1e-9))); return v > 0 ? v : w; };
+  const down = misses >= PROG_MISSES ? from.map(w => w == null ? null : drop(w)) : null;
+  return {hit, kg, rir, next, up, mixed, delta, sets, misses, down};
 }
 function progHint(x, i, last){
+  if (x.fromPlan) return '';   // ciężar wpisano w planie po ostatnim treningu (kgAt): rada liczona od ostatniego razu cofałaby świadomą zmianę
   const p = progSuggest(x, last, exHistory(x.exId)); if (!p) return '';
-  const open = x.sets.map((s, j) => ({s, j})).filter(o => !o.s.done && p.sets[o.j] != null);
   const at = `${fmtN(p.kg)} kg`;
-  const btn = differ => open.some(differ) ? `<button class="btn sm" data-act="wProg" data-i="${i}" data-wk="${x.key}" data-kg="${p.sets.map(v => v ?? '').join(',')}">Ustaw</button>` : '';
-  // rada „zostań”: „Ustaw” (zawsze, gdy zostały niezrobione serie) wraca do ciężarów z ostatniego razu
-  const stay = txt => `<div class="prog"><span>${txt}</span>${btn(() => true)}</div>`;
+  // „Ustaw” wpisuje ciężary `list` (seria po serii) i jest tylko wtedy, gdy któraś niezrobiona seria ma inny ciężar
+  const btn = (list = p.sets) => x.sets.some((s, j) => !s.done && list[j] != null && Math.abs((s.kg || 0) - list[j]) > 1e-9)
+    ? `<button class="btn sm" data-act="wProg" data-i="${i}" data-wk="${x.key}" data-kg="${list.map(v => v ?? '').join(',')}">Ustaw</button>` : '';
+  // rada „zostań”: „Ustaw” wraca do ciężarów z ostatniego razu
+  const stay = txt => `<div class="prog"><span>${txt}</span>${btn()}</div>`;
   if (p.hit && p.rir === 0) return stay(`Ostatnio komplet przy ${at}, ale bez zapasu (do upadku). Zostań przy tym ciężarze, aż zostanie 1–2 powtórzenia w zapasie.`);
   if (p.hit && !p.up) return stay(`Ostatnio wszystkie powtórzenia przy ${at}, ale następny skok to ponad 10% ciężaru. Najpierw dodaj powtórzenia.`);
   if (p.hit){
-    if (!open.some(o => (o.s.kg || 0) < p.sets[o.j] - 1e-9)) return '';
+    if (!x.sets.some((s, j) => !s.done && p.sets[j] != null && (s.kg || 0) < p.sets[j] - 1e-9)) return '';   // podwyżka już wpisana
     const what = !p.mixed ? `${fmtN(p.next)} kg` : p.delta ? `+${fmtN(p.delta)} kg w każdej serii` : `${p.sets.map(v => v == null ? '–' : fmtN(v)).join(' / ')} kg`;
     const txt = p.rir != null && p.rir >= 3 ? `Ostatnio komplet przy ${at} i jeszcze 3+ w zapasie. Śmiało: <b>${what}</b>.` : `Ostatnio wszystkie powtórzenia przy ${at}. Spróbuj <b>${what}</b>.`;
-    return `<div class="prog up">${svg('up','i s')}<span>${txt}</span>${btn(o => (o.s.kg || 0) < p.sets[o.j] - 1e-9)}</div>`;
+    return `<div class="prog up">${svg('up','i s')}<span>${txt}</span>${btn()}</div>`;
   }
-  if (p.misses >= PROG_MISSES) return stay(`Już ${p.misses} ${pl(p.misses, 'trening', 'treningi', 'treningów')} z rzędu bez kompletu przy ${at}. Weź 5–10% mniej ciężaru albo zmniejsz liczbę powtórzeń w planie.`);
+  if (p.misses >= PROG_MISSES){
+    const dn = p.down.filter(v => v != null), what = dn.every(v => v === dn[0]) ? `${fmtN(dn[0])}\u00a0kg` : `${p.down.map(v => v == null ? '–' : fmtN(v)).join(' / ')}\u00a0kg`;
+    return `<div class="prog"><span>Już ${p.misses} ${pl(p.misses, 'trening', 'treningi', 'treningów')} z rzędu bez kompletu przy ${at}. Weź mniej ciężaru (<b>${what}</b>) albo zmniejsz liczbę powtórzeń w planie.</span>${btn(p.down)}</div>`;
+  }
   return stay(`Ostatnio nie wszystkie powtórzenia przy ${at}. Zostań przy tym ciężarze, aż zrobisz komplet.`);
 }
 const rirTxt = v => v >= 3 ? '3+' : String(v);
@@ -5074,8 +5083,9 @@ function startKg(it, j, last){
 function startWorkoutFrom(p){
   const name = p.name || 'Trening';
   ACTIVE = {id:uid(), folder:FOLDER ? FOLDER.id : null, planId:p.id, dayId:p.id, planName:name, dayName:name, startedAt:Date.now(), timer:null,
-    ex:p.items.map(it => { const last = lastFor(it.exId); return {key:uid(), itemId:it.id, exId:it.exId, mode:it.mode, ssNext:!!it.ssNext, rest:it.rest ?? S.settings.restSet, restAfter:it.restAfter ?? S.settings.restEx, note:it.note || '', pn:it.sets.length,
-      sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, ...(s.bReps != null ? {tBase:s.bReps} : {}), tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:startKg(it, j, last), done:false}))}; })};
+    ex:p.items.map(it => { const last = lastFor(it.exId), fromPlan = !!last && it.kgAt > Date.parse(last.date) && it.sets.some(s => s.kg != null);
+      return {key:uid(), itemId:it.id, exId:it.exId, mode:it.mode, ssNext:!!it.ssNext, ...(fromPlan ? {fromPlan} : {}), rest:it.rest ?? S.settings.restSet, restAfter:it.restAfter ?? S.settings.restEx, note:it.note || '', pn:it.sets.length,
+      sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, ...(Number.isFinite(s.bReps) ? {tBase:s.bReps} : {}), tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:startKg(it, j, last), done:false}))}; })};
   saveActive(); ui.showWorkout = true; ui.wMenu = null; audioUnlock(); requestWake(); render(); renderWorkout();
 }
 function newWorkoutEx(exId){
@@ -5343,7 +5353,10 @@ const ACT = {
   itemMode(el){ const {it} = itemRef(el); const m = el.dataset.mode; if (it.mode === m) return; it.mode = m; it.sets = it.sets.map(s => m === 'time' ? {sec:30, kg:s.kg ?? null} : {reps:10, kg:s.kg ?? null}); commit(); },
   psetAdd(el){ const {it} = itemRef(el); if (it.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = it.sets[it.sets.length - 1]; it.sets.push(l ? {...l} : it.mode === 'time' ? {sec:30, kg:null} : {reps:10, kg:null}); commit(); },
   psetDel(el){ const {it} = itemRef(el); if (it.sets.length <= 1){ toast('Ćwiczenie musi mieć co najmniej jedną serię.'); return; } it.sets.splice(+el.dataset.i, 1); commit(); },
-  restStep(el){ const {it} = itemRef(el); const f = el.dataset.f; it[f] = Math.max(0, Math.min(600, (it[f] ?? 0) + +el.dataset.d)); commit(); },
+  // w superserii przerwa jest wspólna (dłuższa z przerw grupy), więc − i + ustawiają ją wszystkim ćwiczeniom grupy (jak wRest w treningu)
+  restStep(el){ const {p, it} = itemRef(el); if (!it) return; const f = el.dataset.f, i = p.items.indexOf(it), [a, b] = ssRange(p.items, i);
+    const v = Math.max(0, Math.min(600, (b > a ? ssRest(p.items, i, f) : (it[f] ?? 0)) + +el.dataset.d));
+    p.items.slice(a, b + 1).forEach(x => { x[f] = v; }); commit(); },
   itemMove(el){ const {p, it} = itemRef(el); const i = p.items.indexOf(it); if (moveBlock(p.items, i, +el.dataset.dir)) commit(); },
   setFreq(el){ S.settings.perWeek = +el.dataset.v; persist(); render(); },
   setTheme(el){ const v = el.dataset.v; try { if (v === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', v); } catch (e) {} applyTheme(v); $$('.th-seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
@@ -5580,7 +5593,7 @@ const ACT = {
   },
   // „Ustaw” z podpowiedzi: ciężary seria po serii (data-kg = lista dla kolejnych serii; puste = serii nie ruszamy)
   wProg(el){ const x = ACTIVE.ex[+el.dataset.i], list = el.dataset.kg.split(',').map(v => v === '' ? null : +v), set = [];
-    x.sets.forEach((s, j) => { if (!s.done && list[j] != null){ s.kg = list[j]; set.push(list[j]); } }); saveActive(); renderWorkout();
+    x.sets.forEach((s, j) => { if (!s.done && list[j] != null){ s.kg = list[j]; set.push(list[j]); } }); saveActive(); renderWorkout(); if (!set.length) return;
     toast(set.every(v => v === set[0]) ? 'Ustawiono ' + fmtN(set[0]) + ' kg w pozostałych seriach.' : 'Ustawiono ' + set.map(v => fmtN(v)).join(' / ') + ' kg w pozostałych seriach.'); },
   wNoteOpen(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.wnote == null) x.wnote = ''; ui.wNote = x.key; ui.wMenu = null; saveActive(); renderWorkout(); const ta = $(`#wex-${x.key} .wnote`); if (ta) ta.focus(); },
   wAddSet(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = x.sets[x.sets.length - 1] || {}; x.sets.push({tReps:l.tReps ?? null, ...(l.tBase != null ? {tBase:l.tBase} : {}), tKg:l.tKg ?? null, tSec:l.tSec ?? null, reps:l.reps ?? null, kg:l.kg ?? null, sec:l.sec ?? null, done:false}); saveActive(); renderWorkout(); },
@@ -5622,7 +5635,7 @@ const ACT = {
     if (s.ctx === 'w'){
       const x = ACTIVE.ex.find(q => q.key === s.key); if (!x) return;
       const T = ACTIVE.timer; if (T && T.kind === 'work' && ACTIVE.ex[T.i] === x) ACTIVE.timer = null;   // odliczanie serii starego ćwiczenia nie może odhaczyć serii zamiennika
-      const last = lastFor(id); x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null;
+      const last = lastFor(id); x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null; delete x.fromPlan;
       x.sets.forEach((q, j) => { if (q.done) return; q.kg = last && last.sets[j] ? last.sets[j].kg ?? null : null; if (t){ q.sec = q.sec ?? q.tSec ?? 30; } else { q.reps = q.reps ?? q.tReps ?? 10; } });
       saveActive(); sheets.pop(); renderSheet(); renderWorkout();
     } else {

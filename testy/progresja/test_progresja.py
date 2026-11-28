@@ -134,7 +134,7 @@ przypadek('A: komplet liczy się względem celu bazowego; brak celu bazowego = o
   eq(progSuggest(x, h[0], h).misses, 0, 'poniżej wyświetlanego celu, ale komplet bazowy');
 }""")
 
-przypadek('A2: po 3 treningach z rzędu bez kompletu rada 5–10% mniej; zejście z ciężarem zeruje liczenie')(r"""() => {
+przypadek('A2: po 3 treningach z rzędu bez kompletu rada „weź mniej” (co najmniej 5%); zejście z ciężarem zeruje liczenie')(r"""() => {
   const x = X(BAR, [12, 10], [12, 10]), brak = kg => L([kg, 9], [kg, 8]), komplet = L([65, 10], [65, 10]);
   eq(progSuggest(x, brak(65), [brak(65), brak(65)]).misses, 2, 'dwa');
   eq(progSuggest(x, brak(65), [brak(65), brak(65), brak(65)]).misses, 3, 'trzy');
@@ -142,7 +142,7 @@ przypadek('A2: po 3 treningach z rzędu bez kompletu rada 5–10% mniej; zejści
   eq(progSuggest(x, brak(60), [brak(60), brak(65), brak(65), brak(65)]).misses, 1, 'po zejściu z ciężarem liczymy od nowa');
   SESS = [3, 2, 1].map(n => sess('s' + n, `2026-01-0${n}T10:00:00.000Z`, BAR, [[65, 9], [65, 8]]));
   plan(item(BAR, [[12, null, 10], [12, null, 10]])); start();
-  ok(rada().includes('3 treningi z rzędu') && rada().includes('5–10% mniej'), 'rada: ' + rada());
+  ok(rada().includes('3 treningi z rzędu') && rada().includes('Weź mniej ciężaru (60\u00a0kg)'), 'rada: ' + rada());
 }""")
 
 przypadek('A3: cel bazowy ustawia tylko ręczny wpis (z wypełnieniem w dół) i szablon; finishSave go nie zmienia')(r"""() => {
@@ -197,13 +197,65 @@ przypadek('nowe pola: normalize, eksport → import kopii i shareSanitize bez ut
   eq(pola(importSanitize(kopia.state, kopia.sessions).state.plans[0]), chce, 'import kopii');
   FOLDER = {id:'x', name:'Test'};
   const d = JSON.parse(JSON.stringify(sharePayload(normalize(stan).plans[0]))); FOLDER = null;
-  const sh = shareSanitize(d); eq(pola({items:sh.items}), chce, 'shareSanitize');
+  const sh = shareSanitize(d); eq(pola({items:sh.items}), [null, [10, null], null, null], 'shareSanitize (kgAt celowo nie przechodzi, bReps tak)');
   // śmieci z zewnątrz: bez błędu, wartości odrzucone albo przycięte
   const zle = JSON.parse(JSON.stringify(stan));
   zle.plans[0].items[0].kgAt = 'wczoraj'; zle.plans[0].items[0].sets[0].bReps = 999; zle.plans[0].items[0].sets[1].bReps = {x:1};
   const chceZle = [null, [100, null], null, null];
   eq(pola(importSanitize(zle, []).state.plans[0]), chceZle, 'import kopii ze złymi wartościami');
   eq(pola({items:shareSanitize({plan:{name:'x', items:zle.plans[0].items}, custom:[]}).items}), chceZle, 'shareSanitize ze złymi wartościami');
+}""")
+
+przypadek('C1 (przegląd): po 3 treningach bez kompletu „Ustaw” wpisuje mniejszy ciężar, nie ten z ostatniego razu')(r"""() => {
+  SESS = [3, 2, 1].map(n => sess('s' + n, `2026-01-0${n}T10:00:00.000Z`, BAR, [[65, 9], [65, 8]]));
+  plan(item(BAR, [[10, null], [10, null]])); start();
+  ok(rada().includes('60\u00a0kg'), 'rada podaje mniejszy ciężar: ' + rada());
+  ustaw(); eq(pola(), [60, 60], '„Ustaw” = 65 kg − co najmniej 5% w krokach 2,5');
+  ok(!document.querySelector('#workout .prog [data-act="wProg"]'), 'po wpisaniu propozycji przycisku już nie ma');
+  eq(progSuggest(X(DB, 10, 10), L([8, 7], [8, 6]), [L([8, 7], [8, 6]), L([8, 7], [8, 6]), L([8, 7], [8, 6])]).down, [7, 7], 'hantle 8 kg: o jeden krok (1 kg)');
+}""")
+
+przypadek('C2 (przegląd): ciężar wpisany w planie po ostatnim treningu – bez rady, która by go cofała')(r"""() => {
+  SESS = [sess('s1', '2026-01-10T10:00:00.000Z', BAR, [[80, 10], [80, 9], [80, 7]])];
+  const it = item(BAR, [[10, 80], [10, 80], [10, 80]]); plan(it);
+  wpisz(it, 0, 'kg', 70); start();
+  eq(pola(), [70, 70, 70], 'start z planu'); ok(ACTIVE.ex[0].fromPlan === true, 'fromPlan'); eq(rada(), '', 'bez rady');
+  SESS = [sess('s1', '2026-01-10T10:00:00.000Z', BAR, [[80, 10], [80, 10], [80, 10]])]; endWorkout(); start();
+  eq(rada(), '', 'bez „spróbuj 82,5” przy komplecie');
+  endWorkout(); it.kgAt = Date.parse('2026-01-01T10:00:00.000Z'); start();
+  ok(!ACTIVE.ex[0].fromPlan && rada().includes('82,5'), 'kgAt starsze niż trening: zwykła rada: ' + rada());
+}""")
+
+przypadek('C3 (przegląd): udostępniony plan nie przenosi kgAt – odbiorca startuje ze swoich ciężarów')(r"""() => {
+  SESS = [sess('s1', '2026-01-10T10:00:00.000Z', BAR, [[60, 10], [60, 10], [60, 10]])];
+  const d = shareSanitize({from:'Autor', plan:{name:'Od autora', items:[{exId:BAR, mode:'reps', rest:90, restAfter:120, note:'', kgAt:Date.now(), sets:[{reps:5, kg:120, bReps:5}, {reps:5, kg:120}, {reps:5, kg:120}]}]}, custom:[]});
+  ok(!('kgAt' in d.items[0]) && d.items[0].sets[0].bReps === 5, 'kgAt odrzucony, bReps zostaje');
+  S.plans = [{id:'P', name:'Od autora', items:d.items.map(it => ({id:'i1', ...it}))}]; start();
+  eq(pola(), [60, 60, 60], 'start odbiorcy');
+}""")
+
+przypadek('C4 (przegląd): − i + w edytorze planu w superserii zmieniają wspólną przerwę całej grupy')(r"""() => {
+  const a = item(BAR, [[10, 60]], {rest:120, restAfter:90, ssNext:true}), b = {...item(CURL, [[10, 20]], {rest:60, restAfter:150}), id:'it_b'}, c = {...item(CABLE, [[10, 20]], {rest:60}), id:'it_c'};
+  const p = plan(a, b, c);
+  const step = (it, f, d) => ACT.restStep({dataset:{plan:'P', item:it.id, f, d:String(d)}});
+  step(b, 'rest', -15); eq(p.items.map(i => i.rest), [105, 105, 60], 'rest: grupa od wspólnej 120 s, poza grupą bez zmian');
+  step(a, 'restAfter', 15); eq(p.items.map(i => i.restAfter), [165, 165, c.restAfter], 'restAfter: grupa od wspólnej 150 s');
+  step(c, 'rest', 15); eq(c.rest, 75, 'zwykłe ćwiczenie jak dotąd');
+  ui.openItem = 'it_b'; const h = vPlanEditor(p); ui.openItem = null;
+  ok(h.includes(`<b>${fmtRest(105)}</b>`) && h.includes(`<b>${fmtRest(165)}</b>`), 'edytor pokazuje wspólne przerwy');
+}""")
+
+przypadek('C5 (przegląd): normalize przycina bReps (LIM), cel bazowy w treningu tylko liczbowy')(r"""() => {
+  const st = normalize({plans:[{id:'P', name:'x', items:[{id:'i', exId:BAR, mode:'reps', sets:[{reps:10, kg:50, bReps:5000}, {reps:10, kg:50, bReps:'8'}, {reps:10, kg:50, bReps:'abc'}]}]}]});
+  eq(st.plans[0].items[0].sets.map(s => s.bReps), [100, 8, 'abc'], 'normalize');
+  S = st; start(); eq(ACTIVE.ex[0].sets.map(s => s.tBase ?? null), [100, 8, null], 'tBase');
+}""")
+
+przypadek('C6 (przegląd): „Ustaw” przy radzie „zostań” tylko, gdy pola różnią się od propozycji')(r"""() => {
+  SESS = [sess('s1', '2026-01-10T10:00:00.000Z', BAR, [[62.5, 10], [62.5, 9], [62.5, 8]])];
+  plan(item(BAR, [[10, 60], [10, 60], [10, 60]])); start();
+  ok(rada().includes('Zostań') && !document.querySelector('#workout .prog [data-act="wProg"]'), 'pola = ostatni raz: bez przycisku');
+  ACTIVE.ex[0].sets[2].kg = 70; renderWorkout(); ustaw(); eq(pola(), [62.5, 62.5, 62.5], 'inny ciężar: przycisk wraca');
 }""")
 
 przypadek('E3-15: 150 s dla ciężkich wielostawowych w newItem i newWorkoutEx; istniejące plany bez zmian')(r"""() => {
