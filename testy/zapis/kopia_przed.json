@@ -113,12 +113,14 @@
      {
       "exId": "Barbell_Bench_Press_-_Medium_Grip",
       "id": "i1",
+      "kgAt": 1794000000000,
       "mode": "reps",
       "note": "",
       "rest": 90,
       "restAfter": 120,
       "sets": [
        {
+        "bReps": 8,
         "kg": 40,
         "reps": 8
        },
