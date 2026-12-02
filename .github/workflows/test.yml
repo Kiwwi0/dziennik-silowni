@@ -51,6 +51,8 @@ jobs:
           fi
       - name: Test logiki zapisu planów i treningów (Node, bez przeglądarki)
         run: node testy/zapis/test_zapis.js
+      - name: Test logiki progresji i ciężarów startowych (B4, Chromium, sztuczne dane)
+        run: python3 testy/progresja/test_progresja.py
       - name: Test dymny (Chromium i WebKit)
         run: python3 testy/dymny/dymny.py --silniki chromium,webkit --zrzuty testy/dymny/zrzuty
       - name: Test startu offline (prawdziwy service worker i SDK Firebase, Chromium i WebKit)
