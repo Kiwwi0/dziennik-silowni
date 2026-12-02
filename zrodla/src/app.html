@@ -1710,27 +1710,27 @@ function newItem(exId){
    [id ćwiczenia, serie, powtórzenia] albo [id, serie, null, sekundy]. Ciężary puste – wpisujesz swoje. */
 const TEMPLATES = [
   {g:'FBW (całe ciało)', id:'fbw2', name:'FBW · 2 dni w tygodniu', desc:'Dwa treningi całego ciała na zmianę: A i B. Dobry start i przy małej ilości czasu.', days:[
-    ['FBW A', [['Barbell_Squat',4,8], ['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Bent_Over_Barbell_Row',4,8], ['Seated_Dumbbell_Press',3,10], ['Barbell_Curl',3,10], ['Plank',3,null,45]]],
-    ['FBW B', [['Barbell_Deadlift',3,5], ['Incline_Dumbbell_Press',3,10], ['Wide-Grip_Lat_Pulldown',3,10], ['Dumbbell_Lunges',3,10], ['Side_Lateral_Raise',3,12], ['Triceps_Pushdown',3,12], ['Hanging_Leg_Raise',3,12]]]]},
+    ['FBW A', [['Barbell_Squat',4,8], ['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Bent_Over_Barbell_Row',4,8], ['Seated_Dumbbell_Press',3,10], ['Lying_Leg_Curls',2,12], ['Barbell_Curl',2,10], ['Standing_Calf_Raises',3,15], ['Plank',3,null,45]]],
+    ['FBW B', [['Barbell_Deadlift',3,5], ['Incline_Dumbbell_Press',3,10], ['Wide-Grip_Lat_Pulldown',4,10], ['Dumbbell_Lunges',3,10], ['Side_Lateral_Raise',3,12], ['Triceps_Pushdown',3,12], ['Standing_Calf_Raises',3,15], ['Hanging_Leg_Raise',3,12]]]]},
   {g:'FBW (całe ciało)', id:'fbw3', name:'FBW · 3 dni w tygodniu', desc:'Trzy różne treningi całego ciała: A, B, C, np. pon / śr / pt.', days:[
-    ['FBW A', [['Barbell_Squat',4,8], ['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Bent_Over_Barbell_Row',4,8], ['Side_Lateral_Raise',3,12], ['Triceps_Pushdown',3,12], ['Plank',3,null,45]]],
-    ['FBW B', [['Romanian_Deadlift',4,8], ['Standing_Military_Press',4,8], ['Wide-Grip_Lat_Pulldown',4,10], ['Dumbbell_Lunges',3,10], ['Face_Pull',3,15], ['Barbell_Curl',3,10]]],
-    ['FBW C', [['Leg_Press',4,10], ['Incline_Dumbbell_Press',4,10], ['Seated_Cable_Rows',4,10], ['Barbell_Hip_Thrust',3,10], ['Hammer_Curls',3,12], ['Hanging_Leg_Raise',3,12], ['Standing_Calf_Raises',3,15]]]]},
+    ['FBW A', [['Barbell_Squat',4,8], ['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Bent_Over_Barbell_Row',4,8], ['Side_Lateral_Raise',3,12], ['Triceps_Pushdown',3,12], ['Standing_Calf_Raises',3,15], ['Plank',4,null,45]]],
+    ['FBW B', [['Romanian_Deadlift',5,8], ['Standing_Military_Press',4,8], ['Wide-Grip_Lat_Pulldown',4,10], ['Dumbbell_Lunges',3,10], ['Face_Pull',3,15], ['Barbell_Curl',3,10], ['Standing_Calf_Raises',3,15]]],
+    ['FBW C', [['Leg_Press',4,10], ['Incline_Dumbbell_Press',4,10], ['Seated_Cable_Rows',4,10], ['Barbell_Hip_Thrust',3,10], ['Hammer_Curls',3,12], ['Hanging_Leg_Raise',4,12], ['Standing_Calf_Raises',3,15]]]]},
   {g:'Na partie', id:'split3', name:'Partie · 3 dni', desc:'Klatka z tricepsem, plecy z bicepsem, nogi z barkami.', days:[
-    ['Klatka i triceps', [['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Incline_Dumbbell_Press',3,10], ['Cable_Crossover',3,12], ['Dips_-_Triceps_Version',3,10], ['Triceps_Pushdown_-_Rope_Attachment',3,12], ['Cable_Rope_Overhead_Triceps_Extension',3,12]]],
-    ['Plecy i biceps', [['Wide-Grip_Lat_Pulldown',4,10], ['Bent_Over_Barbell_Row',4,8], ['Seated_Cable_Rows',3,10], ['Face_Pull',3,15], ['Barbell_Curl',3,10], ['Hammer_Curls',3,12]]],
-    ['Nogi i barki', [['Barbell_Squat',4,8], ['Romanian_Deadlift',3,10], ['Leg_Extensions',3,12], ['Lying_Leg_Curls',3,12], ['Standing_Military_Press',3,8], ['Side_Lateral_Raise',3,12], ['Standing_Calf_Raises',3,15]]]]},
+    ['Klatka i triceps', [['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Incline_Dumbbell_Press',3,10], ['Dips_-_Triceps_Version',3,10], ['Cable_Crossover',3,12], ['Cable_Rope_Overhead_Triceps_Extension',3,12], ['Standing_Calf_Raises',5,15], ['Cable_Crunch',4,15]]],
+    ['Plecy i biceps', [['Wide-Grip_Lat_Pulldown',4,10], ['Bent_Over_Barbell_Row',4,8], ['Seated_Cable_Rows',3,10], ['Face_Pull',3,15], ['Barbell_Curl',3,10], ['Hammer_Curls',3,12], ['Hanging_Leg_Raise',4,12]]],
+    ['Nogi i barki', [['Barbell_Squat',4,8], ['Romanian_Deadlift',4,10], ['Standing_Military_Press',3,8], ['Leg_Extensions',4,12], ['Lying_Leg_Curls',4,12], ['Side_Lateral_Raise',3,12], ['Standing_Calf_Raises',3,15]]]]},
   {g:'Na partie', id:'split4', name:'Partie · 4 dni', desc:'Klatka z tricepsem, plecy z bicepsem, nogi, barki z brzuchem.', days:[
-    ['Klatka i triceps', [['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Incline_Dumbbell_Press',3,10], ['Cable_Crossover',3,12], ['Dips_-_Triceps_Version',3,10], ['Triceps_Pushdown_-_Rope_Attachment',3,12], ['Cable_Rope_Overhead_Triceps_Extension',3,12]]],
+    ['Klatka i triceps', [['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Incline_Dumbbell_Press',3,10], ['Dips_-_Triceps_Version',3,10], ['Cable_Crossover',3,12], ['Triceps_Pushdown_-_Rope_Attachment',3,12], ['Cable_Rope_Overhead_Triceps_Extension',3,12], ['Standing_Calf_Raises',4,15]]],
     ['Plecy i biceps', [['Wide-Grip_Lat_Pulldown',4,10], ['Bent_Over_Barbell_Row',4,8], ['Seated_Cable_Rows',3,10], ['Hyperextensions_Back_Extensions',3,12], ['Barbell_Curl',3,10], ['Hammer_Curls',3,12]]],
-    ['Nogi', [['Barbell_Squat',4,8], ['Romanian_Deadlift',3,10], ['Leg_Press',3,12], ['Leg_Extensions',3,12], ['Lying_Leg_Curls',3,12], ['Standing_Calf_Raises',4,15]]],
+    ['Nogi', [['Barbell_Squat',4,8], ['Romanian_Deadlift',4,10], ['Leg_Press',3,12], ['Leg_Extensions',3,12], ['Lying_Leg_Curls',4,12], ['Standing_Calf_Raises',5,15]]],
     ['Barki i brzuch', [['Standing_Military_Press',4,8], ['Side_Lateral_Raise',4,12], ['Reverse_Flyes',3,15], ['Barbell_Shrug',3,12], ['Hanging_Leg_Raise',3,12], ['Cable_Crunch',3,15], ['Plank',3,null,45]]]]},
   {g:'Na partie', id:'split5', name:'Partie · 5 dni', desc:'Każdy dzień jedna partia: klatka, plecy, nogi, barki, ręce.', days:[
-    ['Klatka', [['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Incline_Dumbbell_Press',3,10], ['Dumbbell_Flyes',3,12], ['Cable_Crossover',3,12], ['Dips_-_Chest_Version',3,10]]],
-    ['Plecy', [['Pullups',4,8], ['Bent_Over_Barbell_Row',4,8], ['One-Arm_Dumbbell_Row',3,10], ['Seated_Cable_Rows',3,10], ['Hyperextensions_Back_Extensions',3,12]]],
-    ['Nogi', [['Barbell_Squat',4,8], ['Romanian_Deadlift',3,10], ['Leg_Press',3,12], ['Leg_Extensions',3,12], ['Lying_Leg_Curls',3,12], ['Standing_Calf_Raises',4,15]]],
-    ['Barki', [['Standing_Military_Press',4,8], ['Seated_Dumbbell_Press',3,10], ['Side_Lateral_Raise',4,12], ['Reverse_Flyes',3,15], ['Face_Pull',3,15], ['Barbell_Shrug',3,12]]],
-    ['Ręce', [['Barbell_Curl',3,10], ['Close-Grip_Barbell_Bench_Press',3,8], ['Incline_Dumbbell_Curl',3,12], ['EZ-Bar_Skullcrusher',3,10], ['Hammer_Curls',3,12], ['Triceps_Pushdown_-_Rope_Attachment',3,12]]]]},
+    ['Klatka', [['Barbell_Bench_Press_-_Medium_Grip',4,8], ['Incline_Dumbbell_Press',3,10], ['Dips_-_Chest_Version',3,10], ['Dumbbell_Flyes',3,12], ['Cable_Crossover',3,12], ['Cable_Crunch',4,15]]],
+    ['Plecy', [['Pullups',4,8], ['Bent_Over_Barbell_Row',4,8], ['One-Arm_Dumbbell_Row',3,10], ['Seated_Cable_Rows',3,10], ['Hyperextensions_Back_Extensions',4,12], ['Hanging_Leg_Raise',3,12]]],
+    ['Nogi', [['Barbell_Squat',4,8], ['Romanian_Deadlift',4,10], ['Leg_Press',3,12], ['Leg_Extensions',3,12], ['Lying_Leg_Curls',4,12], ['Standing_Calf_Raises',4,15]]],
+    ['Barki', [['Standing_Military_Press',4,8], ['Seated_Dumbbell_Press',3,10], ['Side_Lateral_Raise',4,12], ['Reverse_Flyes',3,15], ['Face_Pull',3,15], ['Barbell_Shrug',3,12], ['Standing_Calf_Raises',3,15]]],
+    ['Ręce', [['Close-Grip_Barbell_Bench_Press',3,8], ['Barbell_Curl',3,10], ['Incline_Dumbbell_Curl',3,12], ['EZ-Bar_Skullcrusher',3,10], ['Hammer_Curls',3,12], ['Triceps_Pushdown_-_Rope_Attachment',3,12], ['Standing_Calf_Raises',3,15], ['Reverse_Crunch',3,15]]]]},
 ];
 function templatePlans(t){
   return t.days.map(([day, items]) => ({id:uid(), name:(t.id.startsWith('fbw') ? day : t.name.replace(' · ', ' ') + ' · ' + day),
@@ -1745,9 +1745,8 @@ function samplePlans(){
 }
 
 /* ---------- sugerowana kolejność ćwiczeń ----------
-   Zasady: ćwiczenia dynamiczne i najcięższe wielostawowe na świeżo, potem pozostałe wielostawowe
-   (wolne ciężary przed maszynami), potem izolowane na duże partie, małe partie, brzuch, kondycja, cardio.
-   Ćwiczenia z tej samej grupy zostają w kolejności wybranej przez użytkownika. */
+   Poziomy: dynamiczne i wielostawowe (0–28), izolowane na duże partie (30), na małe partie (40, 42), brzuch, kondycja, cardio.
+   Podpowiadamy zmianę tylko przy wyraźnej zamianie (ordBefore); reszta zostaje w kolejności wybranej przez użytkownika. */
 const ORDER_TIERS = [
   [0, 'dynamiczne, na świeżo', 'One-Arm_Kettlebell_Swings'],
   [10, 'ciężkie wielostawowe', 'Barbell_Squat Front_Barbell_Squat Barbell_Deadlift Sumo_Deadlift Trap_Bar_Deadlift Barbell_Bench_Press_-_Medium_Grip Barbell_Incline_Bench_Press_-_Medium_Grip Decline_Barbell_Bench_Press Standing_Military_Press Bent_Over_Barbell_Row Reverse_Grip_Bent-Over_Rows T-Bar_Row_with_Handle'],
@@ -1780,28 +1779,33 @@ function exOrd(e){
   return 20;
 }
 const ordLabel = o => ORD_LABEL.get(o) || '';
+// Zgłaszamy tylko wyraźne zamiany: ćwiczenie izolowane, brzuch, kondycja albo cardio przed wielostawowym (poziomy 0–28),
+// albo poziomy izolowane oddalone o więcej niż jeden stopień. Kolejność wielostawowych między sobą zostaje taka, jak ułożył użytkownik.
+const ordStep = o => o <= 28 ? 0 : o < 40 ? 1 : o < 50 ? 2 : o < 60 ? 3 : o < 70 ? 4 : 5;
+const ordBefore = (a, b) => { const x = ordStep(a), y = ordStep(b); return x === 0 ? y > 0 : y - x > 1; };
 const orderSig = p => p.items.map(i => i.id).join(',');
 function suggestOrder(p){
   const keyed = p.items.map((it, i) => ({it, i, o:exOrd(getEx(it.exId))}));
-  const sorted = [...keyed].sort((a, b) => a.o - b.o || a.i - b.i);
+  // najmniejsza zmiana: bierzemy po kolei pierwsze ćwiczenie, przed którym nic z pozostałych nie musi stać
+  const rest = [...keyed], sorted = [];
+  while (rest.length) sorted.push(...rest.splice(rest.findIndex(x => !rest.some(y => ordBefore(y.o, x.o))), 1));
   return {sorted, changed:sorted.some((x, k) => x.i !== k)};
 }
 function vOrderHint(p){
   if (p.items.length < 2) return '';
   const {sorted, changed} = suggestOrder(p);
   const why = ui.orderWhy ? `<ul class="oc-why">
-      <li><b>Najcięższe wielostawowe na początku.</b> Przysiad, martwy ciąg i wyciskania wymagają najwięcej siły i techniki. Na świeżo podniesiesz więcej i zrobisz to bezpieczniej.</li>
-      <li><b>Wolne ciężary przed maszynami.</b> Sztanga i hantle angażują mięśnie stabilizujące, które męczą się najszybciej. Maszyna prowadzi ruch, więc dobrze sprawdza się później.</li>
-      <li><b>Wielostawowe przed izolowanymi, duże partie przed małymi.</b> Zmęczony biceps osłabi wiosłowanie, a zmęczony triceps wyciskanie. Odwrotnie to nie działa.</li>
-      <li><b>Brzuch pod koniec.</b> Mięśnie brzucha stabilizują tułów w ciężkich ćwiczeniach. Zmęczone zwiększają ryzyko kontuzji kręgosłupa.</li>
-      <li><b>Cardio na końcu.</b> Nie zabiera siły do ćwiczeń z ciężarem. Krótka rozgrzewka (5–10 minut) na początku jest jak najbardziej w porządku.</li>
+      <li><b>Wielostawowe na początku.</b> Najwięcej siły masz w ćwiczeniach robionych najpierw, więc tam dają najlepszy wynik przysiad, martwy ciąg i wyciskania.</li>
+      <li><b>Izolowane po nich.</b> Zmęczony biceps może ograniczyć wiosłowanie, a zmęczony triceps wyciskanie.</li>
+      <li><b>Brzuch i cardio pod koniec.</b> Wtedy nie odbierają sił w ćwiczeniach z ciężarem. Krótka rozgrzewka (5–10 minut) na początku jest jak najbardziej w porządku.</li>
+      <li><b>To wskazówka, nie wymóg.</b> Kolejność wpływa głównie na siłę w pierwszych ćwiczeniach, a na przyrost mięśni niewiele. Kolejności ćwiczeń wielostawowych między sobą nie oceniam.</li>
     </ul>` : '';
   const whyBtn = `<button class="btn sm ghost" data-act="orderWhy" aria-expanded="${!!ui.orderWhy}">${ui.orderWhy ? 'Ukryj wyjaśnienie' : 'Dlaczego tak?'}</button>`;
   if (!changed){
     const core = sorted.some(x => x.o >= 50 && x.o < 60), cardio = sorted.some(x => x.o >= 60);
     const tail = core && cardio ? ', brzuch i cardio na końcu' : core ? ', brzuch na końcu' : cardio ? ', kondycja i cardio na końcu' : '';
-    return `<div class="oc ok"><div class="oc-h">${svg('check','i s')}<b>Kolejność jest optymalna</b></div>
-    <p class="small">Od najcięższych ćwiczeń wielostawowych do izolowanych${tail}.</p><div class="row">${whyBtn}</div>${why}</div>`;
+    return `<div class="oc ok"><div class="oc-h">${svg('check','i s')}<b>Kolejność jest w porządku</b></div>
+    <p class="small">Ćwiczenia wielostawowe przed izolowanymi${tail}.</p><div class="row">${whyBtn}</div>${why}</div>`;
   }
   if (p.orderOk === orderSig(p)) return `<div class="oc mine"><span class="small muted">Zostawiasz własną kolejność ćwiczeń.</span><button class="btn sm ghost" data-act="orderShow" data-plan="${esc(p.id)}">Pokaż sugestię</button></div>`;
   let list = '';
@@ -1811,7 +1815,7 @@ function vOrderHint(p){
     list += `<li class="${d ? 'moved' : ''}"><span class="nm">${esc(getEx(x.it.exId).name)}</span><span class="osub">${esc(ordLabel(x.o))}</span>${mv}</li>`;
   });
   return `<div class="oc"><div class="oc-h">${svg('<path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M13 6h8M13 11h6M13 16h4"/>','i s')}<b>Sugerowana kolejność</b></div>
-    <p class="small">Tak ułożony trening pozwoli dźwigać więcej przy mniejszym ryzyku kontuzji.</p>
+    <p class="small">Po tej zmianie możesz podnieść więcej w ćwiczeniach wielostawowych. Na przyrost mięśni kolejność wpływa niewiele.</p>
     <ol class="oc-list">${list}</ol>
     <div class="row"><button class="btn primary sm" data-act="orderApply" data-plan="${esc(p.id)}">Ułóż w tej kolejności</button><button class="btn sm ghost" data-act="orderKeep" data-plan="${esc(p.id)}">Zostaw moją</button>${whyBtn}</div>${why}</div>`;
 }
@@ -2198,12 +2202,13 @@ function calendarCard(){
 
 /* ---------- mapa tygodnia: co poćwiczyć, co odpuścić ----------
    Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5, stabilizujący (st) i cardio = 0. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
-// cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu
-const WK_TARGET = {1:4, 2:6, 3:9, 4:12, 5:14, 6:16};
+// cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu (B7): ok. 10 serii tygodniowo na partię to typowy, wystarczający cel;
+// przy wielu treningach nie trzeba więcej, a mniej treningów = mniejszy cel. Mniejsze partie (f w WK_GROUPS) i części partii (WK_PART) mają cel ułamkowy.
+const WK_TARGET = {1:4, 2:6, 3:8, 4:9, 5:10, 6:10};
 const perWeek = () => Math.min(6, Math.max(1, +S.settings.perWeek || 3));
 const wkTarget = () => WK_TARGET[perWeek()];
 function freqSeg(){
-  return `<div class="wk-freq"><span>Treningów w tygodniu:</span><div class="seg" role="group" aria-label="Treningów w tygodniu">${[1, 2, 3, 4, 5, 6].map(v => `<button data-act="setFreq" data-v="${v}" aria-pressed="${perWeek() === v}">${v}</button>`).join('')}</div><span class="wk-tgt">cel: <b>${wkTarget()}</b> serii na partię</span></div>`;
+  return `<div class="wk-freq"><span>Treningów w tygodniu:</span><div class="seg" role="group" aria-label="Treningów w tygodniu">${[1, 2, 3, 4, 5, 6].map(v => `<button data-act="setFreq" data-v="${v}" aria-pressed="${perWeek() === v}">${v}</button>`).join('')}</div><span class="wk-tgt">cel: <b>${wkTarget()}</b> serii na partię (części klatki i barków: ${wkGoal('Klatka – góra')})</span></div>`;
 }
 const WK_GROUPS = [
   ['Klatka – góra', ['chestU']], ['Klatka – środek i dół', ['chestL']],
@@ -2214,12 +2219,20 @@ const WK_GROUPS = [
   ['Czworogłowe uda', ['quadRF', 'quadVL', 'quadVM']], ['Dwugłowe uda', ['hamLat', 'hamMed']], ['Pośladki', ['gluteMax', 'gluteMed']], ['Przywodziciele', ['adductors'], .5],
   ['Łydki', ['gastro', 'soleus']],
 ];
+// B7 (decyzja właściciela P2): każda część ma własny cel, ale części jednej partii (klatka: góra i środek; barki: przód, bok, tył)
+// dzielą się celem partii – inaczej 3 części barków wymagałyby razem 3 razy więcej serii niż biceps.
+const WK_PART = {'Klatka – góra':.5, 'Klatka – środek i dół':.5, 'Barki – przód':.5, 'Barki – bok':.5, 'Barki – tył':.5};
+// Mniejsze partie pomocnicze (f < 1: kaptury, prostowniki, przedramiona, przywodziciele) pokazujemy z celem tylko informacyjnie:
+// nie są brakiem w programie ani czymś „do poćwiczenia”.
+const wkExtra = name => (WK_GROUPS.find(x => x[0] === name) || [])[2] < 1;
+const wkGoalTxt = () => { const half = wkGoal('Klatka – góra'); return `${wkTarget()} ${serii(wkTarget())} na partię (klatka i barki: ${half} na każdą część)`; };
+const wkGoal = (name, f) => Math.max(1, Math.round(wkTarget() * (f || 1) * (WK_PART[name] || 1)));
 const wkExpand = list => list.flatMap(k => (typeof MUSCLE_GROUPS !== 'undefined' && MUSCLE_GROUPS[k]) || [k]);
 // Cardio nie daje serii siłowych: pomijane przy liczeniu serii na partie i w podpowiedziach ćwiczeń na partię.
 const isCardio = id => getEx(id).group === 'Cardio';
 function weekStats(){
   const now = Date.now(), T = wkTarget();
-  const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:Math.round(T * (f || 1)), sets:0, recent:0, lastAt:0}));
+  const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:wkGoal(name, f), sets:0, recent:0, lastAt:0}));
   for (const s of SESS){
     const t = new Date(s.date).getTime(), age = (now - t) / 36e5; if (age > 24 * 7) continue;
     for (const x of s.ex || []){
@@ -2244,11 +2257,11 @@ function wkSuggest(q, n = 2){
 const wkLegend = `<figcaption class="legend wk-leg"><span><i style="background:var(--hl)"></i>odpoczywa (48 h)</span><span><i style="background:var(--good)"></i>cel tygodnia</span><span><i style="background:var(--wk-low)"></i>trenowane, mniej</span><span><i style="background:var(--bm-muscle)"></i>brak</span></figcaption>`;
 function weekCard(){
   if (typeof BODYMAP === 'undefined') return '';
-  const g = weekStats(), rest = g.filter(q => q.state === 'rec'), todo = g.filter(q => q.state === 'none' || q.state === 'low').sort((a, b) => a.sets / a.target - b.sets / b.target);
+  const g = weekStats(), rest = g.filter(q => q.state === 'rec'), todo = g.filter(q => !wkExtra(q.name) && (q.state === 'none' || q.state === 'low')).sort((a, b) => a.sets / a.target - b.sets / b.target);
   const names = l => l.map(q => q.name).join(', ');
   return `<section class="card wk-card"><div class="wk-top"><h2 class="sec-h" style="margin:0">Mięśnie · 7 dni</h2><button class="btn sm" data-act="wkMore">Szczegóły</button></div>
     <div class="wk-row"><figure class="bodymap wk wk-mini" style="margin:0" aria-hidden="true">${bodyMapFigs({p:[], s:[]}, wkHeat(g))}</figure>
-    <div class="wk-txt"><p class="muted small">Cel: ${wkTarget()} serii na partię (${perWeek()} ${pl(perWeek(), 'trening', 'treningi', 'treningów')} w tygodniu)</p>${rest.length ? `<p><b class="wk-rec">Odpuść dziś:</b> ${esc(names(rest))}</p>` : ''}${todo.length ? `<p><b class="wk-todo">Możesz poćwiczyć:</b> ${esc(names(todo.slice(0, 5)))}${todo.length > 5 ? ` i ${todo.length - 5} więcej` : ''}</p>` : '<p><b class="wk-ok">Wszystkie partie mają cel tygodnia.</b></p>'}</div></div></section>`;
+    <div class="wk-txt"><p class="muted small">Cel: ${wkGoalTxt()}, przy ${perWeek()} ${pl(perWeek(), 'treningu', 'treningach', 'treningach')} w tygodniu</p>${rest.length ? `<p><b class="wk-rec">Odpuść dziś:</b> ${esc(names(rest))}</p>` : ''}${todo.length ? `<p><b class="wk-todo">Możesz poćwiczyć:</b> ${esc(names(todo.slice(0, 5)))}${todo.length > 5 ? ` i ${todo.length - 5} więcej` : ''}</p>` : '<p><b class="wk-ok">Wszystkie główne partie mają cel tygodnia.</b></p>'}</div></div></section>`;
 }
 function vWeek(){
   const g = weekStats();
@@ -2256,8 +2269,8 @@ function vWeek(){
   const rows = [...g].sort((a, b) => order[a.state] - order[b.state] || a.sets / a.target - b.sets / b.target).map(q => {
     const pct = Math.min(100, Math.round(q.sets / q.target * 100));
     const tag = {rec:`<span class="wk-tag rec">odpoczywa${q.lastAt ? ' · ' + Math.max(1, Math.round((Date.now() - q.lastAt) / 36e5)) + ' h temu' : ''}</span>`, ok:'<span class="wk-tag ok">cel osiągnięty</span>', low:'<span class="wk-tag low">możesz dołożyć</span>', none:'<span class="wk-tag none">do poćwiczenia</span>'}[q.state];
-    const sug = (q.state === 'none' || q.state === 'low') ? wkSuggest(q).map(e => `<button class="wk-ex" data-act="exInfo" data-id="${esc(e.id)}">${esc(e.name)}</button>`).join('') : '';
-    return `<div class="wk-item"><div class="wk-l"><b>${esc(q.name)}</b>${tag}</div><div class="wk-n">${fmtN(q.sets)} / ${q.target} serii</div><div class="wk-bar"><i class="${q.state}" style="width:${pct}%"></i></div>${sug ? `<div class="wk-sug">Np.: ${sug}</div>` : ''}</div>`;
+    const sug = !wkExtra(q.name) && (q.state === 'none' || q.state === 'low') ? wkSuggest(q).map(e => `<button class="wk-ex" data-act="exInfo" data-id="${esc(e.id)}">${esc(e.name)}</button>`).join('') : '';
+    return `<div class="wk-item"><div class="wk-l"><b>${esc(q.name)}</b>${wkExtra(q.name) && (q.state === 'none' || q.state === 'low') ? '<span class="wk-tag none">dodatkowo</span>' : tag}</div><div class="wk-n">${fmtN(q.sets)} / ${q.target} serii</div><div class="wk-bar"><i class="${q.state}" style="width:${pct}%"></i></div>${sug ? `<div class="wk-sug">Np.: ${sug}</div>` : ''}</div>`;
   }).join('');
   const flat = bodyMapFigs({p:[], s:[]}, wkHeat(g)), d3 = has3D && bmPref !== '2d';
   const fig = !has3D ? `<figure class="bodymap wk" style="margin:0" aria-label="Mięśnie w ostatnich 7 dniach">${flat}${wkLegend}</figure>`
@@ -2268,7 +2281,7 @@ function vWeek(){
         <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
       <span class="bm-flat"${d3 ? ' hidden' : ''}>${flat}</span>${wkLegend}</figure>`;
   return `${freqSeg()}${fig}
-    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
+    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu; części klatki i barków mają po połowie celu, a mniejsze partie (kaptury, prostowniki, przedramiona, przywodziciele) są tylko informacyjnie. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
     <div class="wk-list">${rows}</div>`;
 }
 
@@ -2297,8 +2310,8 @@ function planGroupSets(items){
   return g;
 }
 function programFactor(){ const n = S.plans.filter(p => p.items.length).length; return n ? perWeek() / n : 1; }
-function programSets(){ const f = programFactor(); return planGroupSets(S.plans.flatMap(p => p.items)).map(q => ({...q, sets:Math.round(q.sets * f * 2) / 2, target:Math.round(wkTarget() * q.f)})); }
-function programGaps(){ return programSets().filter(q => q.sets < q.target).sort((a, b) => a.sets / a.target - b.sets / b.target); }
+function programSets(){ const f = programFactor(); return planGroupSets(S.plans.flatMap(p => p.items)).map(q => ({...q, sets:Math.round(q.sets * f * 2) / 2, target:wkGoal(q.name, q.f)})); }
+function programGaps(){ return programSets().filter(q => !wkExtra(q.name) && q.sets < q.target).sort((a, b) => a.sets / a.target - b.sets / b.target); }
 function coverageCard(p){
   if (typeof BODYMAP === 'undefined' || !S.plans.some(q => q.items.length)) return '';
   const heat = {};
@@ -2308,11 +2321,13 @@ function coverageCard(p){
   const freqTxt = (() => { const n = S.plans.filter(q => q.items.length).length, f = programFactor(); return `${n} ${pl(n, 'plan', 'plany', 'planów')} przy ${perWeek()} ${pl(perWeek(), 'treningu', 'treningach', 'treningach')} w tygodniu: każdy plan ${f === 1 ? 'raz' : 'średnio ' + fmtN(Math.round(f * 10) / 10) + ' raza'} w tygodniu.`; })();
   const inPlans = new Set(S.plans.flatMap(o => o.items.map(i => i.exId)));
   const sug = gaps.map(q => { const e = wkSuggest(q, 8).find(x => !inPlans.has(x.id)) || wkSuggest(q, 1)[0]; return e ? `<div class="cov-row"><span><b>${esc(q.name)}</b> <small>${fmtN(q.sets)} / ${q.target} serii</small></span>${p ? `<button class="btn sm" data-act="covAdd" data-plan="${esc(p.id)}" data-id="${esc(e.id)}">${svg('plus','i s')}${esc(e.name)}</button>` : `<button class="wk-ex" data-act="exInfo" data-id="${esc(e.id)}">${esc(e.name)}</button>`}</div>` : ''; }).join('');
+  const extra = programSets().filter(q => wkExtra(q.name) && q.sets < q.target);
   return `<section class="card cov"><h3 class="h3" style="margin:0">${p ? 'Cały program: tydzień' : 'Twój program: wszystkie plany razem'}</h3>
     ${p ? `<p class="muted small" style="margin:0">${freqTxt}</p>` : `<div class="cov-top"><figure class="bodymap wk wk-mini" style="margin:0" aria-hidden="true">${bodyMapFigs({p:[], s:[]}, heat)}</figure>
     <p class="muted small" style="margin:0">${freqTxt}</p></div>`}
     ${freqSeg()}
-    ${gaps.length ? `<p style="margin:0"><b>Mało pracują w całym programie:</b></p><div class="cov-list">${sug}</div>` : '<p style="margin:0"><b class="wk-ok">Każda partia ma tygodniowy cel w Twoich planach.</b></p>'}</section>`;
+    ${gaps.length ? `<p style="margin:0"><b>Mało pracują w całym programie:</b></p><div class="cov-list">${sug}</div>` : programGaps().length ? '' : '<p style="margin:0"><b class="wk-ok">Każda główna partia ma tygodniowy cel w Twoich planach.</b></p>'}
+    <p class="muted small" style="margin:0">Cel tygodnia: ${wkGoalTxt()}.${extra.length ? ` Mniejsze partie, tylko informacyjnie: ${esc(extra.map(q => `${q.name.toLowerCase()} ${fmtN(q.sets)} / ${q.target}`).join(' · '))}.` : ''}</p></section>`;
 }
 
 /* ---------- podpowiedź kolejnych ćwiczeń przy układaniu planu ----------
@@ -2414,7 +2429,9 @@ function planReview(p){
   const aggSets = (items, names) => { const K = new Set(names.flatMap(n => WK_GROUPS.find(x => x[0] === n)[1])); let t = 0;
     for (const it of items){ if (isCardio(it.exId)) continue; const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
   const allItems = S.plans.flatMap(o => o.items);
-  const needW = need.map(([lbl, names, ids]) => ({lbl, names, ids, w:Math.round(aggSets(allItems, names) * fq * 2) / 2, t:W[names[0]].target}));
+  // B7 (E3-23): tydzień oceniany tą samą miarą co karta pokrycia i mapa tygodnia – każda część osobno, z własnym celem (wkGoal)
+  const mainIn = (id, n) => EXMAP.has(id) && wkExpand(exMuscles(getEx(id)).p).some(k => by[n].keys.includes(k));
+  const needW = need.flatMap(([, names, ids]) => names.map(n => ({lbl:n, names:[n], ids:(ids || []).filter(id => mainIn(id, n)), w:W[n].sets, t:W[n].target})));
   for (const {lbl, names, ids, w, t} of needW){
     if (names.some(n => flagged.has(n))) continue;
     if (w >= t) continue;
@@ -2458,7 +2475,7 @@ function planReview(p){
   else if (long) (total > 30 || time > 90 ? issues.push({k:'dlugi', sh:'za długi trening', text:`Długi trening: ${why}. Każde ćwiczenie jest potrzebne do celu tygodnia, więc jeśli chcesz krócej, odejmij po jednej serii z kilku ćwiczeń.`}) : notes.push(`Dość długi trening: ${why}. Każde ćwiczenie jest potrzebne do celu tygodnia, więc jeśli chcesz krócej, odejmij po jednej serii z kilku ćwiczeń.`));
   if (type !== 'inne' && total < 8) notes.push(`Krótki trening: ${total} ${serii(total)}. W porządku jako dodatek, jako główny trening to mało.`);
   const rows = g.filter(q => q.sets > 0).sort((a, b) => b.sets - a.sets).map(q => ({...q, wk:W[q.name].sets, tgt:W[q.name].target,
-    st:q.sets > PR_MAX || W[q.name].sets > PR_WEEK ? 'duzo' : !q.prim ? 'pom' : W[q.name].sets >= W[q.name].target ? 'ok' : W[q.name].sets >= W[q.name].target * .8 ? 'prawie' : 'malo'}));
+    st:q.sets > PR_MAX || W[q.name].sets > PR_WEEK ? 'duzo' : !q.prim ? 'pom' : W[q.name].sets >= W[q.name].target ? 'ok' : wkExtra(q.name) ? 'dod' : W[q.name].sets >= W[q.name].target * .8 ? 'prawie' : 'malo'}));
   const none = type === 'inne' ? [] : g.filter(q => !q.sets && !flagged.has(q.name) && !coveredNames.has(q.name)).map(q => q.name);
   return {type, label, min, issues, covered, notes, rows, none, total, time, flagged, drops, fq, nPlans, ok:type !== 'inne' && !issues.length};
 }
@@ -2472,13 +2489,13 @@ function planReviewCard(p){
   if (!p.items.length) return '';
   const r = planReview(p), heat = {};
   for (const q of r.rows){ const c = q.st === 'ok' ? 'h-ok' : 'h-low'; q.keys.forEach(k => heat[k] = c); }
-  const tag = {ok:'<span class="wk-tag ok">dobrze</span>', malo:'<span class="wk-tag warn">mało</span>', prawie:'<span class="wk-tag">prawie</span>', duzo:'<span class="wk-tag warn">dużo</span>', pom:'<span class="wk-tag">pomocniczo</span>'};
+  const tag = {ok:'<span class="wk-tag ok">dobrze</span>', malo:'<span class="wk-tag warn">mało</span>', prawie:'<span class="wk-tag">prawie</span>', duzo:'<span class="wk-tag warn">dużo</span>', pom:'<span class="wk-tag">pomocniczo</span>', dod:'<span class="wk-tag">dodatkowo</span>'};
   const pom = r.rows.filter(q => q.st === 'pom');
   const rows = r.rows.filter(q => q.st !== 'pom').map(q => `<div class="pr-row"><span class="pr-n">${esc(q.name)}<small>w tygodniu ${fmtN(q.wk)} z ${q.tgt}</small></span>${tag[q.st]}<span class="pr-s">${fmtN(q.sets)} ${serii(q.sets)}</span><span class="wk-bar"><i class="${q.wk >= q.tgt ? 'ok' : ''}" style="width:${Math.round(Math.min(1, q.wk / q.tgt) * 100)}%"></i></span></div>`).join('');
   const dropHTML = d => `<p>${esc(d.lead)}</p>${d.list.map(x => `<div class="pr-dr"><span><b>${esc(getEx(x.it.exId).name)}</b><small>${esc(x.name.toLowerCase())}: ${fmtN(x.before)} → ${fmtN(x.after)} serii w tygodniu, cel ${x.target}</small></span><button class="btn sm" data-act="itemDel" ${refAttr(p, x.it)}>${svg('trash','i s')}Usuń</button></div>`).join('')}`;
   const verdict = r.type === 'inne' ? '' : `<span class="pr-v ${r.ok ? 'ok' : 'warn'}">${svg(r.ok ? 'check' : 'info', 'i s')}${r.ok ? 'Dobry plan' : 'Do poprawy'}</span>`;
   const cov = r.covered.length ? ' (część w innym planie).' : '.';
-  const goal = ` i cel ${wkTarget()} serii w tygodniu`;
+  const goal = ' i tygodniowy cel serii';
   const goodTxt = {fbw:'Klatka, plecy, barki, przód i tył uda mają swoje ćwiczenia' + goal + cov, gora:'Klatka, plecy i barki mają swoje ćwiczenia' + goal + cov, partie:'Każda część trenowanych partii ma swoje ćwiczenie' + goal + cov}[r.type];
   return `<section class="card pr"><div class="pr-h"><h3 class="h3" style="margin:0">Ocena planu</h3>${verdict}</div>
     <div class="cov-top"><figure class="bodymap wk wk-mini" style="margin:0" aria-hidden="true">${bodyMapFigs({p:[], s:[]}, heat)}</figure>

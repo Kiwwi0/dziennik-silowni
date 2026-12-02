@@ -105,6 +105,76 @@ przypadek('B8-7: FBW 2 dni: barki z przodu nie mają najwięcej serii; Partie 5 
 }""")
 
 
+# ---------- B7: cele tygodniowe i ocena planu ----------
+przypadek('B7-1: cele tygodnia 4/6/8/9/10/10; części klatki i barków po połowie, mniejsze partie ułamkowo')(r"""() => {
+  const cel = n => { S.settings.perWeek = n; const g = Object.fromEntries(weekStats().map(q => [q.name, q.target])); return [g['Biceps'], g['Klatka – góra'], g['Klatka – środek i dół'], g['Barki – bok'], g['Kaptury']]; };
+  eq([1, 2, 3, 4, 5, 6].map(cel), [[4, 2, 2, 2, 2], [6, 3, 3, 3, 3], [8, 4, 4, 4, 4], [9, 5, 5, 5, 5], [10, 5, 5, 5, 5], [10, 5, 5, 5, 5]], 'cele');
+  program('fbw3'); eq(programSets().map(q => q.target), weekStats().map(q => q.target), 'karta pokrycia i mapa tygodnia: te same cele');
+}""")
+
+przypadek('B7-2: każdy gotowy program przy treningach = liczbie dni: odznaka we wszystkich dniach, zero braków, zero zmian kolejności, dzień ≤ 25 serii, ≤ 8 ćwiczeń, ≤ 75 min')(r"""() => {
+  const zle = [];
+  for (const t of TEMPLATES){
+    program(t.id);
+    for (const p of S.plans){
+      const r = planReview(p);
+      if (!r.ok) zle.push(p.name + ': ' + r.issues.map(i => i.sh).join(', '));
+      if (suggestOrder(p).changed) zle.push(p.name + ': zmiana kolejności');
+      if (r.total > 25 || p.items.length > 8 || r.time > 75) zle.push(`${p.name}: ${r.total} serii, ${p.items.length} ćw., ${r.time} min`);
+    }
+    for (const q of programGaps()) zle.push(`${t.name}: brak ${q.name} ${q.sets}/${q.target}`);
+    ok(coverageCard(null).includes('Każda główna partia ma tygodniowy cel'), t.name + ': karta pokrycia');
+  }
+  eq(zle, [], 'gotowe programy');
+}""")
+
+przypadek('B7-3: ocena planu liczy tydzień per część tymi samymi liczbami co karta pokrycia i podpowiada ćwiczenie na tę część')(r"""() => {
+  S.plans = [{id:'P', name:'Małe FBW', items:[poz('Barbell_Squat', 4), poz('Barbell_Bench_Press_-_Medium_Grip', 2), poz('Wide-Grip_Lat_Pulldown', 2)]}];
+  S.settings.perWeek = 3;
+  const r = planReview(S.plans[0]), t = r.issues.filter(i => i.k === 'tydz'), W = Object.fromEntries(programSets().map(q => [q.name, q]));
+  ok(t.some(i => i.sh === 'za mało w tygodniu: dwugłowe uda'), 'przysiad nie zastępuje tyłu uda: ' + r.issues.map(i => i.sh));
+  ok(!t.some(i => i.sh === 'za mało w tygodniu: pośladki'), 'pośladki z przysiadu liczą się w całości: ' + r.issues.map(i => i.sh));
+  ok(t.some(i => i.sh === 'za mało w tygodniu: klatka – góra'), 'klatka – góra osobno: ' + r.issues.map(i => i.sh));
+  for (const i of t){
+    const q = Object.values(W).find(q => i.sh === 'za mało w tygodniu: ' + q.name.toLowerCase());
+    ok(q, 'nieznana partia: ' + i.sh); ok(i.text.includes(`${fmtN(q.sets)} z ${q.target} serii`), 'liczby jak w karcie pokrycia: ' + i.text);
+    ok(i.add && wkExpand(exMuscles(getEx(i.add)).p).some(k => q.keys.includes(k)), `podpowiedź dla „${q.name}” ma ją jako mięsień główny: ${i.add}`);
+  }
+}""")
+
+przypadek('B7-4: mniejsze partie są tylko informacyjnie: nie ma ich w brakach ani w „Możesz poćwiczyć”')(r"""() => {
+  const male = ['Kaptury', 'Prostowniki grzbietu', 'Przedramiona', 'Przywodziciele'];
+  eq(WK_GROUPS.filter(x => wkExtra(x[0])).map(x => x[0]).sort(), male, 'lista mniejszych partii');
+  S.plans = [{id:'P', name:'Test', items:[poz('Barbell_Bench_Press_-_Medium_Grip', 4)]}];
+  eq(programGaps().filter(q => male.includes(q.name)), [], 'braki');
+  const c = coverageCard(null); ok(c.includes('tylko informacyjnie') && c.includes('klatka i barki: 4 na każdą część'), 'karta pokrycia: ' + c.slice(-400));
+  SESS = []; const w = weekCard(); ok(w.includes('Możesz poćwiczyć') && !male.some(n => w.includes(n)), 'mapa tygodnia'); ok(w.includes('na każdą część'), 'cel z częściami');
+  const d = document.createElement('div'); d.innerHTML = vWeek();
+  for (const it of d.querySelectorAll('.wk-item')) if (male.includes(it.querySelector('b').textContent)) ok(it.textContent.includes('dodatkowo') && !it.textContent.includes('do poćwiczenia'), 'etykieta: ' + it.textContent);
+}""")
+
+przypadek('B7-5: kolejność – bez uwag przy zamianach wielostawowych i sąsiednich izolowanych, uwaga przy izolowanym przed wielostawowym')(r"""() => {
+  const k = (...ids) => { const s = suggestOrder({items:ids.map(id => poz(id, 3))}); return s.changed ? s.sorted.map(x => x.it.exId) : null; };
+  eq(k('Leg_Press', 'Barbell_Squat', 'Wide-Grip_Lat_Pulldown', 'Pullups'), null, 'wielostawowe między sobą');
+  eq(k('Barbell_Squat', 'Barbell_Curl', 'Dumbbell_Flyes'), null, 'sąsiednie izolowane');
+  eq(k('Barbell_Squat', 'Face_Pull', 'Barbell_Curl', 'Plank', 'Hammer_Curls'), null, 'małe partie i brzuch');
+  eq(k('Barbell_Curl', 'Leg_Press', 'Barbell_Squat'), ['Leg_Press', 'Barbell_Squat', 'Barbell_Curl'], 'izolowane przed wielostawowymi: wielostawowe zostają w swojej kolejności');
+  eq(k('Running_Treadmill', 'Barbell_Squat', 'Barbell_Curl'), ['Barbell_Squat', 'Barbell_Curl', 'Running_Treadmill'], 'cardio na początku');
+  eq(k('Barbell_Squat', 'Plank', 'Dumbbell_Flyes'), ['Barbell_Squat', 'Dumbbell_Flyes', 'Plank'], 'brzuch przed izolowanymi na duże partie');
+  ui.orderWhy = true;
+  const h = vOrderHint({id:'P', items:[poz('Barbell_Curl', 3), poz('Barbell_Squat', 3)]});
+  ok(h.includes('Sugerowana kolejność') && h.includes('na przyrost mięśni niewiele'), 'tekst');
+  ok(!/kontuzj|ryzyk|optymaln/i.test(h), 'bez twierdzeń o kontuzji: ' + h);
+}""")
+
+przypadek('B7-6: ocena nie zmienia planów użytkownika (stary FBW z szablonu zostaje, zmienia się tylko ocena)')(r"""() => {
+  S.plans = [{id:'P', name:'FBW A', items:[poz('Barbell_Squat', 4), poz('Barbell_Bench_Press_-_Medium_Grip', 4), poz('Bent_Over_Barbell_Row', 4), poz('Seated_Dumbbell_Press', 3), poz('Barbell_Curl', 3), poz('Plank', 3)]}];
+  const przed = JSON.stringify(S.plans);
+  planReview(S.plans[0]); planReviewCard(S.plans[0]); coverageCard(S.plans[0]); vOrderHint(S.plans[0]); planNext(S.plans[0]);
+  eq(JSON.stringify(S.plans), przed, 'plany bez zmian');
+}""")
+
+
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'
     if not plik.exists():

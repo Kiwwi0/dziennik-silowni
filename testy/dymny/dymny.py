@@ -1394,6 +1394,8 @@ def scenariusz(r):
     def b6_uloz():
         # „Ułóż w tej kolejności”: ostrzeżenie przed rozłączeniem; superseria, której kolejność się nie zmienia, zostaje
         nowy_trening([{'sets': [(10, 20)]} for _ in range(4)], start=False)
+        # cztery różne poziomy kolejności: od B7 zamiany wielostawowych między sobą nie są zgłaszane
+        page.evaluate("() => { ['Barbell_Squat', 'Dumbbell_Flyes', 'Plank', 'Running_Treadmill'].forEach((id, i) => { S.plans[0].items[i].exId = id; }); commit(); }")
         # a) odwrócona kolejność sugerowanej, para na początku: kolejność pary się zmieni → ostrzeżenie, po zatwierdzeniu brak superserii
         page.evaluate("""() => { const p = S.plans[0], s = suggestOrder(p).sorted.map(x => x.it); p.items = s.slice().reverse(); p.items.forEach(x => x.ssNext = false);
           p.items[0].ssNext = true; delete p.orderOk; commit(); }""")
