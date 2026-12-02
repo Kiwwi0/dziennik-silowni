@@ -15,6 +15,7 @@ zliczane); na końcu jeszcze raz strażnicy po krótkim odczekaniu (późny page
 Kroki „zapis: …” (A6) podstawiają sztuczny Firebase (zapis scalający, kolejka, nieudany zapis treningu, stara karta); krok „kopia zapasowa”
 porównuje eksport i import z plikiem testy/zapis/kopia_przed.json (eksport wykonany kodem z `main` @ e82b8c6 na stanie z kopia_stan.json).
 Od B3 plik ma też `settings.askRir: true` (nowe ustawienie „Pytaj o zapas powtórzeń”, domyślnie włączone; świadoma zmiana formatu kopii).
+Od B4 w obu plikach pozycja `i1` ma `kgAt`, a jej pierwsza seria `bReps` (nowe pola planu; świadoma zmiana formatu kopii).
 
 Nowy błąd = nowy krok w tym teście. Błąd samej aplikacji, którego nie naprawiamy od razu, wpisz do ZNANE_BLEDY
 (krok, kod kontroli → numer i opis); taki krok kończy się „ZNANY BŁĄD” zamiast czerwonego wyniku.
@@ -1462,6 +1463,8 @@ def scenariusz(r):
         wynik = page.evaluate('() => ({plany:S.plans.map(p => p.id), custom:S.custom.map(c => c.id), ust:S.settings, sesje:SESS.map(s => s.id), tab:Array.isArray(S.plans), bezU:S.plans.every(p => !("u" in p))})')
         assert wynik['plany'] == [p['id'] for p in przed['state']['plans']] and wynik['custom'] == ['cx1'] and sorted(wynik['sesje']) == ['s1', 's2'], f'import kopii: {wynik}'
         assert wynik['ust'] == przed['state']['settings'] and wynik['tab'] and wynik['bezU'], f'import kopii (ustawienia/tablica): {wynik}'
+        b4 = page.evaluate('() => { const it = S.plans[0].items[0]; return [it.id, it.kgAt, it.sets[0].bReps]; }')
+        assert b4 == ['i1', 1794000000000, 8], f'import kopii: kgAt i cel bazowy (B4) mają przejść bez utraty: {b4}'
     r.krok('kopia zapasowa: eksport i import jak przed zmianą (porównanie z main)', kopia_przed_i_po, 'kopia-po-imporcie')
 
     # ---- B5 (E5-12): ekran główny pokazuje plan na dziś ----

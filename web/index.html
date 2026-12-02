@@ -1761,7 +1761,9 @@ def('Battling_Ropes', {
 }
 })();
 
-/* Szczegółowe mięśnie: nazwy, grupy i to, które pracują w każdym ćwiczeniu (p = główne, s = pomocnicze). */
+/* Szczegółowe mięśnie: nazwy, grupy i to, które pracują w każdym ćwiczeniu (p = główne, s = pomocnicze, st = stabilizatory).
+   Liczenie serii (mapa tygodnia, ocena planu, pokrycie): p = 1 seria, s = 0,5, st = 0. Stabilizatory (mięśnie, które tylko usztywniają
+   ciało albo trzymają ciężar) widać na manekinie i w karcie ćwiczenia. */
 const MUSCLE_NAMES = {
   chestU:'klatka – część górna', chestL:'klatka – część środkowa i dolna',
   deltA:'przedni akton barku', deltL:'boczny akton barku', deltP:'tylny akton barku',
@@ -1800,31 +1802,31 @@ const MUSCLE_EX = {
   Cable_Crossover:{p:['chestL'], s:['chestU','deltA']},
   Butterfly:{p:['chestL'], s:['chestU','deltA']},
   Machine_Bench_Press:{p:['chestL'], s:['chestU','deltA','triceps']},
-  Pushups:{p:['chestL'], s:['chestU','deltA','triceps','serratus','abs']},
+  Pushups:{p:['chestL'], s:['chestU','deltA','triceps'], st:['serratus','abs']},
   'Dips_-_Chest_Version':{p:['chestL'], s:['triceps','deltA']},
-  'Straight-Arm_Dumbbell_Pullover':{p:['chestL','lats'], s:['triLong','teres','serratus']},
+  'Straight-Arm_Dumbbell_Pullover':{p:['chestL','lats'], s:['triLong','teres'], st:['serratus']},
   // plecy
-  Pullups:{p:['lats'], s:['teres','trapsM','trapsL','biceps','brachialis','brachiorad']},
-  'Chin-Up':{p:['lats','biceps'], s:['brachialis','teres','trapsL','brachiorad']},
+  Pullups:{p:['lats'], s:['teres','trapsM','trapsL','biceps','brachialis'], st:['brachiorad']},
+  'Chin-Up':{p:['lats','biceps'], s:['brachialis','teres','trapsL'], st:['brachiorad']},
   'Band_Assisted_Pull-Up':{p:['lats'], s:['teres','trapsL','biceps']},
-  'Wide-Grip_Lat_Pulldown':{p:['lats'], s:['teres','trapsL','biceps','brachiorad','deltP']},
-  'V-Bar_Pulldown':{p:['lats'], s:['teres','trapsM','biceps','brachiorad']},
-  'Straight-Arm_Pulldown':{p:['lats'], s:['teres','triLong','abs']},
-  Bent_Over_Barbell_Row:{p:['lats','trapsM'], s:['trapsL','teres','infra','deltP','biceps','brachiorad','erectors']},
-  'Reverse_Grip_Bent-Over_Rows':{p:['lats'], s:['trapsM','teres','deltP','biceps','erectors']},
+  'Wide-Grip_Lat_Pulldown':{p:['lats'], s:['teres','trapsL','biceps','deltP'], st:['brachiorad']},
+  'V-Bar_Pulldown':{p:['lats'], s:['teres','trapsM','biceps'], st:['brachiorad']},
+  'Straight-Arm_Pulldown':{p:['lats'], s:['teres','triLong'], st:['abs']},
+  Bent_Over_Barbell_Row:{p:['lats','trapsM'], s:['trapsL','teres','infra','deltP','biceps'], st:['brachiorad','erectors']},
+  'Reverse_Grip_Bent-Over_Rows':{p:['lats'], s:['trapsM','teres','deltP','biceps'], st:['erectors']},
   'One-Arm_Dumbbell_Row':{p:['lats'], s:['teres','trapsM','deltP','biceps']},
-  Seated_Cable_Rows:{p:['lats','trapsM'], s:['teres','deltP','biceps','brachiorad','erectors']},
-  'T-Bar_Row_with_Handle':{p:['lats','trapsM'], s:['teres','deltP','biceps','erectors']},
+  Seated_Cable_Rows:{p:['lats','trapsM'], s:['teres','deltP','biceps'], st:['brachiorad','erectors']},
+  'T-Bar_Row_with_Handle':{p:['lats','trapsM'], s:['teres','deltP','biceps'], st:['erectors']},
   'Lying_T-Bar_Row':{p:['lats','trapsM'], s:['teres','deltP','biceps']},
   Leverage_Iso_Row:{p:['lats','trapsM'], s:['teres','deltP','biceps']},
-  Inverted_Row:{p:['trapsM','lats'], s:['deltP','teres','biceps','abs']},
+  Inverted_Row:{p:['trapsM','lats'], s:['deltP','teres','biceps'], st:['abs']},
   Dumbbell_Incline_Row:{p:['trapsM','lats'], s:['deltP','infra','teres','biceps']},
-  Barbell_Deadlift:{p:['erectors','gluteMax','hams'], s:['quads','adductors','trapsU','trapsM','lats','flexors']},
-  Sumo_Deadlift:{p:['gluteMax','quads','adductors'], s:['hams','erectors','trapsU','flexors']},
-  Trap_Bar_Deadlift:{p:['quads','gluteMax'], s:['hams','erectors','trapsU','flexors']},
+  Barbell_Deadlift:{p:['erectors','gluteMax','hams'], s:['quads','adductors'], st:['trapsU','trapsM','lats','flexors']},
+  Sumo_Deadlift:{p:['gluteMax','quads','adductors'], s:['hams','erectors'], st:['trapsU','flexors']},
+  Trap_Bar_Deadlift:{p:['quads','gluteMax'], s:['hams','erectors'], st:['trapsU','flexors']},
   Hyperextensions_Back_Extensions:{p:['erectors'], s:['gluteMax','hams']},
-  Barbell_Shrug:{p:['trapsU'], s:['trapsM','flexors']},
-  Dumbbell_Shrug:{p:['trapsU'], s:['trapsM','flexors']},
+  Barbell_Shrug:{p:['trapsU'], s:['trapsM'], st:['flexors']},
+  Dumbbell_Shrug:{p:['trapsU'], s:['trapsM'], st:['flexors']},
   // barki
   Standing_Military_Press:{p:['deltA'], s:['deltL','triceps','trapsU','chestU']},
   Seated_Dumbbell_Press:{p:['deltA'], s:['deltL','triceps','trapsU']},
@@ -1832,7 +1834,7 @@ const MUSCLE_EX = {
   Machine_Shoulder_Military_Press:{p:['deltA'], s:['deltL','triceps']},
   Side_Lateral_Raise:{p:['deltL'], s:['deltA','trapsU']},
   'Standing_Low-Pulley_Deltoid_Raise':{p:['deltL'], s:['deltA','trapsU']},
-  Front_Dumbbell_Raise:{p:['deltA'], s:['chestU','deltL','serratus']},
+  Front_Dumbbell_Raise:{p:['deltA'], s:['chestU','deltL'], st:['serratus']},
   Reverse_Flyes:{p:['deltP'], s:['trapsM','infra','teres']},
   Reverse_Machine_Flyes:{p:['deltP'], s:['trapsM','infra']},
   Face_Pull:{p:['deltP'], s:['trapsM','trapsL','infra']},
@@ -1840,14 +1842,14 @@ const MUSCLE_EX = {
   Band_Pull_Apart:{p:['deltP'], s:['trapsM','infra']},
   External_Rotation_with_Cable:{p:['infra'], s:['deltP']},
   // biceps
-  Barbell_Curl:{p:['biceps'], s:['brachialis','brachiorad','flexors','deltA']},
-  'EZ-Bar_Curl':{p:['biceps'], s:['brachialis','brachiorad','flexors']},
-  Dumbbell_Alternate_Bicep_Curl:{p:['biceps'], s:['brachialis','brachiorad','flexors']},
-  Hammer_Curls:{p:['brachialis','brachiorad'], s:['biceps','flexors']},
+  Barbell_Curl:{p:['biceps'], s:['brachialis','brachiorad'], st:['flexors','deltA']},
+  'EZ-Bar_Curl':{p:['biceps'], s:['brachialis','brachiorad'], st:['flexors']},
+  Dumbbell_Alternate_Bicep_Curl:{p:['biceps'], s:['brachialis','brachiorad'], st:['flexors']},
+  Hammer_Curls:{p:['brachialis','brachiorad'], s:['biceps'], st:['flexors']},
   Incline_Dumbbell_Curl:{p:['biceps'], s:['brachialis','brachiorad']},
   Preacher_Curl:{p:['biceps','brachialis'], s:['brachiorad']},
   Concentration_Curls:{p:['biceps'], s:['brachialis','brachiorad']},
-  Standing_Biceps_Cable_Curl:{p:['biceps'], s:['brachialis','brachiorad','flexors']},
+  Standing_Biceps_Cable_Curl:{p:['biceps'], s:['brachialis','brachiorad'], st:['flexors']},
   // triceps
   Triceps_Pushdown:{p:['triLat','triMed'], s:['triLong']},
   'Triceps_Pushdown_-_Rope_Attachment':{p:['triLat','triMed'], s:['triLong']},
@@ -1859,27 +1861,27 @@ const MUSCLE_EX = {
   Bench_Dips:{p:['triceps'], s:['deltA','chestL']},
   Tricep_Dumbbell_Kickback:{p:['triLat','triLong'], s:['triMed','deltP']},
   // przód uda
-  Barbell_Squat:{p:['quads'], s:['gluteMax','adductors','hams','erectors','soleus']},
-  Front_Barbell_Squat:{p:['quads'], s:['gluteMax','adductors','erectors','abs','trapsU']},
-  Goblet_Squat:{p:['quads'], s:['gluteMax','adductors','abs','erectors']},
-  Bodyweight_Squat:{p:['quads'], s:['gluteMax','adductors','hams']},
-  Leg_Press:{p:['quads'], s:['gluteMax','adductors','hams']},
+  Barbell_Squat:{p:['quads','gluteMax'], s:['adductors'], st:['hams','erectors','soleus']},
+  Front_Barbell_Squat:{p:['quads'], s:['gluteMax','adductors'], st:['erectors','abs','trapsU']},
+  Goblet_Squat:{p:['quads'], s:['gluteMax','adductors'], st:['abs','erectors']},
+  Bodyweight_Squat:{p:['quads'], s:['gluteMax','adductors'], st:['hams']},
+  Leg_Press:{p:['quads'], s:['gluteMax','adductors'], st:['hams']},
   Hack_Squat:{p:['quads'], s:['gluteMax','adductors']},
-  Smith_Machine_Squat:{p:['quads'], s:['gluteMax','adductors','hams']},
+  Smith_Machine_Squat:{p:['quads'], s:['gluteMax','adductors'], st:['hams']},
   Split_Squat_with_Dumbbells:{p:['quads','gluteMax'], s:['gluteMed','adductors','hams']},
-  Dumbbell_Lunges:{p:['quads','gluteMax'], s:['gluteMed','adductors','hams','soleus']},
-  Barbell_Walking_Lunge:{p:['quads','gluteMax'], s:['gluteMed','adductors','hams','erectors']},
+  Dumbbell_Lunges:{p:['quads','gluteMax'], s:['gluteMed','adductors','hams'], st:['soleus']},
+  Barbell_Walking_Lunge:{p:['quads','gluteMax'], s:['gluteMed','adductors','hams'], st:['erectors']},
   Dumbbell_Rear_Lunge:{p:['gluteMax','quads'], s:['hams','gluteMed','adductors']},
-  Dumbbell_Step_Ups:{p:['quads','gluteMax'], s:['gluteMed','hams','gastro']},
+  Dumbbell_Step_Ups:{p:['quads','gluteMax'], s:['gluteMed','hams'], st:['gastro']},
   Leg_Extensions:{p:['quads'], s:[]},
   // tył uda
-  Romanian_Deadlift:{p:['hams'], s:['gluteMax','erectors','adductors','flexors']},
-  'Stiff-Legged_Dumbbell_Deadlift':{p:['hams'], s:['gluteMax','erectors','flexors']},
-  Lying_Leg_Curls:{p:['hams'], s:['gastro']},
-  Seated_Leg_Curl:{p:['hams'], s:['gastro']},
+  Romanian_Deadlift:{p:['hams','gluteMax'], s:['adductors'], st:['erectors','flexors']},
+  'Stiff-Legged_Dumbbell_Deadlift':{p:['hams'], s:['gluteMax'], st:['erectors','flexors']},
+  Lying_Leg_Curls:{p:['hams'], s:[], st:['gastro']},
+  Seated_Leg_Curl:{p:['hams'], s:[], st:['gastro']},
   Good_Morning:{p:['hams','erectors'], s:['gluteMax','adductors']},
   // pośladki
-  Barbell_Hip_Thrust:{p:['gluteMax'], s:['hams','gluteMed','adductors','erectors']},
+  Barbell_Hip_Thrust:{p:['gluteMax'], s:['hams','gluteMed','adductors'], st:['erectors']},
   Barbell_Glute_Bridge:{p:['gluteMax'], s:['hams','gluteMed']},
   Single_Leg_Glute_Bridge:{p:['gluteMax'], s:['gluteMed','hams']},
   'One-Legged_Cable_Kickback':{p:['gluteMax'], s:['hams','gluteMed']},
@@ -1890,28 +1892,28 @@ const MUSCLE_EX = {
   Seated_Calf_Raise:{p:['soleus'], s:['gastro']},
   Calf_Press_On_The_Leg_Press_Machine:{p:['gastro'], s:['soleus']},
   // brzuch
-  Plank:{p:['abs'], s:['obliques','serratus','deltA','gluteMax']},
-  Side_Bridge:{p:['obliques'], s:['abs','gluteMed']},
+  Plank:{p:['abs'], s:['obliques'], st:['serratus','deltA','gluteMax']},
+  Side_Bridge:{p:['obliques'], s:['abs'], st:['gluteMed']},
   Crunches:{p:['abs'], s:['obliques']},
   Cable_Crunch:{p:['abs'], s:['obliques']},
   Ab_Crunch_Machine:{p:['abs'], s:['obliques']},
-  Hanging_Leg_Raise:{p:['abs'], s:['obliques','quadRF','flexors']},
+  Hanging_Leg_Raise:{p:['abs'], s:['obliques','quadRF'], st:['flexors']},
   Knee_Hip_Raise_On_Parallel_Bars:{p:['abs'], s:['obliques','quadRF']},
   Reverse_Crunch:{p:['abs'], s:['obliques']},
   Russian_Twist:{p:['obliques'], s:['abs']},
-  Ab_Roller:{p:['abs'], s:['obliques','lats','serratus','deltA','triLong']},
+  Ab_Roller:{p:['abs'], s:['obliques'], st:['lats','serratus','deltA','triLong']},
   Dead_Bug:{p:['abs'], s:['obliques','quadRF']},
-  Pallof_Press:{p:['obliques'], s:['abs','gluteMed']},
-  Mountain_Climbers:{p:['abs'], s:['obliques','quadRF','deltA']},
+  Pallof_Press:{p:['obliques'], s:['abs'], st:['gluteMed']},
+  Mountain_Climbers:{p:['abs'], s:['obliques','quadRF'], st:['deltA']},
   // całe ciało i cardio
-  'One-Arm_Kettlebell_Swings':{p:['gluteMax','hams'], s:['erectors','quads','deltA','abs','flexors']},
-  Farmers_Walk:{p:['flexors','trapsU'], s:['obliques','abs','erectors','gastro']},
-  Battling_Ropes:{p:['deltA','deltL'], s:['abs','obliques','biceps','flexors']},
+  'One-Arm_Kettlebell_Swings':{p:['gluteMax','hams'], s:['quads'], st:['erectors','deltA','abs','flexors']},
+  Farmers_Walk:{p:['flexors','trapsU'], s:[], st:['obliques','abs','erectors','gastro']},
+  Battling_Ropes:{p:['deltA','deltL'], s:['biceps'], st:['abs','obliques','flexors']},
   Running_Treadmill:{p:['quads','gastro'], s:['hams','gluteMax','soleus']},
   Bicycling_Stationary:{p:['quads'], s:['gluteMax','hams','gastro']},
   Rowing_Stationary:{p:['quads','lats'], s:['gluteMax','hams','trapsM','biceps','erectors','deltP']},
   Elliptical_Trainer:{p:['quads','gluteMax'], s:['hams','gastro']},
-  Rope_Jumping:{p:['gastro','soleus'], s:['quads','flexors']},
+  Rope_Jumping:{p:['gastro','soleus'], s:['quads'], st:['flexors']},
 };
 
 /* Manekin z mięśniami (przód i tył). Kształty: react-native-body-highlighter, (c) 2022 ELABBASSI Hicham,
@@ -2520,7 +2522,7 @@ function flattenPlans(plans){
 }
 // górne granice wpisywanych wartości (bez nich np. 1000000000000 kg zawieszało kalkulator talerzy)
 const MAX_SETS = 20;
-const LIM = {kg:200, reps:100, sec:3600, tKg:200, tReps:100, tSec:3600};
+const LIM = {kg:200, reps:100, sec:3600, tKg:200, tReps:100, tSec:3600, bReps:100};   // bReps (B4): clampSets pilnuje go też w normalize i shareSanitize
 const clampV = (f, v) => v == null || !LIM[f] || !Number.isFinite(+v) ? v : Math.min(LIM[f], Math.max(0, +v));
 const clampSets = sets => Array.isArray(sets) ? sets.map(t => { if (!t || typeof t !== 'object') return t; const o = {...t}; for (const k in LIM) if (k in o) o[k] = clampV(k, o[k]); return o; }) : sets;
 function normalize(s){
@@ -2543,11 +2545,12 @@ function importSanitize(rawState, rawSessions){
   const strs = v => Array.isArray(v) ? v.slice(0, 30).filter(x => typeof x === 'string').map(x => x.slice(0, 300)) : [];
   const cleanSets = (sets, time, mustHave) => {
     const out = (Array.isArray(sets) ? sets : []).slice(0, MAX_SETS).filter(isObj).map(t => {
-      const o = extras(t, ['reps', 'sec', 'kg', 'rir', 'done', ...Object.keys(LIM)]);
+      const o = extras(t, ['reps', 'sec', 'kg', 'rir', 'done', 'bReps', ...Object.keys(LIM)]);
       if (time) o.sec = num(t.sec, 0, LIM.sec, mustHave ? 30 : 0); else o.reps = num(t.reps, 0, LIM.reps, mustHave ? 10 : 0);
       o.kg = num(t.kg, 0, LIM.kg, null);
       for (const k of ['tKg', 'tReps', 'tSec']) if (t[k] != null){ const v = num(t[k], 0, LIM[k], null); if (v != null) o[k] = v; }
       if (t.rir != null){ const r = num(t.rir, 0, 10, null); if (r != null) o.rir = r; }
+      if (t.bReps != null){ const v = num(t.bReps, 0, LIM.reps, null); if (v != null) o.bReps = v; }   // B4: cel bazowy powtórzeń
       return o;
     });
     if (!out.length && mustHave) out.push(time ? {sec:30, kg:null} : {reps:10, kg:null});
@@ -2574,7 +2577,8 @@ function importSanitize(rawState, rawSessions){
     for (const it of Array.isArray(p.items) ? p.items : []){
       if (!isObj(it) || typeof it.exId !== 'string' || !SAFE_ID.test(it.exId)){ skipped++; continue; }
       const time = it.mode === 'time';
-      items.push({...extras(it, ['id', 'exId', 'mode', 'rest', 'restAfter', 'note', 'ssNext', 'sets']), id:idOr(it.id, itemIds), exId:it.exId, mode:time ? 'time' : 'reps',
+      const kgAt = num(it.kgAt, 1, 1e14, null);   // B4: kiedy ciężar wpisano ręcznie w planie
+      items.push({...extras(it, ['id', 'exId', 'mode', 'rest', 'restAfter', 'note', 'ssNext', 'kgAt', 'sets']), ...(kgAt != null ? {kgAt} : {}), id:idOr(it.id, itemIds), exId:it.exId, mode:time ? 'time' : 'reps',
         rest:num(it.rest, 0, LIM.sec, settings.restSet), restAfter:num(it.restAfter, 0, LIM.sec, settings.restEx), note:str(it.note, 200), ...(it.ssNext != null ? {ssNext:!!it.ssNext} : {}),
         sets:cleanSets(it.sets, time, true)});
     }
@@ -2626,6 +2630,12 @@ const hasImg = id => EXMAP.has(id);
 const planById = id => S.plans.find(p => p.id === id);
 function ssRange(list, i){ let a = i, b = i; while (a > 0 && list[a - 1].ssNext) a--; while (b < list.length - 1 && list[b].ssNext) b++; return [a, b]; }
 function ssPos(list, i){ const [a, b] = ssRange(list, i); return b > a ? {a, b, n:b - a + 1, k:i - a} : null; }
+// E3-15: w superserii obowiązuje dłuższa z przerw (po rundzie i po całej superserii); poza superserią – własna przerwa ćwiczenia. Pominięte się nie liczą.
+function ssRest(list, i, f = 'rest'){
+  const [a, b] = ssRange(list, i), def = f === 'rest' ? S.settings.restSet : S.settings.restEx;
+  const g = list.slice(a, b + 1).filter(x => !x.skip);
+  return Math.max(0, ...(g.length ? g : [list[i]]).map(x => +(x[f] ?? def) || 0));
+}
 function ssUnlink(list, i){ if (i > 0 && list[i - 1]) list[i - 1].ssNext = false; if (list[i]) list[i].ssNext = false; }
 function itemRef(el){ const p = planById(el.dataset.plan); const it = p && p.items.find(i => i.id === el.dataset.item); return {p, it}; }
 const refAttr = (p, it) => `data-plan="${esc(p.id)}"` + (it ? ` data-item="${esc(it.id)}"` : '');
@@ -3054,7 +3064,8 @@ function syncShares(){
   for (const c of shareKnown || []) if (!now.has(c)){ shareSent.delete(c); FB.deleteDoc(FB.doc(FB.db, 'shares', c)).catch(() => {}); }
   shareKnown = now;
 }
-// dane z cudzego kodu – nie ufamy im: tylko znane pola, rozsądne długości i limity
+// dane z cudzego kodu – nie ufamy im: tylko znane pola, rozsądne długości i limity.
+// kgAt (B4) celowo nie przechodzi: ciężar autora wygrywałby z historią odbiorcy; bez kgAt odbiorca z historią startuje ze swoich ciężarów, bez historii – z planu.
 function shareSanitize(d){
   if (!d || typeof d !== 'object' || !d.plan || !Array.isArray(d.plan.items)) return null;
   const str = (v, n) => String(v ?? '').slice(0, n);
@@ -3067,7 +3078,8 @@ function shareSanitize(d){
     exId:str(it.exId, 120), mode:it.mode === 'time' ? 'time' : 'reps',
     rest:num(it.rest, 0, LIM.sec, S.settings.restSet), restAfter:num(it.restAfter, 0, LIM.sec, S.settings.restEx), note:str(it.note, 500), ssNext:!!it.ssNext,
     sets:clampSets((Array.isArray(it.sets) ? it.sets : []).slice(0, MAX_SETS).filter(t => t && typeof t === 'object')
-      .map(t => it.mode === 'time' ? {sec:num(t.sec, 0, LIM.sec, 30), kg:num(t.kg, 0, LIM.kg, null)} : {reps:num(t.reps, 0, LIM.reps, 10), kg:num(t.kg, 0, LIM.kg, null)}))}));
+      .map(t => it.mode === 'time' ? {sec:num(t.sec, 0, LIM.sec, 30), kg:num(t.kg, 0, LIM.kg, null)}
+        : {reps:num(t.reps, 0, LIM.reps, 10), kg:num(t.kg, 0, LIM.kg, null), ...(num(t.bReps, 0, LIM.reps, null) != null ? {bReps:num(t.bReps, 0, LIM.reps, null)} : {})}))}));
   if (!items.length) return null;
   return {from:str(d.from, 40), name:str(d.plan.name, 60), items, custom};
 }
@@ -3379,7 +3391,9 @@ function vHome(){
 }
 
 /* ---------- PLANY ---------- */
-function setsSummary(it){
+// E3-16: przy hantlach wpisuje się ciężar jednej hantli
+const kgLabel = (exId, other) => getEx(exId).equipment === 'Hantle' ? 'kg (jedna hantla)' : other;
+function setsSummary(it, inSS){
   const s = it.sets || []; if (!s.length) return 'brak serii';
   const same = (f) => s.every(x => x[f] === s[0][f]);
   let main;
@@ -3387,7 +3401,7 @@ function setsSummary(it){
   else main = same('reps') ? `${s.length} × ${s[0].reps ?? '–'}` : s.map(x => x.reps ?? '–').join('/');
   const kgs = s.map(x => x.kg).filter(v => v != null);
   if (kgs.length) main += ' · ' + (same('kg') ? fmtN(s[0].kg) : s.map(x => x.kg == null ? '–' : fmtN(x.kg)).join('/')) + ' kg';
-  return main + ' · przerwa ' + fmtRest(it.rest ?? S.settings.restSet);
+  return inSS ? main : main + ' · przerwa ' + fmtRest(it.rest ?? S.settings.restSet);   // w superserii przerwa jest wspólna (nagłówek grupy)
 }
 function thumb(id){
   if (typeof ANIM !== 'undefined' && ANIM.has(id)) return `<span class="thumb at" aria-hidden="true">${ANIM.thumb(id)}</span>`;
@@ -3433,15 +3447,15 @@ function vPlanEditor(p){
 function vItem(p, it, ii){
   const ex = getEx(it.exId); const open = ui.openItem === it.id; const R = refAttr(p, it);
   const sp = ssPos(p.items, ii);
-  let h = `<div class="item${sp ? ' ss' + (sp.k === 0 ? ' ss-a' : '') + (sp.k === sp.n - 1 ? ' ss-z' : '') : ''}">${sp && sp.k === 0 ? `<div class="ss-lbl">Superseria · ${sp.n} ćwiczenia bez przerwy między nimi</div>` : ''}<button class="item-h" data-act="toggleItem" ${R} aria-expanded="${open}">${thumb(it.exId)}
-    <span><span class="nm">${esc(ex.name)}</span><span class="meta" style="display:block">${esc(setsSummary(it))}</span></span>${svg(open ? 'up' : 'down', 'i s chev')}</button>`;
+  let h = `<div class="item${sp ? ' ss' + (sp.k === 0 ? ' ss-a' : '') + (sp.k === sp.n - 1 ? ' ss-z' : '') : ''}">${sp && sp.k === 0 ? `<div class="ss-lbl">Superseria · ${sp.n} ćwiczenia bez przerwy między nimi · po rundzie przerwa ${fmtRest(ssRest(p.items, ii))}</div>` : ''}<button class="item-h" data-act="toggleItem" ${R} aria-expanded="${open}">${thumb(it.exId)}
+    <span><span class="nm">${esc(ex.name)}</span><span class="meta" style="display:block">${esc(setsSummary(it, !!sp))}</span></span>${svg(open ? 'up' : 'down', 'i s chev')}</button>`;
   if (open){
     const t = it.mode === 'time';
     h += `<div class="item-b">
       <div class="row"><div class="seg" role="group" aria-label="Rodzaj serii">
         <button data-act="itemMode" data-mode="reps" ${R} aria-pressed="${!t}">Powtórzenia</button><button data-act="itemMode" data-mode="time" ${R} aria-pressed="${t}">Czas</button></div>
         <span class="spacer"></span><button class="btn sm ghost" data-act="itemSwap" ${R}>Zamień</button><button class="btn sm ghost" data-act="exOpen" data-id="${esc(it.exId)}">${svg('info','i s')}Technika</button></div>
-      <div class="ptable"><div class="prow head"><span>Seria</span><span>${t ? 'Czas (s)' : 'Powt.'}</span><span>Ciężar (kg)</span><span></span></div>`;
+      <div class="ptable"><div class="prow head"><span>Seria</span><span>${t ? 'Czas (s)' : 'Powt.'}</span><span>${kgLabel(it.exId, 'Ciężar (kg)')}</span><span></span></div>`;
     it.sets.forEach((s, si) => {
       const f = t ? 'sec' : 'reps';
       h += `<div class="prow"><span class="sn">${si + 1}.</span>
@@ -3449,10 +3463,11 @@ function vItem(p, it, ii){
         <input class="input" id="ps-${esc(it.id)}-${si}-kg" inputmode="decimal" data-bind="pset" data-i="${si}" data-f="kg" ${R} value="${esc(fmtN(s.kg))}" placeholder="–" aria-label="Seria ${si + 1}: ciężar w kg">
         <button class="iconbtn sm plain" data-act="psetDel" data-i="${si}" ${R} aria-label="Usuń serię ${si + 1}">${svg('x','i s')}</button></div>`;
     });
-    h += `</div><div class="row"><button class="btn sm" data-act="psetAdd" ${R}>${svg('plus','i s')}Dodaj serię</button><span class="muted small">Puste pole ciężaru = masa ciała</span></div>
+    h += `</div><div class="row"><button class="btn sm" data-act="psetAdd" ${R}>${svg('plus','i s')}Dodaj serię</button><span class="muted small">Ciężar: puste = jak ostatnio (za pierwszym razem: masa ciała)</span></div>
+      ${sp ? `<p class="muted small" style="margin:0">Superseria: obowiązuje dłuższa z przerw – po rundzie ${fmtRest(ssRest(p.items, ii))}, po całej superserii ${fmtRest(ssRest(p.items, ii, 'restAfter'))}.</p>` : ''}
       <div class="rests">
-        <div><span>Przerwa między seriami</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(it.rest)}</b><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
-        <div><span>Przerwa po ćwiczeniu</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(it.restAfter)}</b><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
+        <div><span>Przerwa między seriami</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(sp ? ssRest(p.items, ii) : it.rest)}</b><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
+        <div><span>Przerwa po ćwiczeniu</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(sp ? ssRest(p.items, ii, 'restAfter') : it.restAfter)}</b><button class="iconbtn sm" data-act="restStep" data-f="restAfter" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
       </div>
       <div class="field"><label class="lbl" for="nt-${esc(it.id)}">Notatka</label><input class="input" id="nt-${esc(it.id)}" maxlength="200" data-bind="note" ${R} value="${esc(it.note || '')}" placeholder="np. ustawienie siedziska 4, guma czerwona"></div>
       ${ii < p.items.length - 1 ? `<div class="row"><button class="btn sm" data-act="itemSS" ${R}>${it.ssNext ? 'Rozłącz z następnym' : 'Superseria z następnym'}</button><span class="muted small">${it.ssNext ? 'Robisz je na zmianę, przerwa po obu.' : 'Łączy z ćwiczeniem poniżej: robisz je na zmianę.'}</span></div>` : ''}
@@ -3461,9 +3476,13 @@ function vItem(p, it, ii){
   }
   return h + `</div>`;
 }
+// E3-15: heurystyka, nie norma: ciężkie ćwiczenia wielostawowe (poziom 10 w ORDER_TIERS) dostają przy dodawaniu co najmniej HEAVY_REST s przerwy
+// między seriami (dłuższe ustawienie użytkownika zostaje). Istniejących planów to nie zmienia.
+const HEAVY_REST = 150;
+const defRest = exId => ORD.get(exId) === 10 ? Math.max(HEAVY_REST, S.settings.restSet) : S.settings.restSet;
 function newItem(exId){
   const ex = getEx(exId); const t = ex.mode === 'time';
-  return {id:uid(), exId, mode:t ? 'time' : 'reps', rest:S.settings.restSet, restAfter:S.settings.restEx, note:'',
+  return {id:uid(), exId, mode:t ? 'time' : 'reps', rest:defRest(exId), restAfter:S.settings.restEx, note:'',
     sets:Array.from({length:3}, () => t ? {sec:30, kg:null} : {reps:10, kg:null})};
 }
 
@@ -3495,10 +3514,10 @@ const TEMPLATES = [
 ];
 function templatePlans(t){
   return t.days.map(([day, items]) => ({id:uid(), name:(t.id.startsWith('fbw') ? day : t.name.replace(' · ', ' ') + ' · ' + day),
-    items:items.filter(([id]) => EXMAP.has(id)).map(([id, n, reps, sec]) => ({...newItem(id), mode:sec ? 'time' : 'reps', sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, kg:null})}))}));
+    items:items.filter(([id]) => EXMAP.has(id)).map(([id, n, reps, sec]) => ({...newItem(id), mode:sec ? 'time' : 'reps', sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, bReps:reps, kg:null})}))}));
 }
 function samplePlans(){
-  const mk = (exId, n, reps, kg, sec) => ({...newItem(exId), sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, kg})});
+  const mk = (exId, n, reps, kg, sec) => ({...newItem(exId), sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, bReps:reps, kg})});
   return [
     {id:uid(), name:'FBW A (przykład)', items:[mk('Barbell_Squat',3,8,40), mk('Barbell_Bench_Press_-_Medium_Grip',3,8,40), mk('Bent_Over_Barbell_Row',3,10,30), mk('Seated_Dumbbell_Press',3,10,12), mk('Plank',3,null,null,45)]},
     {id:uid(), name:'FBW B (przykład)', items:[mk('Barbell_Deadlift',3,5,60), mk('Incline_Dumbbell_Press',3,10,16), mk('Dumbbell_Lunges',3,10,10), mk('Wide-Grip_Lat_Pulldown',3,10,40), mk('Hanging_Leg_Raise',3,12,null)]},
@@ -3827,20 +3846,23 @@ function exMuscles(e){
 // Manekin 3D (obracany) jest dostępny w wersji webowej: window.M3D = {js, glb}. W innym razie płaski manekin.
 const has3D = (() => { try { return !!(window.M3D && document.createElement('canvas').getContext('webgl')); } catch (e) { return false; } })();
 let bmPref = (() => { try { return localStorage.getItem('bmMode') || '3d'; } catch (e) { return '3d'; } })();
+// Manekin pokazuje stabilizatory (st) tym samym jasnym kolorem co pomocnicze; różnicę opisują legenda i lista pod nim.
+const bmShown = m => ({p:m.p, s:[...m.s, ...(m.st || [])]});
 function bodyMap(e){
   if (typeof BODYMAP === 'undefined') return '';
-  const m = exMuscles(e);
-  if (!m.p.length && !m.s.length) return '';
-  const label = [m.p.length ? 'główne: ' + m.p.map(muscleName).join(', ') : '', m.s.length ? 'pomocnicze: ' + m.s.map(muscleName).join(', ') : ''].filter(Boolean).join('; ');
-  const legend = `<figcaption class="legend"><span><i style="background:var(--hl)"></i>główne</span>${m.s.length ? '<span><i style="background:var(--hl2)"></i>pomocnicze</span>' : ''}</figcaption>`;
-  if (!has3D) return `<figure class="bodymap" style="margin:0" role="img" aria-label="Pracujące mięśnie, ${esc(label)}">${bodyMapFigs(m)}${legend}</figure>`;
+  const m = exMuscles(e), st = m.st || [], light = bmShown(m).s;
+  if (!m.p.length && !light.length) return '';
+  const label = [m.p.length ? 'główne: ' + m.p.map(muscleName).join(', ') : '', m.s.length ? 'pomocnicze: ' + m.s.map(muscleName).join(', ') : '', st.length ? 'stabilizujące: ' + st.map(muscleName).join(', ') : ''].filter(Boolean).join('; ');
+  const lightTxt = [m.s.length ? 'pomocnicze' : '', st.length ? 'stabilizujące' : ''].filter(Boolean).join(' i ');
+  const legend = `<figcaption class="legend"><span><i style="background:var(--hl)"></i>główne</span>${light.length ? `<span><i style="background:var(--hl2)"></i>${lightTxt}</span>` : ''}</figcaption>`;
+  if (!has3D) return `<figure class="bodymap" style="margin:0" role="img" aria-label="Pracujące mięśnie, ${esc(label)}">${bodyMapFigs(bmShown(m))}${legend}</figure>`;
   const d3 = bmPref !== '2d';
   return `<figure class="bodymap bm-has3d" style="margin:0" aria-label="Pracujące mięśnie, ${esc(label)}" data-ex="${esc(e.id)}">
     <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
     <span class="bm3d"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><span class="bm3d-msg">Wczytuję model 3D…</span>
       <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
       <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
-    <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(m)}</span>
+    <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(bmShown(m))}</span>
     ${legend}</figure>`;
 }
 // jeden obracany manekin naraz (w otwartej karcie)
@@ -3857,7 +3879,7 @@ function bm3dMount(){
     if (BM3.host !== host || !host.isConnected) return;
     BM3.v = mod.mount(host, {url:window.M3D.glb, groups:MUSCLE_GROUPS, spin:false, touch:'pan-y', dist:4.1,
       onReady:() => { msg.hidden = true; }, onError:() => { bm3dFallback(fig); }});
-    if (week) BM3.v.setHeat(wkHeat(weekStats())); else BM3.v.set(exMuscles(e));
+    if (week) BM3.v.setHeat(wkHeat(weekStats())); else BM3.v.set(bmShown(exMuscles(e)));
   }).catch(() => bm3dFallback(fig));
 }
 function bm3dFallback(fig){
@@ -3955,9 +3977,10 @@ function calendarCard(){
 }
 
 /* ---------- mapa tygodnia: co poćwiczyć, co odpuścić ----------
-   Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
-// cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu
-const WK_TARGET = {1:4, 2:6, 3:9, 4:12, 5:14, 6:16};
+   Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5, stabilizujący (st) i cardio = 0. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
+// cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu (B7): ok. 10 serii tygodniowo na partię to typowy, wystarczający cel;
+// przy wielu treningach nie trzeba więcej, a mniej treningów = mniejszy cel. Mniejsze partie (f w WK_GROUPS) i części partii (WK_PART) mają cel ułamkowy.
+const WK_TARGET = {1:4, 2:6, 3:8, 4:9, 5:10, 6:10};
 const perWeek = () => Math.min(6, Math.max(1, +S.settings.perWeek || 3));
 const wkTarget = () => WK_TARGET[perWeek()];
 function freqSeg(){
@@ -3972,15 +3995,21 @@ const WK_GROUPS = [
   ['Czworogłowe uda', ['quadRF', 'quadVL', 'quadVM']], ['Dwugłowe uda', ['hamLat', 'hamMed']], ['Pośladki', ['gluteMax', 'gluteMed']], ['Przywodziciele', ['adductors'], .5],
   ['Łydki', ['gastro', 'soleus']],
 ];
+// B7 (decyzja właściciela P2): każda część ma własny cel, ale części jednej partii (klatka: góra i środek; barki: przód, bok, tył)
+// dzielą się celem partii – inaczej 3 części barków wymagałyby razem 3 razy więcej serii niż biceps.
+const WK_PART = {'Klatka – góra':.5, 'Klatka – środek i dół':.5, 'Barki – przód':.5, 'Barki – bok':.5, 'Barki – tył':.5};
+const wkGoal = (name, f) => Math.max(1, Math.round(wkTarget() * (f || 1) * (WK_PART[name] || 1)));
 const wkExpand = list => list.flatMap(k => (typeof MUSCLE_GROUPS !== 'undefined' && MUSCLE_GROUPS[k]) || [k]);
+// Cardio nie daje serii siłowych: pomijane przy liczeniu serii na partie i w podpowiedziach ćwiczeń na partię.
+const isCardio = id => getEx(id).group === 'Cardio';
 function weekStats(){
   const now = Date.now(), T = wkTarget();
-  const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:Math.round(T * (f || 1)), sets:0, recent:0, lastAt:0}));
+  const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:wkGoal(name, f), sets:0, recent:0, lastAt:0}));
   for (const s of SESS){
     const t = new Date(s.date).getTime(), age = (now - t) / 36e5; if (age > 24 * 7) continue;
     for (const x of s.ex || []){
       const m = exMuscles(getEx(x.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = (x.sets || []).length;
-      if (!n) continue;
+      if (!n || isCardio(x.exId)) continue;
       for (const q of g){
         const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; if (!w) continue;
         q.sets += w * n; if (age <= 48){ q.recent += w * n; q.lastAt = Math.max(q.lastAt, t); }
@@ -3994,7 +4023,7 @@ function wkHeat(g){ const h = {}; for (const q of g){ const c = {rec:'h-rec', ok
 function wkSuggest(q, n = 2){
   // najpierw ćwiczenia, w których ta partia jest głównym (najlepiej jedynym) celem
   const out = [];
-  EX.forEach((e, i) => { const m = MUSCLE_EX[e.id]; if (!m || e.id === 'External_Rotation_with_Cable') return; const P = wkExpand(m.p), hit = P.filter(k => q.keys.includes(k)).length; if (hit) out.push({e, f:hit / P.length, i}); });
+  EX.forEach((e, i) => { const m = MUSCLE_EX[e.id]; if (!m || e.id === 'External_Rotation_with_Cable' || e.group === 'Cardio') return; const P = wkExpand(m.p), hit = P.filter(k => q.keys.includes(k)).length; if (hit) out.push({e, f:hit / P.length, i}); });
   return out.sort((a, b) => b.f - a.f || a.i - b.i).slice(0, n).map(o => o.e);
 }
 const wkLegend = `<figcaption class="legend wk-leg"><span><i style="background:var(--hl)"></i>odpoczywa (48 h)</span><span><i style="background:var(--good)"></i>cel tygodnia</span><span><i style="background:var(--wk-low)"></i>trenowane, mniej</span><span><i style="background:var(--bm-muscle)"></i>brak</span></figcaption>`;
@@ -4024,7 +4053,7 @@ function vWeek(){
         <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
       <span class="bm-flat"${d3 ? ' hidden' : ''}>${flat}</span>${wkLegend}</figure>`;
   return `${freqSeg()}${fig}
-    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół. Cel zależy od liczby treningów w tygodniu. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
+    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
     <div class="wk-list">${rows}</div>`;
 }
 
@@ -4046,13 +4075,14 @@ function swapCandidates(exId, n = 6){
 function planGroupSets(items){
   const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, f:f || 1, sets:0, prim:0}));
   for (const it of items){
+    if (isCardio(it.exId)) continue;
     const m = exMuscles(getEx(it.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = (it.sets || []).length;
     for (const q of g){ const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; q.sets += w * n; if (w === 1) q.prim += n; }
   }
   return g;
 }
 function programFactor(){ const n = S.plans.filter(p => p.items.length).length; return n ? perWeek() / n : 1; }
-function programSets(){ const f = programFactor(); return planGroupSets(S.plans.flatMap(p => p.items)).map(q => ({...q, sets:Math.round(q.sets * f * 2) / 2, target:Math.round(wkTarget() * q.f)})); }
+function programSets(){ const f = programFactor(); return planGroupSets(S.plans.flatMap(p => p.items)).map(q => ({...q, sets:Math.round(q.sets * f * 2) / 2, target:wkGoal(q.name, q.f)})); }
 function programGaps(){ return programSets().filter(q => q.sets < q.target).sort((a, b) => a.sets / a.target - b.sets / b.target); }
 function coverageCard(p){
   if (typeof BODYMAP === 'undefined' || !S.plans.some(q => q.items.length)) return '';
@@ -4080,7 +4110,7 @@ function planNext(p, n = 3){
   const have = new Set(p.items.map(i => i.exId));
   if (!p.items.length) return ['Barbell_Squat', 'Barbell_Bench_Press_-_Medium_Grip', 'Bent_Over_Barbell_Row'].map(id => ({e:getEx(id), why:'podstawa planu'}));
   const g = planGroupSets(p.items);
-  const prim = new Set(); for (const it of p.items){ const P = new Set(wkExpand(exMuscles(getEx(it.exId)).p)); for (const q of g) if (q.keys.some(k => P.has(k))) prim.add(WK_FAMILY[q.name]); }
+  const prim = new Set(); for (const it of p.items){ if (isCardio(it.exId)) continue; const P = new Set(wkExpand(exMuscles(getEx(it.exId)).p)); for (const q of g) if (q.keys.some(k => P.has(k))) prim.add(WK_FAMILY[q.name]); }
   const fbw = prim.size >= 4;
   let cand = g.filter(q => (fbw || prim.has(WK_FAMILY[q.name])) && q.f === 1);
   if (!cand.length) cand = g.filter(q => prim.has(WK_FAMILY[q.name]));
@@ -4122,7 +4152,7 @@ function planTime(p){
   let s = 0; const last = p.items.length - 1;
   p.items.forEach((it, i) => { const n = (it.sets || []).length; if (!n) return;
     s += it.mode === 'time' ? it.sets.reduce((a, x) => a + (+x.sec || 30), 0) : n * 40;
-    if (!it.ssNext) s += (+it.rest || 0) * (n - 1) + (i < last ? (+it.restAfter || 0) : 0);
+    if (!it.ssNext) s += ssRest(p.items, i) * (n - 1) + (i < last ? ssRest(p.items, i, 'restAfter') : 0);
     s += 30; });
   return Math.max(5, Math.round(s / 300) * 5);
 }
@@ -4158,7 +4188,7 @@ function planReview(p){
   for (const q of g) if (q.sets > PR_MAX && q.prim) notes.push(`Dużo: ${q.name.toLowerCase()} – ${fmtN(q.sets)} serii w jednym treningu (z pomocniczymi). Powyżej ok. ${PR_MAX} kolejne serie dają coraz mniej. Przy treningu tej partii raz w tygodniu to częste, ale możesz przenieść jedno ćwiczenie na inny dzień.`);
   if (type === 'fbw' || type === 'gora'){
     let push = 0, pull = 0;
-    for (const it of p.items){ const P = wkExpand(exMuscles(getEx(it.exId)).p), n = (it.sets || []).length; if (P.some(k => PUSH_K.includes(k))) push += n; else if (P.some(k => PULL_K.includes(k))) pull += n; }
+    for (const it of p.items){ if (isCardio(it.exId)) continue; const P = wkExpand(exMuscles(getEx(it.exId)).p), n = (it.sets || []).length; if (P.some(k => PUSH_K.includes(k))) push += n; else if (P.some(k => PULL_K.includes(k))) pull += n; }
     if (push - pull >= 4 && push > pull * 1.5){ const e = pick(['Środek pleców'], PR_UPPER[1][2]); issues.push({k:'push', sh:'więcej pchania niż ciągnięcia', text:`Więcej pchania (${push} ${serii(push)}) niż ciągnięcia (${pull}). Dla równowagi barków dołóż ćwiczenie na plecy.`, add:e && e.id}); }
   }
   // tydzień: ile razy robisz ten plan przy wybranej liczbie treningów i ile serii na partię daje cały program
@@ -4167,9 +4197,10 @@ function planReview(p){
   const przy = `przy ${pw} ${pl(pw, 'treningu', 'treningach', 'treningach')} w tygodniu`;
   // partia łączona (np. klatka = góra + środek): ćwiczenie, w którym któraś część jest główna, liczy się raz w całości
   const aggSets = (items, names) => { const K = new Set(names.flatMap(n => WK_GROUPS.find(x => x[0] === n)[1])); let t = 0;
-    for (const it of items){ const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
+    for (const it of items){ if (isCardio(it.exId)) continue; const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
   const allItems = S.plans.flatMap(o => o.items);
-  const needW = need.map(([lbl, names, ids]) => ({lbl, names, ids, w:Math.round(aggSets(allItems, names) * fq * 2) / 2, t:W[names[0]].target}));
+  // B7 (E3-23): tydzień oceniany tą samą miarą co karta pokrycia i mapa tygodnia – każda część osobno, z własnym celem (wkGoal)
+  const needW = need.flatMap(([lbl, names, ids]) => names.map(n => ({lbl:n, names:[n], ids, w:W[n].sets, t:W[n].target})));
   for (const {lbl, names, ids, w, t} of needW){
     if (names.some(n => flagged.has(n))) continue;
     if (w >= t) continue;
@@ -4246,7 +4277,7 @@ function planReviewCard(p){
     <div class="pr-list">${rows || '<p class="small muted" style="margin:0">Żadna partia nie pracuje tu jako główna.</p>'}</div>
     ${pom.length ? `<p class="small" style="margin:0"><b>Pomocniczo:</b> <span class="muted">${pom.map(q => `${esc(q.name.toLowerCase())} ${fmtN(q.sets)}`).join(' · ')}</span></p>` : ''}
     ${r.none.length ? `<p class="small muted" style="margin:0"><b>Nie pracują:</b> ${esc(r.none.join(', ').toLowerCase())}.</p>` : ''}
-    <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
+    <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
 }
 function vHistory(){
   let h = `<div class="seg" role="group" aria-label="Widok historii"><button data-act="hist" data-v="treningi" aria-pressed="${ui.hist === 'treningi'}">Treningi</button><button data-act="hist" data-v="tydzien" aria-pressed="${ui.hist === 'tydzien'}">Tydzień</button><button data-act="hist" data-v="postepy" aria-pressed="${ui.hist === 'postepy'}">Postępy</button></div>`;
@@ -4491,8 +4522,10 @@ const SHEETS = {
       <div class="tags">${[e.equipment, e.level, e.mode === 'time' ? 'na czas' : null, e.custom ? 'własne' : null].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>`;
     h += bodyMap(e);
     if ((e.primary || []).length || (e.secondary || []).length)
-      { const m = typeof BODYMAP !== 'undefined' ? exMuscles(e) : null, P = m ? m.p.map(muscleName) : (e.primary || []), Q = m ? m.s.map(muscleName) : (e.secondary || []);
-        h += `<dl class="muscles" style="margin:0"><dt>Główne mięśnie</dt><dd>${esc(P.join(', ') || '–')}</dd>${Q.length ? `<dt>Pomocnicze</dt><dd>${esc(Q.join(', '))}</dd>` : ''}</dl>`; }
+      { const m = typeof BODYMAP !== 'undefined' ? exMuscles(e) : null, P = m ? m.p.map(muscleName) : (e.primary || []), Q = m ? m.s.map(muscleName) : (e.secondary || []), R = m && m.st ? m.st.map(muscleName) : [];
+        h += `<dl class="muscles" style="margin:0"><dt>Główne mięśnie</dt><dd>${esc(P.join(', ') || '–')}</dd>${Q.length ? `<dt>Pomocnicze</dt><dd>${esc(Q.join(', '))}</dd>` : ''}${R.length ? `<dt>Stabilizujące</dt><dd>${esc(R.join(', '))}</dd>` : ''}</dl>`;
+        if (e.group === 'Cardio') h += `<p class="note" style="margin:0">Ćwiczenia cardio nie liczą się do serii na partie.</p>`;
+        else if (R.length) h += `<p class="note" style="margin:0">Mięśnie stabilizujące usztywniają ciało albo trzymają ciężar – nie liczą się do serii.</p>`; }
     if ((e.steps || []).length) h += `<h3 class="h3">Technika</h3><ol class="steps">${e.steps.map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol>`;
     if ((e.tips || []).length) h += `<h3 class="h3">Na co uważać</h3><ul class="tips">${e.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (e.custom) h += `<div class="row"><button class="btn sm" data-act="customEdit" data-id="${esc(e.id)}">Edytuj ćwiczenie</button><button class="btn sm danger" data-act="customDel" data-id="${esc(e.id)}">${svg('trash','i s')}Usuń</button></div>`;
@@ -4750,33 +4783,87 @@ function tgtText(x, s){
   if (s.tReps == null && s.tKg == null) return '–';
   return (s.tKg != null ? fmtN(s.tKg) + ' × ' : '') + (s.tReps ?? '–');
 }
-// Podpowiedź progresji: ostatnio wszystkie serie z pełną liczbą powtórzeń → większy ciężar.
+// Podpowiedź progresji (B4): ostatnio komplet → większy ciężar. Tylko rada: pola zmienia dopiero „Ustaw”.
 function kgStep(exId, kg){ const eq = getEx(exId).equipment; if (eq === 'Hantle') return kg < 10 ? 1 : 2; if (eq === 'Kettlebell') return 4; return 2.5; }
-function progSuggest(x, last){
+const PROG_MAX = 0.10;   // E3-04: skok najwyżej ok. 10% ciężaru, ale nie mniejszy niż jeden krok sprzętu
+const PROG_MISSES = 3;   // E3-06: po tylu treningach z rzędu bez kompletu rada, żeby zejść z ciężarem albo powtórzeniami
+const PROG_EXTRA = 2;    // gdy jeden krok sprzętu to ponad 10% (lekkie hantle, wyciąg): skok dopiero po tylu powtórzeniach ponad cel w każdej serii (progresja podwójna)
+const PROG_DROP = 0.05;  // E3-06: proponowane zejście z ciężarem (co najmniej 5%)
+const kg2 = v => Math.round(v * 100) / 100;
+const topKg = sets => Math.max(0, ...sets.map(s => s.kg || 0));
+// Komplet: serie wspólne dla planu i treningu mają co najmniej tyle powtórzeń, ile cel bazowy (tBase; gdy go brak – obecny cel).
+function progHit(tgt, sets){
+  const t0 = tgt.find(v => v != null), n = Math.min(tgt.length, sets.length);
+  return n > 0 && tgt.slice(0, n).every((t, j) => (sets[j].reps ?? 0) >= (t ?? t0));
+}
+// Wszystkie zapisane występy ćwiczenia (na powtórzenia), od najnowszego.
+function exHistory(exId){
+  const out = [];
+  for (const s of SESS){ const e = (s.ex || []).find(q => q.exId === exId && q.sets && q.sets.length); if (e && e.mode !== 'time') out.push(e); }
+  return out;
+}
+// ile ostatnich treningów z rzędu było bez kompletu; wcześniejsze z większym ciężarem niż następny (ktoś już zszedł z ciężarem) kończą liczenie
+function progMisses(tgt, hist){
+  let n = 0, newer = null;
+  for (const e of hist){
+    const top = topKg(e.sets);
+    if (progHit(tgt, e.sets) || (newer != null && top > newer + 1e-9)) break;
+    n++; newer = top;
+  }
+  return n;
+}
+// last = ostatni występ ćwiczenia, hist = występy od najnowszego (z last). Wynik:
+// sets = proponowany ciężar dla każdej serii x.sets (każda od własnego ciężaru z ostatniego razu), up = czy to więcej niż ostatnio.
+function progSuggest(x, last, hist){
   if (!last || x.mode === 'time' || last.mode === 'time' || !x.sets.length) return null;
-  const tgt = x.sets.map(s => s.tReps); if (tgt.every(v => v == null)) return null;
-  const ls = last.sets; const kg = Math.max(0, ...ls.map(s => s.kg || 0)); if (!kg) return null;
-  const heavy = ls.filter(s => (s.kg || 0) >= kg - 1e-9);
-  const t0 = tgt.find(v => v != null);
-  const hit = ls.length >= x.sets.length && x.sets.every((s, j) => (ls[j] ? (ls[j].reps ?? 0) : 0) >= (s.tReps ?? t0)) && heavy.length;
-  // zapas powtórzeń (RIR) z ostatniego razu: najmniejszy wśród najcięższych serii, jeśli był wpisany
-  const rirs = heavy.map(s => s.rir).filter(v => v != null), rir = rirs.length ? Math.min(...rirs) : null;
-  const step = kgStep(x.exId, kg), jump = hit && rir != null && rir >= 3 ? 2 : 1;
-  return {hit, kg, rir, next:Math.round((kg + step * jump) * 100) / 100};
+  const tgt = x.sets.map(s => s.tBase ?? s.tReps); if (tgt.every(v => v == null)) return null;
+  const ls = last.sets; const kg = topKg(ls); if (!kg) return null;
+  const hit = progHit(tgt, ls);
+  const n0 = Math.min(tgt.length, ls.length), t0 = tgt.find(v => v != null);
+  const extra = hit && n0 > 0 && tgt.slice(0, n0).every((t, j) => (ls[j].reps ?? 0) >= (t ?? t0) + PROG_EXTRA);   // nadwyżka powtórzeń w każdej wspólnej serii
+  // zapas powtórzeń (RIR) z ostatniej najcięższej serii, jeśli był wpisany (E3-18)
+  const heavy = ls.filter(s => (s.kg || 0) >= kg - 1e-9), rir = heavy[heavy.length - 1].rir ?? null;
+  const jump = hit && rir != null && rir >= 3 ? 2 : 1;
+  const grow = w => {
+    if (!w || !hit || rir === 0) return w;
+    const step = kgStep(x.exId, w), max = w * PROG_MAX + 1e-9;
+    if (step > max) return extra ? kg2(w + step) : w;   // jeden krok to ponad 10%: dopiero po nadwyżce powtórzeń, i tylko jeden krok
+    return kg2(w + step * (jump === 2 && 2 * step <= max ? 2 : 1));
+  };
+  const from = x.sets.map((s, j) => ls[Math.min(j, ls.length - 1)].kg || null);
+  const sets = from.map(w => w == null ? null : grow(w));
+  const used = from.filter(w => w != null), mixed = used.some(w => w !== used[0]); if (!used.length) return null;
+  const next = Math.max(...sets.filter(v => v != null)), up = from.some((w, j) => w != null && sets[j] > w);
+  const d = from.map((w, j) => w == null ? null : kg2(sets[j] - w)).filter(v => v != null);
+  const delta = d.length && d.every(v => v === d[0]) ? d[0] : null;   // wspólny przyrost wszystkich serii albo null
+  const misses = hit ? 0 : progMisses(tgt, hist && hist.length ? hist : [last]);
+  // E3-06: zejście o co najmniej 5%, w pełnych krokach sprzętu (lekkie hantle: jeden krok bywa większy niż 10%)
+  const drop = w => { const st = kgStep(x.exId, w), v = kg2(w - st * Math.max(1, Math.ceil(w * PROG_DROP / st - 1e-9))); return v > 0 ? v : w; };
+  const down = misses >= PROG_MISSES ? from.map(w => w == null ? null : drop(w)) : null;
+  return {hit, kg, rir, next, up, mixed, delta, sets, misses, down, step:kgStep(x.exId, kg)};
 }
 function progHint(x, i, last){
-  const p = progSuggest(x, last); if (!p) return '';
-  const open = x.sets.filter(s => !s.done);
-  if (p.hit && p.rir === 0) return `<div class="prog">Ostatnio komplet przy ${fmtN(p.kg)} kg, ale bez zapasu (do upadku). Zostań przy tym ciężarze, aż zostanie 1–2 powtórzenia w zapasie.</div>`;
-  if (p.hit && p.rir != null && p.rir >= 3){
-    if (!open.length || open.every(s => (s.kg || 0) >= p.next - 1e-9)) return '';
-    return `<div class="prog up">${svg('up','i s')}<span>Ostatnio komplet przy ${fmtN(p.kg)} kg i jeszcze 3+ w zapasie. Śmiało: <b>${fmtN(p.next)} kg</b>.</span><button class="btn sm" data-act="wProg" data-i="${i}" data-wk="${x.key}" data-kg="${p.next}">Ustaw</button></div>`;
-  }
+  if (x.fromPlan) return '';   // ciężar wpisano w planie po ostatnim treningu (kgAt): rada liczona od ostatniego razu cofałaby świadomą zmianę
+  const p = progSuggest(x, last, exHistory(x.exId)); if (!p) return '';
+  const at = `${fmtN(p.kg)} kg`;
+  // „Ustaw” wpisuje ciężary `list` (seria po serii) i jest tylko wtedy, gdy któraś niezrobiona seria ma inny ciężar
+  const btn = (list = p.sets) => x.sets.some((s, j) => !s.done && list[j] != null && Math.abs((s.kg || 0) - list[j]) > 1e-9)
+    ? `<button class="btn sm" data-act="wProg" data-i="${i}" data-wk="${x.key}" data-kg="${list.map(v => v ?? '').join(',')}">Ustaw</button>` : '';
+  // rada „zostań”: „Ustaw” wraca do ciężarów z ostatniego razu
+  const stay = txt => `<div class="prog"><span>${txt}</span>${btn()}</div>`;
+  if (p.hit && p.rir === 0) return stay(`Ostatnio komplet przy ${at}, ale bez zapasu (do upadku). Zostań przy tym ciężarze, aż zostanie 1–2 powtórzenia w zapasie.`);
+  if (p.hit && !p.up) return stay(`Ostatnio wszystkie powtórzenia przy ${at}, ale następny skok (+${fmtN(p.step)} kg) to ponad 10% ciężaru. Najpierw dodaj powtórzenia: gdy zrobisz po ${PROG_EXTRA} ponad cel w każdej serii, podpowiem +${fmtN(p.step)} kg.`);
   if (p.hit){
-    if (!open.length || open.every(s => (s.kg || 0) >= p.next - 1e-9)) return '';
-    return `<div class="prog up">${svg('up','i s')}<span>Ostatnio wszystkie powtórzenia przy ${fmtN(p.kg)} kg. Spróbuj <b>${fmtN(p.next)} kg</b>.</span><button class="btn sm" data-act="wProg" data-i="${i}" data-wk="${x.key}" data-kg="${p.next}">Ustaw</button></div>`;
+    if (!x.sets.some((s, j) => !s.done && p.sets[j] != null && (s.kg || 0) < p.sets[j] - 1e-9)) return '';   // podwyżka już wpisana
+    const what = !p.mixed ? `${fmtN(p.next)} kg` : p.delta ? `+${fmtN(p.delta)} kg w każdej serii` : `${p.sets.map(v => v == null ? '–' : fmtN(v)).join(' / ')} kg`;
+    const txt = p.rir != null && p.rir >= 3 ? `Ostatnio komplet przy ${at} i jeszcze 3+ w zapasie. Śmiało: <b>${what}</b>.` : `Ostatnio wszystkie powtórzenia przy ${at}. Spróbuj <b>${what}</b>.`;
+    return `<div class="prog up">${svg('up','i s')}<span>${txt}</span>${btn()}</div>`;
   }
-  return `<div class="prog">Ostatnio nie wszystkie powtórzenia przy ${fmtN(p.kg)} kg. Zostań przy tym ciężarze, aż zrobisz komplet.</div>`;
+  if (p.misses >= PROG_MISSES){
+    const dn = p.down.filter(v => v != null), what = dn.every(v => v === dn[0]) ? `${fmtN(dn[0])}\u00a0kg` : `${p.down.map(v => v == null ? '–' : fmtN(v)).join(' / ')}\u00a0kg`;
+    return `<div class="prog"><span>Już ${p.misses} ${pl(p.misses, 'trening', 'treningi', 'treningów')} z rzędu bez kompletu przy ${at}. Weź mniej ciężaru (<b>${what}</b>) albo zmniejsz liczbę powtórzeń w planie.</span>${btn(p.down)}</div>`;
+  }
+  return stay(`Ostatnio nie wszystkie powtórzenia przy ${at}. Zostań przy tym ciężarze, aż zrobisz komplet.`);
 }
 const rirTxt = v => v >= 3 ? '3+' : String(v);
 // postęp treningu: serie zrobione / wszystkie i szacunek czasu do końca (jak planTime: ~40 s na serię, przerwy, ~30 s na przejście)
@@ -4786,7 +4873,7 @@ function woProgress(){
     const o = x.skip ? [] : x.sets.filter(s => !s.done), d = x.sets.filter(s => s.done).length;   // pominięte: liczą się tylko zrobione serie
     tot += x.skip ? d : x.sets.length; done += d; if (!o.length) continue;
     sec += x.mode === 'time' ? o.reduce((a, s) => a + (+(s.sec ?? s.tSec) || 30), 0) : o.length * 40;
-    if (!x.ssNext) sec += (+x.rest || 0) * (o.length - 1) + (x !== lastOpen ? (+x.restAfter || 0) : 0);
+    if (!x.ssNext){ const k = ACTIVE.ex.indexOf(x); sec += ssRest(ACTIVE.ex, k) * (o.length - 1) + (x !== lastOpen ? ssRest(ACTIVE.ex, k, 'restAfter') : 0); }
     sec += 30;
   }
   const T = ACTIVE.timer; if (T && T.kind === 'rest') sec += Math.max(0, (T.endsAt - Date.now()) / 1000);
@@ -4827,7 +4914,7 @@ function wCard(x, i, cur, curR){
   const rec = last ? recordFor(x.exId, x.mode) : null;
   if (last) h += `<div class="last">Ostatni trening: ${fmtDate(last.date)}${rec ? ` · rekord: <b>${esc(recText(rec, x.mode))}</b>` : ''}${last.note ? ` · <i>„${esc(last.note)}”</i>` : ''}</div>`;
   h += progHint(x, i, last);
-  h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span>kg</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
+  h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
   x.sets.forEach((s, j) => {
     const f = t ? 'sec' : 'reps'; const running = W && W.i === i && W.j === j;
     let btn;
@@ -4848,7 +4935,7 @@ function wCard(x, i, cur, curR){
     h += `<div class="qstep"><span class="qn">Szybka zmiana · seria ${nj + 1}${nj < x.sets.length - 1 ? ' i dalsze' : ''}</span><span class="stepper">kg<button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="kg" data-d="-1" aria-label="Mniej kg">−</button><b data-qf="kg">${ns.kg != null ? fmtN(ns.kg) : '–'}</b><button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="kg" data-d="1" aria-label="Więcej kg">+</button></span>
       <span class="stepper">${t ? 's' : 'powt.'}<button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="${f2}" data-d="-1" aria-label="${t ? 'Krócej' : 'Mniej powtórzeń'}">−</button><b data-qf="${f2}">${v2 != null ? v2 : '–'}</b><button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="${f2}" data-d="1" aria-label="${t ? 'Dłużej' : 'Więcej powtórzeń'}">+</button></span></div>`; }
   h += `${platesHTML(i)}<div class="wex-f"><button class="btn sm" data-act="wAddSet" data-i="${i}" data-wk="${x.key}">${svg('plus','i s')}Seria</button><button class="btn sm" data-act="wDelSet" data-i="${i}" data-wk="${x.key}" ${x.sets.length > 1 ? '' : 'disabled'}>Usuń serię</button>
-    <span class="stepper">Przerwa<button class="iconbtn sm" data-act="wRest" data-i="${i}" data-wk="${x.key}" data-d="-15" aria-label="Krótsza przerwa">−</button><b>${fmtRest(x.rest)}</b><button class="iconbtn sm" data-act="wRest" data-i="${i}" data-wk="${x.key}" data-d="15" aria-label="Dłuższa przerwa">+</button></span></div></article>`;
+    <span class="stepper">Przerwa<button class="iconbtn sm" data-act="wRest" data-i="${i}" data-wk="${x.key}" data-d="-15" aria-label="Krótsza przerwa">−</button><b>${fmtRest(ssRest(ACTIVE.ex, i))}</b><button class="iconbtn sm" data-act="wRest" data-i="${i}" data-wk="${x.key}" data-d="15" aria-label="Dłuższa przerwa">+</button></span></div></article>`;
   return h;
 }
 function renderWorkout(){
@@ -4917,10 +5004,10 @@ function afterSetDone(i, at){
       if (y.sets.filter(s => s.done).length < round && exOpen(y)){ ACTIVE.timer = null; ACTIVE.focusKey = y.key; ui.ssJump = y.key; toast('Superseria · teraz: ' + getEx(y.exId).name); return; }
     }
     const first = [...Array(sp.n).keys()].map(d => sp.a + d).find(k => exOpen(ACTIVE.ex[k]));
-    if (first != null){ if (S.settings.autoRest) rest(x.rest, 'Przerwa', first); else { ACTIVE.timer = null; ACTIVE.focusKey = ACTIVE.ex[first].key; } return; }
+    if (first != null){ if (S.settings.autoRest) rest(ssRest(ACTIVE.ex, i), 'Przerwa', first); else { ACTIVE.timer = null; ACTIVE.focusKey = ACTIVE.ex[first].key; } return; }
     const k = nextUndone(sp.b);
     if (k < 0 || (k >= sp.a && k <= sp.b)){ ACTIVE.timer = null; allDoneAsk(); return; }
-    if (S.settings.autoRest) rest(x.restAfter, 'Przerwa', k); else ACTIVE.timer = null;
+    if (S.settings.autoRest) rest(ssRest(ACTIVE.ex, i, 'restAfter'), 'Przerwa', k); else ACTIVE.timer = null;
     return;
   }
   if (x.sets.some(s => !s.done)){ if (S.settings.autoRest) rest(x.rest, 'Przerwa', i); else ACTIVE.timer = null; return; }
@@ -5003,16 +5090,26 @@ async function requestWake(){ try { if ('wakeLock' in navigator && !wake){ wake 
 function releaseWake(){ try { wake && wake.release(); } catch {} wake = null; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushActive(); if (document.visibilityState === 'visible'){ if (ACTIVE && ui.showWorkout){ requestWake(); audioUnlock(); } tick(); } });
 
+// E3-03: trening startuje z ciężaru z ostatniego treningu ćwiczenia; ciężar w planie to wartość na pierwszy raz.
+// Plan wygrywa, gdy ciężar wpisano w nim ręcznie (it.kgAt) później niż ten trening. Plan z mniejszą liczbą serii w historii: dalsze serie biorą
+// ostatnią z tamtego treningu, a gdy plan nie ma ciężaru – zostają puste (przenoszenie seria po serii jak dotąd).
+function startKg(it, j, last){
+  const pk = it.sets[j].kg ?? null; if (!last) return pk;
+  if (pk != null && it.kgAt > Date.parse(last.date)) return pk;
+  const prev = last.sets[j] || (pk != null ? last.sets[last.sets.length - 1] : null);
+  return (prev ? prev.kg ?? null : null) ?? pk;
+}
 function startWorkoutFrom(p){
   const name = p.name || 'Trening';
   ACTIVE = {id:uid(), folder:FOLDER ? FOLDER.id : null, planId:p.id, dayId:p.id, planName:name, dayName:name, startedAt:Date.now(), timer:null,
-    ex:p.items.map(it => { const last = lastFor(it.exId); return {key:uid(), itemId:it.id, exId:it.exId, mode:it.mode, ssNext:!!it.ssNext, rest:it.rest ?? S.settings.restSet, restAfter:it.restAfter ?? S.settings.restEx, note:it.note || '', pn:it.sets.length,
-      sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:s.kg ?? (last && last.sets[j] ? last.sets[j].kg ?? null : null), done:false}))}; })};
+    ex:p.items.map(it => { const last = lastFor(it.exId), fromPlan = !!last && it.kgAt > Date.parse(last.date) && it.sets.some(s => s.kg != null);
+      return {key:uid(), itemId:it.id, exId:it.exId, mode:it.mode, ssNext:!!it.ssNext, ...(fromPlan ? {fromPlan} : {}), rest:it.rest ?? S.settings.restSet, restAfter:it.restAfter ?? S.settings.restEx, note:it.note || '', pn:it.sets.length,
+      sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, ...(Number.isFinite(s.bReps) ? {tBase:s.bReps} : {}), tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:startKg(it, j, last), done:false}))}; })};
   saveActive(); ui.showWorkout = true; ui.wMenu = null; audioUnlock(); requestWake(); render(); renderWorkout();
 }
 function newWorkoutEx(exId){
   const ex = getEx(exId); const t = ex.mode === 'time'; const last = lastFor(exId);
-  return {key:uid(), itemId:null, exId, mode:t ? 'time' : 'reps', rest:S.settings.restSet, restAfter:S.settings.restEx, note:'',
+  return {key:uid(), itemId:null, exId, mode:t ? 'time' : 'reps', rest:defRest(exId), restAfter:S.settings.restEx, note:'',
     sets:Array.from({length:3}, (_, j) => ({tReps:null, tKg:null, tSec:null, reps:t ? null : (last && last.sets[j] ? last.sets[j].reps ?? 10 : 10), sec:t ? 30 : null, kg:last && last.sets[j] ? last.sets[j].kg ?? null : null, done:false}))};
 }
 function buildSession(){
@@ -5275,7 +5372,10 @@ const ACT = {
   itemMode(el){ const {it} = itemRef(el); const m = el.dataset.mode; if (it.mode === m) return; it.mode = m; it.sets = it.sets.map(s => m === 'time' ? {sec:30, kg:s.kg ?? null} : {reps:10, kg:s.kg ?? null}); commit(); },
   psetAdd(el){ const {it} = itemRef(el); if (it.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = it.sets[it.sets.length - 1]; it.sets.push(l ? {...l} : it.mode === 'time' ? {sec:30, kg:null} : {reps:10, kg:null}); commit(); },
   psetDel(el){ const {it} = itemRef(el); if (it.sets.length <= 1){ toast('Ćwiczenie musi mieć co najmniej jedną serię.'); return; } it.sets.splice(+el.dataset.i, 1); commit(); },
-  restStep(el){ const {it} = itemRef(el); const f = el.dataset.f; it[f] = Math.max(0, Math.min(600, (it[f] ?? 0) + +el.dataset.d)); commit(); },
+  // w superserii przerwa jest wspólna (dłuższa z przerw grupy), więc − i + ustawiają ją wszystkim ćwiczeniom grupy (jak wRest w treningu)
+  restStep(el){ const {p, it} = itemRef(el); if (!it) return; const f = el.dataset.f, i = p.items.indexOf(it), [a, b] = ssRange(p.items, i);
+    const v = Math.max(0, Math.min(600, (b > a ? ssRest(p.items, i, f) : (it[f] ?? 0)) + +el.dataset.d));
+    p.items.slice(a, b + 1).forEach(x => { x[f] = v; }); commit(); },
   itemMove(el){ const {p, it} = itemRef(el); const i = p.items.indexOf(it); if (moveBlock(p.items, i, +el.dataset.dir)) commit(); },
   setFreq(el){ S.settings.perWeek = +el.dataset.v; persist(); render(); },
   setTheme(el){ const v = el.dataset.v; try { if (v === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', v); } catch (e) {} applyTheme(v); $$('.th-seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
@@ -5510,15 +5610,20 @@ const ACT = {
     s.sec = Math.max(1, Math.round((Date.now() - (T.endsAt - T.total * 1000)) / 1000)); s.done = true;
     T.fired = true; afterSetDone(T.i); saveActive(); renderWorkout();
   },
-  wProg(el){ const x = ACTIVE.ex[+el.dataset.i], kg = +el.dataset.kg; x.sets.forEach(s => { if (!s.done) s.kg = kg; }); saveActive(); renderWorkout(); toast('Ustawiono ' + fmtN(kg) + ' kg w pozostałych seriach.'); },
+  // „Ustaw” z podpowiedzi: ciężary seria po serii (data-kg = lista dla kolejnych serii; puste = serii nie ruszamy)
+  wProg(el){ const x = ACTIVE.ex[+el.dataset.i], list = el.dataset.kg.split(',').map(v => v === '' ? null : +v), set = [];
+    x.sets.forEach((s, j) => { if (!s.done && list[j] != null){ s.kg = list[j]; set.push(list[j]); } }); saveActive(); renderWorkout(); if (!set.length) return;
+    toast(set.every(v => v === set[0]) ? 'Ustawiono ' + fmtN(set[0]) + ' kg w pozostałych seriach.' : 'Ustawiono ' + set.map(v => fmtN(v)).join(' / ') + ' kg w pozostałych seriach.'); },
   wNoteOpen(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.wnote == null) x.wnote = ''; ui.wNote = x.key; ui.wMenu = null; saveActive(); renderWorkout(); const ta = $(`#wex-${x.key} .wnote`); if (ta) ta.focus(); },
-  wAddSet(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = x.sets[x.sets.length - 1] || {}; x.sets.push({tReps:l.tReps ?? null, tKg:l.tKg ?? null, tSec:l.tSec ?? null, reps:l.reps ?? null, kg:l.kg ?? null, sec:l.sec ?? null, done:false}); saveActive(); renderWorkout(); },
+  wAddSet(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = x.sets[x.sets.length - 1] || {}; x.sets.push({tReps:l.tReps ?? null, ...(l.tBase != null ? {tBase:l.tBase} : {}), tKg:l.tKg ?? null, tSec:l.tSec ?? null, reps:l.reps ?? null, kg:l.kg ?? null, sec:l.sec ?? null, done:false}); saveActive(); renderWorkout(); },
   wDelSet(el){
     const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length <= 1) return; let k = -1; for (let n = x.sets.length - 1; n >= 0; n--) if (!x.sets[n].done){ k = n; break; }
     const at = k < 0 ? x.sets.length - 1 : k, T = ACTIVE.timer;
     if (T && T.kind === 'work' && ACTIVE.ex[T.i] === x){ if (T.j === at) ACTIVE.timer = null; else if (T.j > at) T.j--; }   // usunięta seria na czas: zatrzymaj jej odliczanie
     x.sets.splice(at, 1); saveActive(); renderWorkout(); },
-  wRest(el){ const x = ACTIVE.ex[+el.dataset.i]; x.rest = Math.max(0, Math.min(600, x.rest + +el.dataset.d)); saveActive(); renderWorkout(); },
+  // w superserii pokazana (dłuższa) przerwa jest wspólna, więc − i + ustawiają ją wszystkim jej ćwiczeniom w tym treningu
+  wRest(el){ const i = +el.dataset.i, [a, b] = ssRange(ACTIVE.ex, i), v = Math.max(0, Math.min(600, ssRest(ACTIVE.ex, i) + +el.dataset.d));
+    ACTIVE.ex.slice(a, b + 1).forEach(x => { x.rest = v; }); saveActive(); renderWorkout(); },
   wMenu(el){ const k = ACTIVE.ex[+el.dataset.i].key; ui.wMenu = ui.wMenu === k ? null : k; renderWorkout(); },
   wOpenCard(el){ const k = ACTIVE.ex[+el.dataset.i].key; ui.wOpen = ui.wOpen || {}; ui.wOpen[k] = !ui.wOpen[k]; renderWorkout(); },
   // „Pomiń” = zrób później: ćwiczenie (z całą superserią) zamienia się miejscem z następnym niezrobionym
@@ -5549,11 +5654,12 @@ const ACT = {
     if (s.ctx === 'w'){
       const x = ACTIVE.ex.find(q => q.key === s.key); if (!x) return;
       const T = ACTIVE.timer; if (T && T.kind === 'work' && ACTIVE.ex[T.i] === x) ACTIVE.timer = null;   // odliczanie serii starego ćwiczenia nie może odhaczyć serii zamiennika
-      const last = lastFor(id); x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null;
+      const last = lastFor(id); x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null; delete x.fromPlan;
       x.sets.forEach((q, j) => { if (q.done) return; q.kg = last && last.sets[j] ? last.sets[j].kg ?? null : null; if (t){ q.sec = q.sec ?? q.tSec ?? 30; } else { q.reps = q.reps ?? q.tReps ?? 10; } });
       saveActive(); sheets.pop(); renderSheet(); renderWorkout();
     } else {
       const p = planById(s.plan), it = p && p.items.find(q => q.id === s.item); if (!it) return;
+      if (it.exId !== id) delete it.kgAt;   // ręcznie wpisany ciężar dotyczył poprzedniego ćwiczenia
       it.exId = id; if ((it.mode === 'time') !== t){ it.mode = t ? 'time' : 'reps'; it.sets = it.sets.map(q => t ? {sec:30, kg:null} : {reps:10, kg:null}); }
       sheets.pop(); renderSheet(); commit();
     }
@@ -5585,7 +5691,7 @@ const ACT = {
       ui.wMenu = null; if (ui.wOpen) delete ui.wOpen[x.key]; if (ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key) ACTIVE.rirAsk = null; if (ACTIVE.focusKey === x.key) ACTIVE.focusKey = null;
       saveActive(); renderWorkout(); toast(name + ': usunięte z treningu.'); }); },
   wAddEx(){ openSheet({type:'pick', target:{kind:'workout'}, q:'', group:'', sel:[]}); },
-  tbStart(){ audioUnlock(); const i = Math.max(0, curIndex()); const x = ACTIVE.ex[i]; startTimer('rest', x ? x.rest : S.settings.restSet, 'Przerwa', i); saveActive(); updateTimer(); },
+  tbStart(){ audioUnlock(); const i = Math.max(0, curIndex()); const x = ACTIVE.ex[i]; startTimer('rest', x ? ssRest(ACTIVE.ex, i) : S.settings.restSet, 'Przerwa', i); saveActive(); updateTimer(); },
   tbAdj(el){ const T = ACTIVE.timer; if (!T) return; T.endsAt += +el.dataset.d * 1000; T.total = Math.max(1, T.total + +el.dataset.d); if (T.endsAt <= Date.now()){ T.fired = true; ACTIVE.timer = null; } saveActive(); updateTimer(); },
   tbSkip(){ const T = ACTIVE.timer; ACTIVE.timer = null; saveActive(); renderWorkout(); if (T){ const x = ACTIVE.ex[T.focus]; const c = x && $('#wex-' + x.key); if (c) c.scrollIntoView({behavior:reduced ? 'auto' : 'smooth', block:'start'}); } },
 };
@@ -5611,9 +5717,12 @@ const BIND = {
   exeq(t){ ui.exEquip = t.value; fillExList(); },
   pickq(t){ topSheet().q = t.value; fillPickList(); },
   planName(t){ const p = planById(t.dataset.plan); if (p){ p.name = t.value; persist(); } },
-  pset(t){ const {it} = itemRef(t); if (!it) return; const si = +t.dataset.i, f = t.dataset.f, v = limitInput(t); it.sets[si][f] = v;
-    fillDown(it.sets.length, si, f, v, (k, w) => { it.sets[k][f] = w; }, k => document.getElementById(`ps-${it.id}-${k}-${f}`)); persist();
-    const m = $(`.item-h[data-item="${CSS.escape(String(it.id))}"] .meta`); if (m) m.textContent = setsSummary(it); },
+  pset(t){ const {it} = itemRef(t); if (!it) return; const si = +t.dataset.i, f = t.dataset.f, v = limitInput(t);
+    // B4: tylko ręczne wpisanie w edytorze planu ustawia cel bazowy powtórzeń (do podpowiedzi) i kgAt (od kiedy ciężar z planu wygrywa z ostatnim treningiem)
+    const put = (k, w) => { const q = it.sets[k]; q[f] = w; if (f === 'reps'){ if (w == null) delete q.bReps; else q.bReps = w; } };
+    put(si, v); if (f === 'kg') it.kgAt = Date.now();
+    fillDown(it.sets.length, si, f, v, put, k => document.getElementById(`ps-${it.id}-${k}-${f}`)); persist();
+    const m = $(`.item-h[data-item="${CSS.escape(String(it.id))}"] .meta`); if (m){ const {p} = itemRef(t); m.textContent = setsSummary(it, !!ssPos(p.items, p.items.indexOf(it))); } },
   note(t){ const {it} = itemRef(t); if (it){ it.note = t.value; persist(); } },
   sedSet(t){ const e = topSheet()?.edit?.ex[+t.dataset.i], j = +t.dataset.j, f = t.dataset.f; if (!e || !e.sets[j]) return; const v = limitInput(t); e.sets[j][f] = v;
     fillDown(e.sets.length, j, f, v, (k, w) => { e.sets[k][f] = w; }, k => document.querySelector(`input[data-bind="sedSet"][data-i="${t.dataset.i}"][data-j="${k}"][data-f="${f}"]`)); },
