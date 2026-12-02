@@ -2178,8 +2178,9 @@ function calendarCard(){
 
 /* ---------- mapa tygodnia: co poćwiczyć, co odpuścić ----------
    Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
-// cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu
-const WK_TARGET = {1:4, 2:6, 3:9, 4:12, 5:14, 6:16};
+// cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu (B7): ok. 10 serii tygodniowo na partię to typowy, wystarczający cel;
+// przy wielu treningach nie trzeba więcej, a mniej treningów = mniejszy cel. Mniejsze partie (f w WK_GROUPS) i części partii (WK_PART) mają cel ułamkowy.
+const WK_TARGET = {1:4, 2:6, 3:8, 4:9, 5:10, 6:10};
 const perWeek = () => Math.min(6, Math.max(1, +S.settings.perWeek || 3));
 const wkTarget = () => WK_TARGET[perWeek()];
 function freqSeg(){
@@ -2194,10 +2195,14 @@ const WK_GROUPS = [
   ['Czworogłowe uda', ['quadRF', 'quadVL', 'quadVM']], ['Dwugłowe uda', ['hamLat', 'hamMed']], ['Pośladki', ['gluteMax', 'gluteMed']], ['Przywodziciele', ['adductors'], .5],
   ['Łydki', ['gastro', 'soleus']],
 ];
+// B7 (decyzja właściciela P2): każda część ma własny cel, ale części jednej partii (klatka: góra i środek; barki: przód, bok, tył)
+// dzielą się celem partii – inaczej 3 części barków wymagałyby razem 3 razy więcej serii niż biceps.
+const WK_PART = {'Klatka – góra':.5, 'Klatka – środek i dół':.5, 'Barki – przód':.5, 'Barki – bok':.5, 'Barki – tył':.5};
+const wkGoal = (name, f) => Math.max(1, Math.round(wkTarget() * (f || 1) * (WK_PART[name] || 1)));
 const wkExpand = list => list.flatMap(k => (typeof MUSCLE_GROUPS !== 'undefined' && MUSCLE_GROUPS[k]) || [k]);
 function weekStats(){
   const now = Date.now(), T = wkTarget();
-  const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:Math.round(T * (f || 1)), sets:0, recent:0, lastAt:0}));
+  const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:wkGoal(name, f), sets:0, recent:0, lastAt:0}));
   for (const s of SESS){
     const t = new Date(s.date).getTime(), age = (now - t) / 36e5; if (age > 24 * 7) continue;
     for (const x of s.ex || []){
@@ -2274,7 +2279,7 @@ function planGroupSets(items){
   return g;
 }
 function programFactor(){ const n = S.plans.filter(p => p.items.length).length; return n ? perWeek() / n : 1; }
-function programSets(){ const f = programFactor(); return planGroupSets(S.plans.flatMap(p => p.items)).map(q => ({...q, sets:Math.round(q.sets * f * 2) / 2, target:Math.round(wkTarget() * q.f)})); }
+function programSets(){ const f = programFactor(); return planGroupSets(S.plans.flatMap(p => p.items)).map(q => ({...q, sets:Math.round(q.sets * f * 2) / 2, target:wkGoal(q.name, q.f)})); }
 function programGaps(){ return programSets().filter(q => q.sets < q.target).sort((a, b) => a.sets / a.target - b.sets / b.target); }
 function coverageCard(p){
   if (typeof BODYMAP === 'undefined' || !S.plans.some(q => q.items.length)) return '';
@@ -2391,7 +2396,8 @@ function planReview(p){
   const aggSets = (items, names) => { const K = new Set(names.flatMap(n => WK_GROUPS.find(x => x[0] === n)[1])); let t = 0;
     for (const it of items){ const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
   const allItems = S.plans.flatMap(o => o.items);
-  const needW = need.map(([lbl, names, ids]) => ({lbl, names, ids, w:Math.round(aggSets(allItems, names) * fq * 2) / 2, t:W[names[0]].target}));
+  // B7 (E3-23): tydzień oceniany tą samą miarą co karta pokrycia i mapa tygodnia – każda część osobno, z własnym celem (wkGoal)
+  const needW = need.flatMap(([lbl, names, ids]) => names.map(n => ({lbl:n, names:[n], ids, w:W[n].sets, t:W[n].target})));
   for (const {lbl, names, ids, w, t} of needW){
     if (names.some(n => flagged.has(n))) continue;
     if (w >= t) continue;
