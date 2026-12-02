@@ -2066,20 +2066,23 @@ function exMuscles(e){
 // Manekin 3D (obracany) jest dostępny w wersji webowej: window.M3D = {js, glb}. W innym razie płaski manekin.
 const has3D = (() => { try { return !!(window.M3D && document.createElement('canvas').getContext('webgl')); } catch (e) { return false; } })();
 let bmPref = (() => { try { return localStorage.getItem('bmMode') || '3d'; } catch (e) { return '3d'; } })();
+// Manekin pokazuje stabilizatory (st) tym samym jasnym kolorem co pomocnicze; różnicę opisują legenda i lista pod nim.
+const bmShown = m => ({p:m.p, s:[...m.s, ...(m.st || [])]});
 function bodyMap(e){
   if (typeof BODYMAP === 'undefined') return '';
-  const m = exMuscles(e);
-  if (!m.p.length && !m.s.length) return '';
-  const label = [m.p.length ? 'główne: ' + m.p.map(muscleName).join(', ') : '', m.s.length ? 'pomocnicze: ' + m.s.map(muscleName).join(', ') : ''].filter(Boolean).join('; ');
-  const legend = `<figcaption class="legend"><span><i style="background:var(--hl)"></i>główne</span>${m.s.length ? '<span><i style="background:var(--hl2)"></i>pomocnicze</span>' : ''}</figcaption>`;
-  if (!has3D) return `<figure class="bodymap" style="margin:0" role="img" aria-label="Pracujące mięśnie, ${esc(label)}">${bodyMapFigs(m)}${legend}</figure>`;
+  const m = exMuscles(e), st = m.st || [], light = bmShown(m).s;
+  if (!m.p.length && !light.length) return '';
+  const label = [m.p.length ? 'główne: ' + m.p.map(muscleName).join(', ') : '', m.s.length ? 'pomocnicze: ' + m.s.map(muscleName).join(', ') : '', st.length ? 'stabilizujące: ' + st.map(muscleName).join(', ') : ''].filter(Boolean).join('; ');
+  const lightTxt = [m.s.length ? 'pomocnicze' : '', st.length ? 'stabilizujące' : ''].filter(Boolean).join(' i ');
+  const legend = `<figcaption class="legend"><span><i style="background:var(--hl)"></i>główne</span>${light.length ? `<span><i style="background:var(--hl2)"></i>${lightTxt}</span>` : ''}</figcaption>`;
+  if (!has3D) return `<figure class="bodymap" style="margin:0" role="img" aria-label="Pracujące mięśnie, ${esc(label)}">${bodyMapFigs(bmShown(m))}${legend}</figure>`;
   const d3 = bmPref !== '2d';
   return `<figure class="bodymap bm-has3d" style="margin:0" aria-label="Pracujące mięśnie, ${esc(label)}" data-ex="${esc(e.id)}">
     <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
     <span class="bm3d"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><span class="bm3d-msg">Wczytuję model 3D…</span>
       <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
       <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
-    <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(m)}</span>
+    <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(bmShown(m))}</span>
     ${legend}</figure>`;
 }
 // jeden obracany manekin naraz (w otwartej karcie)
@@ -2096,7 +2099,7 @@ function bm3dMount(){
     if (BM3.host !== host || !host.isConnected) return;
     BM3.v = mod.mount(host, {url:window.M3D.glb, groups:MUSCLE_GROUPS, spin:false, touch:'pan-y', dist:4.1,
       onReady:() => { msg.hidden = true; }, onError:() => { bm3dFallback(fig); }});
-    if (week) BM3.v.setHeat(wkHeat(weekStats())); else BM3.v.set(exMuscles(e));
+    if (week) BM3.v.setHeat(wkHeat(weekStats())); else BM3.v.set(bmShown(exMuscles(e)));
   }).catch(() => bm3dFallback(fig));
 }
 function bm3dFallback(fig){
@@ -2194,7 +2197,7 @@ function calendarCard(){
 }
 
 /* ---------- mapa tygodnia: co poćwiczyć, co odpuścić ----------
-   Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
+   Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5, stabilizujący (st) i cardio = 0. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
 // cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu
 const WK_TARGET = {1:4, 2:6, 3:9, 4:12, 5:14, 6:16};
 const perWeek = () => Math.min(6, Math.max(1, +S.settings.perWeek || 3));
@@ -2212,6 +2215,8 @@ const WK_GROUPS = [
   ['Łydki', ['gastro', 'soleus']],
 ];
 const wkExpand = list => list.flatMap(k => (typeof MUSCLE_GROUPS !== 'undefined' && MUSCLE_GROUPS[k]) || [k]);
+// Cardio nie daje serii siłowych: pomijane przy liczeniu serii na partie i w podpowiedziach ćwiczeń na partię.
+const isCardio = id => getEx(id).group === 'Cardio';
 function weekStats(){
   const now = Date.now(), T = wkTarget();
   const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, target:Math.round(T * (f || 1)), sets:0, recent:0, lastAt:0}));
@@ -2219,7 +2224,7 @@ function weekStats(){
     const t = new Date(s.date).getTime(), age = (now - t) / 36e5; if (age > 24 * 7) continue;
     for (const x of s.ex || []){
       const m = exMuscles(getEx(x.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = (x.sets || []).length;
-      if (!n) continue;
+      if (!n || isCardio(x.exId)) continue;
       for (const q of g){
         const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; if (!w) continue;
         q.sets += w * n; if (age <= 48){ q.recent += w * n; q.lastAt = Math.max(q.lastAt, t); }
@@ -2233,7 +2238,7 @@ function wkHeat(g){ const h = {}; for (const q of g){ const c = {rec:'h-rec', ok
 function wkSuggest(q, n = 2){
   // najpierw ćwiczenia, w których ta partia jest głównym (najlepiej jedynym) celem
   const out = [];
-  EX.forEach((e, i) => { const m = MUSCLE_EX[e.id]; if (!m || e.id === 'External_Rotation_with_Cable') return; const P = wkExpand(m.p), hit = P.filter(k => q.keys.includes(k)).length; if (hit) out.push({e, f:hit / P.length, i}); });
+  EX.forEach((e, i) => { const m = MUSCLE_EX[e.id]; if (!m || e.id === 'External_Rotation_with_Cable' || e.group === 'Cardio') return; const P = wkExpand(m.p), hit = P.filter(k => q.keys.includes(k)).length; if (hit) out.push({e, f:hit / P.length, i}); });
   return out.sort((a, b) => b.f - a.f || a.i - b.i).slice(0, n).map(o => o.e);
 }
 const wkLegend = `<figcaption class="legend wk-leg"><span><i style="background:var(--hl)"></i>odpoczywa (48 h)</span><span><i style="background:var(--good)"></i>cel tygodnia</span><span><i style="background:var(--wk-low)"></i>trenowane, mniej</span><span><i style="background:var(--bm-muscle)"></i>brak</span></figcaption>`;
@@ -2263,7 +2268,7 @@ function vWeek(){
         <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
       <span class="bm-flat"${d3 ? ' hidden' : ''}>${flat}</span>${wkLegend}</figure>`;
   return `${freqSeg()}${fig}
-    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół. Cel zależy od liczby treningów w tygodniu. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
+    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
     <div class="wk-list">${rows}</div>`;
 }
 
@@ -2285,6 +2290,7 @@ function swapCandidates(exId, n = 6){
 function planGroupSets(items){
   const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, f:f || 1, sets:0, prim:0}));
   for (const it of items){
+    if (isCardio(it.exId)) continue;
     const m = exMuscles(getEx(it.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = (it.sets || []).length;
     for (const q of g){ const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; q.sets += w * n; if (w === 1) q.prim += n; }
   }
@@ -2319,7 +2325,7 @@ function planNext(p, n = 3){
   const have = new Set(p.items.map(i => i.exId));
   if (!p.items.length) return ['Barbell_Squat', 'Barbell_Bench_Press_-_Medium_Grip', 'Bent_Over_Barbell_Row'].map(id => ({e:getEx(id), why:'podstawa planu'}));
   const g = planGroupSets(p.items);
-  const prim = new Set(); for (const it of p.items){ const P = new Set(wkExpand(exMuscles(getEx(it.exId)).p)); for (const q of g) if (q.keys.some(k => P.has(k))) prim.add(WK_FAMILY[q.name]); }
+  const prim = new Set(); for (const it of p.items){ if (isCardio(it.exId)) continue; const P = new Set(wkExpand(exMuscles(getEx(it.exId)).p)); for (const q of g) if (q.keys.some(k => P.has(k))) prim.add(WK_FAMILY[q.name]); }
   const fbw = prim.size >= 4;
   let cand = g.filter(q => (fbw || prim.has(WK_FAMILY[q.name])) && q.f === 1);
   if (!cand.length) cand = g.filter(q => prim.has(WK_FAMILY[q.name]));
@@ -2397,7 +2403,7 @@ function planReview(p){
   for (const q of g) if (q.sets > PR_MAX && q.prim) notes.push(`Dużo: ${q.name.toLowerCase()} – ${fmtN(q.sets)} serii w jednym treningu (z pomocniczymi). Powyżej ok. ${PR_MAX} kolejne serie dają coraz mniej. Przy treningu tej partii raz w tygodniu to częste, ale możesz przenieść jedno ćwiczenie na inny dzień.`);
   if (type === 'fbw' || type === 'gora'){
     let push = 0, pull = 0;
-    for (const it of p.items){ const P = wkExpand(exMuscles(getEx(it.exId)).p), n = (it.sets || []).length; if (P.some(k => PUSH_K.includes(k))) push += n; else if (P.some(k => PULL_K.includes(k))) pull += n; }
+    for (const it of p.items){ if (isCardio(it.exId)) continue; const P = wkExpand(exMuscles(getEx(it.exId)).p), n = (it.sets || []).length; if (P.some(k => PUSH_K.includes(k))) push += n; else if (P.some(k => PULL_K.includes(k))) pull += n; }
     if (push - pull >= 4 && push > pull * 1.5){ const e = pick(['Środek pleców'], PR_UPPER[1][2]); issues.push({k:'push', sh:'więcej pchania niż ciągnięcia', text:`Więcej pchania (${push} ${serii(push)}) niż ciągnięcia (${pull}). Dla równowagi barków dołóż ćwiczenie na plecy.`, add:e && e.id}); }
   }
   // tydzień: ile razy robisz ten plan przy wybranej liczbie treningów i ile serii na partię daje cały program
@@ -2406,7 +2412,7 @@ function planReview(p){
   const przy = `przy ${pw} ${pl(pw, 'treningu', 'treningach', 'treningach')} w tygodniu`;
   // partia łączona (np. klatka = góra + środek): ćwiczenie, w którym któraś część jest główna, liczy się raz w całości
   const aggSets = (items, names) => { const K = new Set(names.flatMap(n => WK_GROUPS.find(x => x[0] === n)[1])); let t = 0;
-    for (const it of items){ const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
+    for (const it of items){ if (isCardio(it.exId)) continue; const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
   const allItems = S.plans.flatMap(o => o.items);
   const needW = need.map(([lbl, names, ids]) => ({lbl, names, ids, w:Math.round(aggSets(allItems, names) * fq * 2) / 2, t:W[names[0]].target}));
   for (const {lbl, names, ids, w, t} of needW){
@@ -2485,7 +2491,7 @@ function planReviewCard(p){
     <div class="pr-list">${rows || '<p class="small muted" style="margin:0">Żadna partia nie pracuje tu jako główna.</p>'}</div>
     ${pom.length ? `<p class="small" style="margin:0"><b>Pomocniczo:</b> <span class="muted">${pom.map(q => `${esc(q.name.toLowerCase())} ${fmtN(q.sets)}`).join(' · ')}</span></p>` : ''}
     ${r.none.length ? `<p class="small muted" style="margin:0"><b>Nie pracują:</b> ${esc(r.none.join(', ').toLowerCase())}.</p>` : ''}
-    <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
+    <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
 }
 function vHistory(){
   let h = `<div class="seg" role="group" aria-label="Widok historii"><button data-act="hist" data-v="treningi" aria-pressed="${ui.hist === 'treningi'}">Treningi</button><button data-act="hist" data-v="tydzien" aria-pressed="${ui.hist === 'tydzien'}">Tydzień</button><button data-act="hist" data-v="postepy" aria-pressed="${ui.hist === 'postepy'}">Postępy</button></div>`;
@@ -2730,8 +2736,10 @@ const SHEETS = {
       <div class="tags">${[e.equipment, e.level, e.mode === 'time' ? 'na czas' : null, e.custom ? 'własne' : null].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>`;
     h += bodyMap(e);
     if ((e.primary || []).length || (e.secondary || []).length)
-      { const m = typeof BODYMAP !== 'undefined' ? exMuscles(e) : null, P = m ? m.p.map(muscleName) : (e.primary || []), Q = m ? m.s.map(muscleName) : (e.secondary || []);
-        h += `<dl class="muscles" style="margin:0"><dt>Główne mięśnie</dt><dd>${esc(P.join(', ') || '–')}</dd>${Q.length ? `<dt>Pomocnicze</dt><dd>${esc(Q.join(', '))}</dd>` : ''}</dl>`; }
+      { const m = typeof BODYMAP !== 'undefined' ? exMuscles(e) : null, P = m ? m.p.map(muscleName) : (e.primary || []), Q = m ? m.s.map(muscleName) : (e.secondary || []), R = m && m.st ? m.st.map(muscleName) : [];
+        h += `<dl class="muscles" style="margin:0"><dt>Główne mięśnie</dt><dd>${esc(P.join(', ') || '–')}</dd>${Q.length ? `<dt>Pomocnicze</dt><dd>${esc(Q.join(', '))}</dd>` : ''}${R.length ? `<dt>Stabilizujące</dt><dd>${esc(R.join(', '))}</dd>` : ''}</dl>`;
+        if (e.group === 'Cardio') h += `<p class="note" style="margin:0">Ćwiczenia cardio nie liczą się do serii na partie.</p>`;
+        else if (R.length) h += `<p class="note" style="margin:0">Mięśnie stabilizujące usztywniają ciało albo trzymają ciężar – nie liczą się do serii.</p>`; }
     if ((e.steps || []).length) h += `<h3 class="h3">Technika</h3><ol class="steps">${e.steps.map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol>`;
     if ((e.tips || []).length) h += `<h3 class="h3">Na co uważać</h3><ul class="tips">${e.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (e.custom) h += `<div class="row"><button class="btn sm" data-act="customEdit" data-id="${esc(e.id)}">Edytuj ćwiczenie</button><button class="btn sm danger" data-act="customDel" data-id="${esc(e.id)}">${svg('trash','i s')}Usuń</button></div>`;
