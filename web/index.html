@@ -4771,6 +4771,7 @@ function tgtText(x, s){
 function kgStep(exId, kg){ const eq = getEx(exId).equipment; if (eq === 'Hantle') return kg < 10 ? 1 : 2; if (eq === 'Kettlebell') return 4; return 2.5; }
 const PROG_MAX = 0.10;   // E3-04: skok najwyżej ok. 10% ciężaru, ale nie mniejszy niż jeden krok sprzętu
 const PROG_MISSES = 3;   // E3-06: po tylu treningach z rzędu bez kompletu rada, żeby zejść z ciężarem albo powtórzeniami
+const PROG_EXTRA = 2;    // gdy jeden krok sprzętu to ponad 10% (lekkie hantle, wyciąg): skok dopiero po tylu powtórzeniach ponad cel w każdej serii (progresja podwójna)
 const PROG_DROP = 0.05;  // E3-06: proponowane zejście z ciężarem (co najmniej 5%)
 const kg2 = v => Math.round(v * 100) / 100;
 const topKg = sets => Math.max(0, ...sets.map(s => s.kg || 0));
@@ -4802,13 +4803,15 @@ function progSuggest(x, last, hist){
   const tgt = x.sets.map(s => s.tBase ?? s.tReps); if (tgt.every(v => v == null)) return null;
   const ls = last.sets; const kg = topKg(ls); if (!kg) return null;
   const hit = progHit(tgt, ls);
+  const n0 = Math.min(tgt.length, ls.length), t0 = tgt.find(v => v != null);
+  const extra = hit && n0 > 0 && tgt.slice(0, n0).every((t, j) => (ls[j].reps ?? 0) >= (t ?? t0) + PROG_EXTRA);   // nadwyżka powtórzeń w każdej wspólnej serii
   // zapas powtórzeń (RIR) z ostatniej najcięższej serii, jeśli był wpisany (E3-18)
   const heavy = ls.filter(s => (s.kg || 0) >= kg - 1e-9), rir = heavy[heavy.length - 1].rir ?? null;
   const jump = hit && rir != null && rir >= 3 ? 2 : 1;
   const grow = w => {
     if (!w || !hit || rir === 0) return w;
     const step = kgStep(x.exId, w), max = w * PROG_MAX + 1e-9;
-    if (step > max) return w;   // nawet jeden krok to za dużo
+    if (step > max) return extra ? kg2(w + step) : w;   // jeden krok to ponad 10%: dopiero po nadwyżce powtórzeń, i tylko jeden krok
     return kg2(w + step * (jump === 2 && 2 * step <= max ? 2 : 1));
   };
   const from = x.sets.map((s, j) => ls[Math.min(j, ls.length - 1)].kg || null);
@@ -4821,7 +4824,7 @@ function progSuggest(x, last, hist){
   // E3-06: zejście o co najmniej 5%, w pełnych krokach sprzętu (lekkie hantle: jeden krok bywa większy niż 10%)
   const drop = w => { const st = kgStep(x.exId, w), v = kg2(w - st * Math.max(1, Math.ceil(w * PROG_DROP / st - 1e-9))); return v > 0 ? v : w; };
   const down = misses >= PROG_MISSES ? from.map(w => w == null ? null : drop(w)) : null;
-  return {hit, kg, rir, next, up, mixed, delta, sets, misses, down};
+  return {hit, kg, rir, next, up, mixed, delta, sets, misses, down, step:kgStep(x.exId, kg)};
 }
 function progHint(x, i, last){
   if (x.fromPlan) return '';   // ciężar wpisano w planie po ostatnim treningu (kgAt): rada liczona od ostatniego razu cofałaby świadomą zmianę
@@ -4833,7 +4836,7 @@ function progHint(x, i, last){
   // rada „zostań”: „Ustaw” wraca do ciężarów z ostatniego razu
   const stay = txt => `<div class="prog"><span>${txt}</span>${btn()}</div>`;
   if (p.hit && p.rir === 0) return stay(`Ostatnio komplet przy ${at}, ale bez zapasu (do upadku). Zostań przy tym ciężarze, aż zostanie 1–2 powtórzenia w zapasie.`);
-  if (p.hit && !p.up) return stay(`Ostatnio wszystkie powtórzenia przy ${at}, ale następny skok to ponad 10% ciężaru. Najpierw dodaj powtórzenia.`);
+  if (p.hit && !p.up) return stay(`Ostatnio wszystkie powtórzenia przy ${at}, ale następny skok (+${fmtN(p.step)} kg) to ponad 10% ciężaru. Najpierw dodaj powtórzenia: gdy zrobisz po ${PROG_EXTRA} ponad cel w każdej serii, podpowiem +${fmtN(p.step)} kg.`);
   if (p.hit){
     if (!x.sets.some((s, j) => !s.done && p.sets[j] != null && (s.kg || 0) < p.sets[j] - 1e-9)) return '';   // podwyżka już wpisana
     const what = !p.mixed ? `${fmtN(p.next)} kg` : p.delta ? `+${fmtN(p.delta)} kg w każdej serii` : `${p.sets.map(v => v == null ? '–' : fmtN(v)).join(' / ')} kg`;

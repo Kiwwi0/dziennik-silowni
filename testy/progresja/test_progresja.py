@@ -90,6 +90,17 @@ przypadek('3b: limit 10% przy skoku podwójnym (40 kg: tylko +2,5; 100 kg: +5; h
   eq(progSuggest(X(DB, 12), L([12, 12])).up, false, 'hantle 12 kg: krok 2 kg to ponad 10%');
 }""")
 
+przypadek('3c: lekkie hantle i wyciąg – po 2 powtórzeniach ponad cel jeden krok (progresja podwójna), nigdy podwójny')(r"""() => {
+  eq(progSuggest(X(DB, 12), L([12, 13])).up, false, 'hantle 12 kg, 13 powt. przy celu 12: jeszcze bez skoku');
+  eq(progSuggest(X(DB, 12, 12), L([12, 14], [12, 14])).sets, [14, 14], 'hantle 12 kg, po 14 powt.: +2 kg');
+  eq(progSuggest(X(DB, 12, 12), L([12, 14], [12, 13])).up, false, 'nadwyżka musi być w każdej serii');
+  eq(progSuggest(X(CABLE, 12, 12, 12), L([5, 14, 3], [5, 14, 3], [5, 14, 3])).sets, [7.5, 7.5, 7.5], 'wyciąg 5 kg z zapasem 3+: jeden krok, nie 10 kg');
+  eq(progSuggest(X(DB, [14, 12]), L([12, 14])).next, 14, 'cel bazowy 12 (obecny podniesiony do 14): nadwyżka liczona od bazowego');
+  SESS = [sess('s1', '2026-01-10T10:00:00.000Z', DB, [[12, 12], [12, 12]])];
+  plan(item(DB, [[12, null], [12, null]])); start();
+  ok(rada().includes('po 2 ponad cel') && rada().includes('+2 kg'), 'rada mówi, kiedy będzie skok: ' + rada());
+}""")
+
 przypadek('4: plan 4 serie, ostatnio 3×8 w komplecie przy 80 kg: bez „nie wszystkie powtórzenia”')(r"""() => {
   SESS = [sess('s1', '2026-01-10T10:00:00.000Z', BAR, [[80, 8], [80, 8], [80, 8]])];
   plan(item(BAR, [[8, 80], [8, 80], [8, 80], [8, 80]])); start();
