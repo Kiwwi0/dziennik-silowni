@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Testy logiki diety (C1: przeliczanie przy zmianie ilości, cel zapisany z dniem, błędy synchronizacji;
 C2: tydzień bez dzisiejszego dnia, „Dziś trening?”, powrót na listę po dodaniu;
-C3: wiarygodność danych ze skanera i wspólnej bazy), na sztucznych danych.
+C3: wiarygodność danych ze skanera i wspólnej bazy; C5: konto przy zapisie, głosy od 2, szukanie po słowie), na sztucznych danych.
 
 Uruchomienie z katalogu repozytorium (po `python3 -I zrodla/build.py`):   python3 testy/dieta/test_dieta.py
 Ładuje zbudowaną wersję testową (zrodla/dist/index.html) w Chromium i woła funkcje strony bezpośrednio.
@@ -57,6 +57,37 @@ window.skaner = (wspolna = {}, off = {}) => {
 window.offP = (n, k, b, w, t, extra) => ({product_name:n, nutriments:{'energy-kcal_100g':k, proteins_100g:b, carbohydrates_100g:w, fat_100g:t}, ...extra});
 window.skanuj = async ean => { sheets.length = 0; openSheet({type:'dietScan', meal:'sn', day:dietToday(), ean:'', busy:false}); await scanLookup(ean, false); await sleep(30); return topSheet(); };
 window.okno = () => document.querySelector('#sheet').textContent;
+// C5: sztuczna baza dokumentów (ścieżka → dane) z zapytaniami i transakcją; zapisy w __pisane. odmowa(path, dane) → true: „permission-denied”.
+window.chmura = (docs = {}) => {
+  baza(); window.__db = docs; window.__pisane = []; window.__zapytania = []; window.__odmowa = () => false;
+  const meta = {fromCache:false, hasPendingWrites:false}, snap = p => ({id:p.split('/').pop(), exists:() => p in __db, data:() => clone(__db[p]), metadata:meta});
+  const pisz = (typ, p, d) => { __pisane.push({typ, path:p, data:clone(d)}); __db[p] = typ === 'update' ? {...__db[p], ...clone(d)} : clone(d); };
+  const odm = () => Promise.reject(Object.assign(new Error('odmowa'), {code:'permission-denied'}));
+  const set = FB.setDoc;
+  FB.setDoc = (ref, d) => /(\/data\/diet|\/diet\/[\d-]+)$/.test(ref.path) ? set(ref, d) : __odmowa(ref.path, d) ? odm() : (pisz('set', ref.path, d), Promise.resolve());
+  FB.updateDoc = (ref, d) => __odmowa(ref.path, d) ? odm() : (pisz('update', ref.path, d), Promise.resolve());
+  FB.getDoc = async ref => snap(ref.path);
+  Object.assign(FB, {where:(f, op, v) => ({where:[f, op, v]}), orderBy:(f, dir) => ({order:f, dir}), startAt:v => ({from:v}), endAt:v => ({to:v}), startAfter:d => ({after:d.id}), limit:n => ({limit:n}),
+    query:(c, ...a) => ({kind:'query', path:c.path, a})});
+  FB.getDocs = async q => {
+    __zapytania.push(q);
+    let list = Object.keys(__db).filter(p => p.startsWith(q.path + '/') && !p.slice(q.path.length + 1).includes('/')).map(snap);
+    for (const c of q.a || []){
+      if (c.where) list = list.filter(d => (d.data()[c.where[0]] || []).includes(c.where[2]));
+      if (c.order) list.sort((x, y) => (x.data()[c.order] > y.data()[c.order] ? 1 : -1) * (c.dir === 'desc' ? -1 : 1));
+      if (c.from !== undefined) list = list.filter(d => String(d.data().q || '').startsWith(c.from));
+      if (c.after) list = list.slice(list.findIndex(d => d.id === c.after) + 1);
+      if (c.limit) list = list.slice(0, c.limit);
+    }
+    return {docs:list, empty:!list.length, metadata:meta};
+  };
+  FB.runTransaction = async (db, fn) => {
+    const pend = []; const r = await fn({get:async ref => snap(ref.path), set:(ref, d) => pend.push(['set', ref.path, d]), update:(ref, d) => pend.push(['update', ref.path, d])});
+    if (pend.some(x => __odmowa(x[1], x[2]))) await odm();
+    pend.forEach(x => pisz(...x)); return r;
+  };
+};
+window.jedzenie = (n, brand, o) => ({n, brand, u:'g', k:100, b:10, w:5, t:1, f:0, pg:150, po:'1 kubek', q:phraseKey(n), src:'user', at:1, ...o});
 """
 
 PRZYPADKI = []
@@ -328,6 +359,102 @@ przypadek('E4-17: jednostka z opisu opakowania – liczy się pierwsza')(r"""() 
   eq(['500 ml (460 g)', '250g (2 x 125 g)', '1,5 l', '6 x 330 ml', '400 g (240 ml)', '33 cl', '1 kg', ''].map(u), ['ml', 'g', 'ml', 'ml', 'g', 'ml', 'g', 'g'], 'jednostki');
   eq(offToProd('5900000000008', {serving_size:'200 ml', nutriments:{}}).u, 'ml', 'z porcji, gdy brak opakowania');
 }""")
+
+
+# ---- C5: wspólna baza i głosowanie ----
+przypadek('C5: klucze grup liczą się jak w regułach (te same wektory w testy-regul/regul.test.js)')(r'''async () => {
+  eq(await fixKey('w', {u:'g', k:150, b:12.5, w:60.1, t:6, f:0.3}), 'w_da190e86cbcc13202be307880530f51336ca7758195f7203c03e2bc20f4358d9', 'wartości w g');
+  eq(await fixKey('w', {u:'ml', k:42, b:0, w:10.6, t:0, f:0}), 'w_0a7f17d5cf2cecf3644b8f36274b733e8c75a9162bb5d581767a05ba33136344', 'wartości w ml');
+  eq(await fixKey('n', {n:'Skyr „naturalny”', brand:'Piątnica'}), 'n_b774a2c1411c0a5aa507ab11d4f0b2e89119c972bd266f39bfe570d51b0bc111', 'nazwa i marka');
+  eq(await fixKey('n', {n:'Jajko', brand:''}), 'n_e90b97aae5410f5136837437798ab2531157d96ebcb63acc621a10c8ddd299e2', 'bez marki');
+  eq(fixData('w', {u:'g', k:150.4, b:12.54, w:'60.1', t:6, pg:50, po:'x'}), {u:'g', k:150, b:12.5, w:60.1, t:6, f:0}, 'zaokrąglone, bez porcji');
+}''')
+
+przypadek('E4-16: sama porcja nie jest różnicą; wartości i nazwa – tak')(r'''() => {
+  const a = jedzenie('Skyr', 'P'), b = {...a, pg:200, po:'duży kubek'};
+  eq(fixDiff(a, b), [], 'tylko porcja'); eq(fixCanon('w', a), fixCanon('w', b), 'ta sama wersja');
+  eq(fixDiff({...a, k:110}, a).map(d => d.field), ['k'], 'kalorie'); eq(fixDiff({...a, n:'Skyr 2'}, a).map(d => d.kind), ['n'], 'nazwa');
+}''')
+
+przypadek('E4-15 baza: szukanie po dowolnym słowie nazwy albo marki; fałszywe słowa w bazie nie pokazują produktu', baza=True)(r'''async () => {
+  const w = searchWords('Skyr naturalny', 'Piątnica');
+  for (const x of ['skyr', 'naturalny', 'natu', 'piatnica', 'pia']) ok(w.includes(x), 'słowo ' + x + ': ' + w);
+  const dlugie = searchWords(Array.from({length:12}, (_, i) => 'abcdefghijklmn' + i).join(' '), 'zzz');
+  ok(dlugie.length <= 100 && dlugie.join('').length <= 1500 && dlugie.includes('zzz'), 'limit, całe słowa mają pierwszeństwo: ' + dlugie.length);
+  chmura({'foods/5900000000008':jedzenie('Skyr naturalny', 'Piątnica', {s:w}), 'foods/5900000000015':jedzenie('Baton', 'Inny', {s:['piatnica', 'naturalny']})});
+  LS.set('dz.sBack', true);
+  for (const fraza of ['piątnica', 'natural', 'skyr piąt']){
+    sheets.length = 0; openSheet({type:'dietAdd', meal:'sn', q:'', day:dietToday()}); const s = topSheet(); s.q = fraza; sharedSearch(); fillDietList(); await sleep(600);
+    const t = document.querySelector('#dt-list').textContent; ok(t.includes('Skyr naturalny'), fraza + ': ' + t); ok(!t.includes('Baton'), 'bez fałszywego dopasowania: ' + t);
+  }
+  ok(__zapytania.some(q => q.a.some(c => c.where && c.where[1] === 'array-contains')) && __zapytania.every(q => q.a.some(c => c.limit === 30)), 'dwa zapytania z limitem 30');
+}''')
+
+przypadek('C5 baza: nowy produkt idzie z wpisem users i słowami; bez konta nic; przy starych regułach druga próba bez „s”', baza=True)(r'''async () => {
+  chmura(); const p = cleanProd({id:'5900000000008', ean:'5900000000008', n:'Skyr naturalny', brand:'Piątnica', u:'g', k:60, b:12, w:4, t:0, src:'scan'});
+  sharedPut(p, 'off'); await sleep(30);
+  eq(__pisane.map(x => x.path), ['users/u1', 'foods/5900000000008'], 'kolejność zapisów'); eq(__pisane[0].data, {fid:'t1'}, 'konto');
+  ok(__pisane[1].data.s.includes('piatnica'), 'słowa');
+  sharedPut({...p, ean:'5900000000015'}, 'off'); await sleep(30); eq(__pisane.filter(x => x.path === 'users/u1').length, 1, 'wpis users tylko raz');
+  __pisane.length = 0; __odmowa = (path, d) => path.startsWith('users/') || (path.startsWith('foods/') && 's' in d); LS.del('dz.userFid');
+  sharedPut({...p, ean:'5900000000022'}, 'off'); await sleep(30);
+  eq(__pisane.map(x => [x.path, 's' in x.data]), [['foods/5900000000022', false]], 'stare reguły');
+  __pisane.length = 0; __odmowa = () => false; FOLDER = null; sharedPut({...p, ean:'5900000000039'}, 'off'); await sleep(30);
+  eq([__pisane.length, (await fixVote('5900000000008', 'w', p)).st], [0, 'err'], 'bez konta');
+}''')
+
+przypadek('C5 baza: głos urządzenia i konta, awans przy 2 bez zmiany porcji; drugi raz – odmowa', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E; chmura({[F]:jedzenie('Skyr', 'P')});
+  const moje = {...jedzenie('Skyr', 'P'), k:110, pg:999, po:'moje'};
+  eq(await fixVote(E, 'w', moje), {st:'voted', c:1}, 'pierwszy');
+  const klucz = await fixKey('w', fixData('w', moje));
+  eq(__pisane.map(x => x.path), ['users/u1', F + '/v2/w_u1', F + '/acc2/w_t1', F + '/fix2/' + klucz], 'zapisy');
+  eq(Object.keys(__db[F + '/fix2/' + klucz]).sort(), ['at', 'b', 'c', 'f', 'k', 't', 'u', 'w'], 'grupa bez porcji');
+  eq((await fixVote(E, 'w', moje)).st, 'dup', 'to urządzenie');
+  FB.uid = 'u2'; eq((await fixVote(E, 'w', moje)).st, 'dup', 'to konto na innym urządzeniu');
+  FOLDER = {id:'t2', name:'B'}; __pisane.length = 0; eq(await fixVote(E, 'w', moje), {st:'promoted', c:2}, 'drugie konto');
+  eq([__db[F].k, __db[F].pg, __db[F].po, __db[F].fw, __db[F].cw], [110, 150, '1 kubek', klucz, 2], 'awans, porcja bez zmian');
+  const u = __pisane.find(x => x.typ === 'update' && x.path === F); eq(Object.keys(u.data).sort(), ['at', 'b', 'cw', 'f', 'fw', 'k', 't', 'u', 'w'], 'tylko pola dozwolone w regułach');
+}''')
+
+przypadek('C5 baza: awans nazwy przelicza słowa; głos na istniejące zgłoszenie różniące się tylko wielkością liter', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E, g = {n:'Skyr Naturalny', brand:'Piątnica'}, k = await fixKey('n', g);
+  chmura({[F]:jedzenie('Skyr', 'P'), [F + '/fix2/' + k]:{...g, c:1, at:1}});
+  await fixLoad(E, true); eq(await fixVote(E, 'n', {n:'skyr naturalny', brand:'piatnica'}), {st:'promoted', c:2}, 'głos na istniejącą grupę');
+  eq([__db[F].n, __db[F].fn, __db[F].q], ['Skyr Naturalny', k, 'skyr naturalny'], 'nazwa z grupy'); ok(__db[F].s.includes('piatnica'), 'słowa');
+}''')
+
+przypadek('E4-03 baza: grupa z kluczem niezgodnym z treścią nie pokazuje się i nie dostaje głosu; kolejność po liczbie głosów', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E, dobra = fixData('w', {u:'g', k:120, b:10, w:5, t:1}), k = await fixKey('w', dobra);
+  const zla = await fixKey('w', fixData('w', {u:'g', k:130, b:10, w:5, t:1}));
+  chmura({[F]:jedzenie('Skyr', 'P'), [F + '/fix2/' + k]:{...dobra, c:1, at:1}, [F + '/fix2/' + zla]:{...dobra, k:999, c:7, at:1}});
+  const c = await fixLoad(E, true); eq(c.groups.map(g => g.key), [k], 'tylko zgodna grupa');
+  ok(__zapytania.some(q => q.path.endsWith('/fix2') && q.a.some(x => x.order === 'c' && x.dir === 'desc')), 'po liczbie głosów');
+  eq((await fixVote(E, 'w', fixData('w', {u:'g', k:130, b:10, w:5, t:1}))).st, 'bad', 'głos na podmienioną grupę');
+  eq(__pisane.filter(x => x.path.startsWith(F)).length, 0, 'bez zapisu');
+}''')
+
+przypadek('E4-16 baza: „Użyj wspólnych” nie rusza mojej porcji; karta pokazuje „1 z 2 potwierdzeń”', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E, g = fixData('w', {u:'g', k:120, b:10, w:5, t:1}), k = await fixKey('w', g);
+  chmura({[F]:jedzenie('Skyr', 'P'), [F + '/fix2/' + k]:{...g, c:1, at:1}});
+  prod(E, {ean:E, n:'Skyr', brand:'P', k:90, b:10, w:5, t:1, pg:77, po:'moja łyżka', src:'scan'});
+  openDietQty({meal:'sn', pid:E, day:dietToday()}); await fixLoad(E, true); fixPaint();
+  ok(okno().includes('1 z 2 potwierdzeń'), 'licznik: ' + okno());
+  ACT.fixUse(); const m = DIET.mine.find(p => p.id === E); eq([m.k, m.pg, m.po], [100, 77, 'moja łyżka'], 'wartości wspólne, porcja moja');
+}''')
+
+przypadek('C5 baza: stare produkty dostają słowa wyszukiwania raz na urządzenie; przy odmowie próbujemy później', baza=True)(r'''async () => {
+  const docs = {}; for (let i = 0; i < 35; i++) docs['foods/59000000' + String(10000 + i)] = jedzenie('Produkt ' + i, 'Marka', {at:i});
+  docs['foods/5900000099999'] = jedzenie('Nowy', '', {at:99, s:['nowy']});
+  chmura(docs); __odmowa = (p, d) => p.startsWith('foods/'); await sharedBackfill();
+  eq([LS.get('dz.sBack', false), __pisane.filter(x => x.typ === 'update').length], [false, 0], 'stare reguły: bez znacznika');
+  backRun = null; __odmowa = () => false; const upd = FB.updateDoc; let raz = true;
+  FB.updateDoc = (ref, d) => raz ? (raz = false, Promise.reject({code:'timeout'})) : upd(ref, d); await sharedBackfill();
+  eq(LS.get('dz.sBack', false), false, 'jeden zapis nie doszedł: bez znacznika'); __db['foods/5900000010000'].s = undefined; delete __db['foods/5900000010000'].s;
+  backRun = null; FB.updateDoc = upd; await sharedBackfill();
+  const u = __pisane.filter(x => x.typ === 'update'); eq([u.length, LS.get('dz.sBack', false)], [35, true], 'wszystkie bez „s”, dwie strony, brakujący przy drugim podejściu');
+  ok(u.every(x => Object.keys(x.data).join() === 's' && x.data.s.includes('marka')), 'tylko pole s');
+}''')
 
 
 def main():

@@ -6561,7 +6561,7 @@ SHEETS.dietProd = s => {
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start">${fld('pk', 'Opakowanie (g/ml)', 'opcjonalnie')}<p class="note" style="flex:1.6;min-width:0;margin:22px 0 0">Z etykiety; po skanie wpisuje się sama z Open Food Facts. Daje przycisk „Całe opakowanie”.</p></div>
     <p class="small" id="dp-warn" role="status" style="margin:0;color:var(--warn);font-weight:600"></p>
     ${s.fixEan && sharedOn() ? `<label class="toggle"><input type="checkbox" id="dp-rep" data-bind="dpRep" ${s.rep !== false ? 'checked' : ''}>Zgłoś poprawkę do wspólnej bazy (anonimowo)</label>
-    <p class="muted small" style="margin:0">Zmieni wspólną bazę, gdy tę samą poprawkę potwierdzą ${FIX_MIN} osoby.</p>` : ''}
+    <p class="muted small" style="margin:0">Zmieni wspólną bazę, gdy tę samą poprawkę potwierdzi drugie konto. Porcja zostaje tylko u Ciebie.</p>` : ''}
     ${s.err ? `<p role="alert" style="margin:0;color:var(--bad);font-weight:600">${esc(s.err)}</p>` : ''}
     ${s.id && inMine(s.id) ? '<div class="row"><button class="btn danger sm" data-act="dpDelete">Usuń z moich produktów</button></div>' : ''}
     <div class="sheet-f"><button class="btn primary" data-act="dpSave">Zapisz produkt</button></div>`;
@@ -6655,62 +6655,129 @@ async function sharedGet(ean){   // produkt | false (na pewno go nie ma) | null 
   try { const snap = await FB.getDoc(FB.doc(FB.db, 'foods', ean)); return snap.exists() ? (fromShared(ean, snap.data() || {}) || false) : false; }
   catch { return null; }
 }
-function sharedPut(p, src){   // tylko create – reguły nie pozwalają zmieniać ani usuwać; bez informacji, kto dodał
-  if (!sharedOn() || !FB.uid || !/^[0-9]{8,14}$/.test(p.ean || '') || storeEan(p.ean)) return;
-  const d = {n:p.n, brand:p.brand || '', u:p.u, k:p.k, b:p.b, w:p.w, t:p.t, f:p.f || 0, pg:p.pg || null, po:p.po || '', q:phraseKey(p.n).slice(0, 80), src, at:Date.now()};
-  FB.setDoc(FB.doc(FB.db, 'foods', p.ean), d).then(() => sharedCache.clear()).catch(() => {});
+// C5: do wspólnej bazy pisze tylko urządzenie z kontem – reguły sprawdzają wpis users/{uid} = {fid}. Wysyłany dopiero przed zapisem
+// do wspólnej bazy; logowania i PIN-u nie dotyka. → obietnica zapisu albo null (brak konta: nic nie piszemy).
+const USER_KEY = 'dz.userFid';
+let userWrite = {key:'', p:null};
+function sharedUser(){
+  if (!sharedOn() || !FB.uid || !FOLDER) return null;
+  const key = FB.uid + ':' + FOLDER.id;
+  if (LS.get(USER_KEY, '') === key) return Promise.resolve();
+  if (userWrite.key !== key){
+    const p = FB.setDoc(FB.doc(FB.db, 'users', FB.uid), {fid:FOLDER.id}).then(() => { LS.set(USER_KEY, key); });
+    userWrite = {key, p};
+    const done = () => { if (userWrite.p === p) userWrite = {key:'', p:null}; };
+    p.then(done, done);
+  }
+  return userWrite.p;
 }
-function sharedSearch(){   // wyszukiwanie po prefiksie `q` (cała wpisana fraza), z opóźnieniem po wpisywaniu
+// słowa nazwy i marki do wyszukiwania po słowie (E4-15): najpierw całe słowa, potem ich początki (2–15 znaków), najwyżej 100 pozycji
+const WORD_MAX = 15, WORDS_MAX = 100;
+const nameWords = x => norm(x || '').split(/[^a-z0-9]+/).filter(w => w.length >= 2);
+function searchWords(n, brand){
+  const words = nameWords((n || '') + ' ' + (brand || '')).map(w => w.slice(0, WORD_MAX)), out = new Set(words);
+  for (let len = 2; len < WORD_MAX; len++) for (const w of words) if (w.length > len) out.add(w.slice(0, len));
+  return [...out].slice(0, WORDS_MAX);
+}
+function sharedPut(p, src){   // tylko create – reguły nie pozwalają zmieniać ani usuwać; bez informacji, kto dodał
+  if (!sharedOn() || !FB.uid || !FOLDER || !/^[0-9]{8,14}$/.test(p.ean || '') || storeEan(p.ean)) return;
+  const d = {n:p.n, brand:p.brand || '', u:p.u, k:p.k, b:p.b, w:p.w, t:p.t, f:p.f || 0, pg:p.pg || null, po:p.po || '', q:phraseKey(p.n).slice(0, 80), src, at:Date.now()};
+  const u = sharedUser(); if (u) u.catch(() => {});   // zapisy idą do bazy w tej kolejności, także te z kolejki offline
+  const ref = FB.doc(FB.db, 'foods', p.ean), ok = () => sharedCache.clear();
+  FB.setDoc(ref, {...d, s:searchWords(d.n, d.brand)}).then(ok, e => {
+    // odmowa: baza może mieć jeszcze stare reguły (nie znają pola s) – jedna próba bez niego
+    if (e && e.code === 'permission-denied') FB.setDoc(ref, d).then(ok).catch(() => {});
+  });
+}
+// raz na urządzenie: produkty dodane przed C5 dostają słowa wyszukiwania (do 600 dokumentów, po 30)
+const BACK_KEY = 'dz.sBack';
+let backRun = null;
+function sharedBackfill(){
+  if (backRun || LS.get(BACK_KEY, false) || !sharedOn() || !FB.uid || !FOLDER || !FB.updateDoc || navigator.onLine === false) return backRun;
+  backRun = (async () => {
+    let done = 0, denied = 0, lost = 0, last = null;   // lost – odmowa inna niż z reguł (brak sieci, limit czasu): trzeba ponowić
+    try {
+      await withTimeout(sharedUser());
+      for (let page = 0; page < 20; page++){
+        const snap = await FB.getDocs(FB.query(FB.collection(FB.db, 'foods'), FB.orderBy('at'), ...(last ? [FB.startAfter(last)] : []), FB.limit(30)));
+        if (snap.metadata.fromCache) return;
+        for (const d of snap.docs){
+          const x = d.data() || {}; if ('s' in x) continue;
+          try { await withTimeout(FB.updateDoc(FB.doc(FB.db, 'foods', d.id), {s:searchWords(x.n, x.brand)})); done++; }
+          catch (e){ if (e && e.code === 'permission-denied') denied++; else lost++;
+            if (lost >= 3 || (denied >= 3 && !done)) return; }   // sieć albo stare reguły: spróbujemy przy następnym uruchomieniu
+        }
+        if (snap.docs.length < 30) break;
+        last = snap.docs[snap.docs.length - 1];
+      }
+      if (done) sharedCache.clear();
+      if (!lost && (done || !denied)) LS.set(BACK_KEY, true);
+    } catch {}
+  })();
+  return backRun;
+}
+function sharedSearch(){   // po początku nazwy (`q`, cała fraza) i po słowie nazwy lub marki (`s`), z opóźnieniem po wpisywaniu
   clearTimeout(sharedT);
   const s = topSheet(); if (!s || s.type !== 'dietAdd') return;
   const key = phraseKey(s.q); SH.key = key; SH.busy = false;
   if (!sharedOn() || key.length < 2 || sharedCache.has(key)) return;
   SH.busy = true;
   sharedT = setTimeout(async () => {
+    sharedBackfill();
     let list = null;
-    try {
-      const snap = await FB.getDocs(FB.query(FB.collection(FB.db, 'foods'), FB.orderBy('q'), FB.startAt(key), FB.endAt(key + ''), FB.limit(30)));
-      list = snap.docs.filter(d => !storeEan(d.id)).map(d => fromShared(d.id, d.data() || {})).filter(Boolean);
-    } catch {}
+    const col = FB.collection(FB.db, 'foods'), word = nameWords(key).sort((a, b) => b.length - a.length)[0];
+    const qs = [FB.query(col, FB.orderBy('q'), FB.startAt(key), FB.endAt(key + ''), FB.limit(30))];
+    if (word && FB.where) qs.push(FB.query(col, FB.where('s', 'array-contains', word.slice(0, WORD_MAX)), FB.limit(30)));
+    const got = (await Promise.allSettled(qs.map(async q => FB.getDocs(q)))).filter(r => r.status === 'fulfilled');
+    if (got.length){
+      const found = new Map();
+      for (const r of got) for (const d of r.value.docs) if (!found.has(d.id) && !storeEan(d.id)) found.set(d.id, d.data() || {});
+      // o tym, co się pokaże, decyduje faktyczna nazwa i marka (filtr w fillDietList), nie pole s z bazy
+      list = [...found].map(([id, d]) => fromShared(id, d)).filter(Boolean);
+    }
     if (list){ sharedCache.set(key, list); list.forEach(x => SCAN_CACHE.set(x.id, x)); }
     if (SH.key === key){ SH.busy = false; const t = topSheet(); if (t && t.type === 'dietAdd') fillDietList(); }
   }, 350);
 }
 /* ---------- weryfikacja danych zeskanowanych produktów (część 2b) ---------- */
-// Poprawka wspólnej bazy foods/{ean}: dwa rodzaje, głosowane osobno – „w” (wartości) i „n” (nazwa z marką). Jedno urządzenie (uid) = jeden głos
-// na rodzaj na produkt. Gdy tę samą wersję potwierdzą FIX_MIN osoby (i ma więcej głosów niż obecna), zastępuje dane w foods/{ean}.
-const FIX_MIN = 3;   // próg awansu – zmieniać razem z `g.c >= 3` w firestore.rules
+// Poprawka wspólnej bazy foods/{ean}: dwa rodzaje, głosowane osobno – „w” (wartości odżywcze, bez porcji) i „n” (nazwa z marką). Jeden głos
+// na rodzaj na produkt z urządzenia (uid) i z konta (C5). Gdy tę samą wersję potwierdzą FIX_MIN głosy (więcej niż ma obecna), zastępuje dane w foods/{ean}.
+const FIX_MIN = 2;   // próg awansu – zmieniać razem z `g.c >= 2` w firestore.rules (promoW, promoN)
 const FIXC = new Map();   // ean → {shared: dokument foods/{ean} | false, groups:[{key, kind, c, …dane}], voted:{w, n}}
 const FIX_KINDS = ['w', 'n'];
-const FIX_LBL = {k:'kcal', b:'B', w:'W', t:'T', f:'błonnik', pg:'porcja', po:'opis porcji', u:'jednostka'};
+const FIX_LBL = {k:'kcal', b:'B', w:'W', t:'T', f:'błonnik', u:'jednostka'};
+const FIX_VALS = ['u', 'k', 'b', 'w', 't', 'f'];
 const fixRound = (v, d) => Math.round((+v || 0) * d) / d;
-function fixVal(k, o){   // wartość pola po zaokrągleniu porównawczym: kcal i porcja do 1, makro do 0,1
+function fixVal(k, o){   // wartość pola po zaokrągleniu porównawczym: kcal do 1, makro do 0,1
   if (k === 'u') return o.u === 'ml' ? 'ml' : 'g';
-  if (k === 'po') return String(o.po || '').trim();
-  if (k === 'pg') return o.pg > 0 ? fixRound(o.pg, 1) : null;
   return fixRound(o[k], k === 'k' ? 1 : 10);
 }
-function fixCanon(kind, p){
+function fixCanon(kind, p){   // „czy to ta sama wersja” po stronie aplikacji (nazwa bez wielkości liter i polskich znaków)
   if (kind === 'n') return phraseKey(p.n) + '|' + phraseKey(p.brand);
-  return JSON.stringify(['u', 'k', 'b', 'w', 't', 'f', 'pg', 'po'].map(k => fixVal(k, p)));
+  return JSON.stringify(FIX_VALS.map(k => fixVal(k, p)));
 }
-async function fixKey(kind, p){
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fixCanon(kind, p)));
-  return kind + '_' + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 12);
+async function sha256hex(x){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+// klucz grupy wynika z dokładnej treści – tak samo liczą go reguły (wKey, nKey w firestore.rules); wektory wzorcowe w obu testach
+async function fixKey(kind, d){
+  if (kind === 'n') return 'n_' + await sha256hex(await sha256hex(String(d.n || '')) + await sha256hex(String(d.brand || '')));
+  return 'w_' + await sha256hex([d.u, ...[d.k, d.b * 10, d.w * 10, d.t * 10, d.f * 10].map(x => String(Math.round(x)))].join('|'));
 }
 const fixData = (kind, p) => kind === 'n' ? {n:String(p.n || '').trim().slice(0, 80), brand:String(p.brand || '').trim().slice(0, 60)}
-  : {u:p.u === 'ml' ? 'ml' : 'g', k:r1(+p.k || 0), b:r1(+p.b || 0), w:r1(+p.w || 0), t:r1(+p.t || 0), f:r1(+p.f || 0), pg:p.pg > 0 ? r1(+p.pg) : null, po:String(p.po || '').trim().slice(0, 40)};
+  : {u:p.u === 'ml' ? 'ml' : 'g', k:fixRound(p.k, 1), b:fixRound(p.b, 10), w:fixRound(p.w, 10), t:fixRound(p.t, 10), f:fixRound(p.f, 10)};
 const fixName = o => String(o.n || '') + (o.brand ? ' · ' + o.brand : '');
 function fixDiff(a, b){   // różnice mojej kopii (a) ze wspólną bazą (b): [{kind, field, mine, shared}]
   const out = [];
   if (fixCanon('w', a) !== fixCanon('w', b))
-    for (const k of ['k', 'b', 'w', 't', 'f', 'pg', 'po', 'u']){ const x = fixVal(k, a), y = fixVal(k, b); if (x !== y) out.push({kind:'w', field:k, mine:x, shared:y}); }
+    for (const k of ['k', 'b', 'w', 't', 'f', 'u']){ const x = fixVal(k, a), y = fixVal(k, b); if (x !== y) out.push({kind:'w', field:k, mine:x, shared:y}); }
   if (fixCanon('n', a) !== fixCanon('n', b)) out.push({kind:'n', field:'n', mine:fixName(a), shared:fixName(b)});
   return out;
 }
-const fixShow = (k, v) => v == null || v === '' ? '–' : k === 'po' || k === 'u' ? String(v) : fmtN(v);
+const fixShow = (k, v) => v == null || v === '' ? '–' : k === 'u' ? String(v) : fmtN(v);
 const fixLine = d => d.kind === 'n' ? `nazwa: „${d.mine}” · wspólna „${d.shared}”` : `${FIX_LBL[d.field]} ${fixShow(d.field, d.mine)} · wspólna ${fixShow(d.field, d.shared)}`;
-const fixBrief = (kind, g) => kind === 'n' ? 'nazwa: „' + fixName(g) + '”' : `${fmtN(g.k)} kcal · B ${fmtN(g.b)} · W ${fmtN(g.w)} · T ${fmtN(g.t)}` + (g.pg ? ` · porcja ${fmtN(g.pg)}` : '');
+const fixBrief = (kind, g) => kind === 'n' ? 'nazwa: „' + fixName(g) + '”' : `${fmtN(g.k)} kcal · B ${fmtN(g.b)} · W ${fmtN(g.w)} · T ${fmtN(g.t)} · błonnik ${fmtN(g.f)} (na\u00a0100\u00a0${g.u})`;
 const fixHideKey = () => lsKey('fixHide');
 const fixHidden = () => { const k = fixHideKey(); const a = k ? LS.get(k, []) : []; return new Set(Array.isArray(a) ? a : []); };
 async function fixLoad(ean, force){   // stan poprawek produktu; null = nie wiadomo (brak sieci, brak logowania, tryb lokalny)
@@ -6720,46 +6787,62 @@ async function fixLoad(ean, force){   // stan poprawek produktu; null = nie wiad
   try {
     const [sn, gs, vw, vn] = await Promise.all([
       FB.getDoc(FB.doc(FB.db, 'foods', ean)),
-      FB.getDocs(FB.query(FB.collection(FB.db, 'foods', ean, 'fix'), FB.limit(10))),
-      FB.getDoc(FB.doc(FB.db, 'foods', ean, 'v', 'w_' + FB.uid)),
-      FB.getDoc(FB.doc(FB.db, 'foods', ean, 'v', 'n_' + FB.uid))]);
-    if (!sn.metadata.fromCache && !gs.metadata.fromCache)   // odpowiedź z pamięci podręcznej (offline) nie mówi, jak jest naprawdę
-      r = {shared:sn.exists() ? sn.data() : false, groups:gs.docs.map(d => ({...d.data(), key:d.id, kind:d.id[0]})), voted:{w:vw.exists(), n:vn.exists()}};
+      FB.getDocs(FB.query(FB.collection(FB.db, 'foods', ean, 'fix2'), FB.orderBy('c', 'desc'), FB.limit(10))),   // najpierw najczęściej potwierdzane (E4-04)
+      FB.getDoc(FB.doc(FB.db, 'foods', ean, 'v2', 'w_' + FB.uid)),
+      FB.getDoc(FB.doc(FB.db, 'foods', ean, 'v2', 'n_' + FB.uid))]);
+    if (!sn.metadata.fromCache && !gs.metadata.fromCache){   // odpowiedź z pamięci podręcznej (offline) nie mówi, jak jest naprawdę
+      // grupę, której klucz nie wynika z jej treści, pomijamy (E4-03)
+      const groups = await Promise.all(gs.docs.map(async d => { const g = {...d.data(), key:d.id, kind:d.id[0]}; return await fixKey(g.kind, g) === g.key ? g : null; }));
+      r = {shared:sn.exists() ? sn.data() : false, groups:groups.filter(Boolean), voted:{w:vw.exists(), n:vn.exists()}};
+    }
   } catch {}
   if (r){ FIXC.set(ean, r); if (r.shared && SCAN_CACHE.has(ean) && !OFF_PICKED.has(ean)){ const old = SCAN_CACHE.get(ean), nw = fromShared(ean, r.shared); if (nw && old && old.pk > 0) nw.pk = old.pk; SCAN_CACHE.set(ean, nw); } }
   else FIXC.delete(ean);
   return r;
 }
-async function fixVote(ean, kind, p, key0){   // → {st:'promoted'|'voted'|'dup'|'nofood'|'err', c}
-  if (!sharedOn() || !FB.uid || !FB.runTransaction) return {st:'err'};
-  const key = key0 || await fixKey(kind, p), at = Date.now();
-  const foodRef = FB.doc(FB.db, 'foods', ean), fixRef = FB.doc(FB.db, 'foods', ean, 'fix', key), vRef = FB.doc(FB.db, 'foods', ean, 'v', kind + '_' + FB.uid);
-  let r;
-  try {
-    r = await FB.runTransaction(FB.db, async tx => {
-      const fs = await tx.get(foodRef), xs = await tx.get(fixRef), vs = await tx.get(vRef);
+async function fixVote(ean, kind, p, key0){   // → {st:'promoted'|'voted'|'dup'|'nofood'|'bad'|'err', c}
+  if (!sharedOn() || !FB.uid || !FOLDER || !FB.runTransaction) return {st:'err'};
+  const data = fixData(kind, p), at = Date.now(), fid = FOLDER.id;
+  let key = key0;
+  if (!key){   // jest już zgłoszenie tej samej wersji (np. nazwa różniąca się wielkością liter) – głos idzie na nie
+    const c = FIXC.get(ean), same = c && c.groups.find(g => g.kind === kind && fixCanon(kind, g) === fixCanon(kind, data));
+    key = same ? same.key : await fixKey(kind, data);
+  }
+  const foodRef = FB.doc(FB.db, 'foods', ean), fixRef = FB.doc(FB.db, 'foods', ean, 'fix2', key),
+    vRef = FB.doc(FB.db, 'foods', ean, 'v2', kind + '_' + FB.uid), aRef = FB.doc(FB.db, 'foods', ean, 'acc2', kind + '_' + fid);
+  const vote = async () => {
+    await withTimeout(sharedUser());
+    return FB.runTransaction(FB.db, async tx => {
+      const fs = await tx.get(foodRef), xs = await tx.get(fixRef), vs = await tx.get(vRef), as = await tx.get(aRef);
       if (!fs.exists()) return {st:'nofood'};
-      if (vs.exists()) return {st:'dup'};
-      const food = fs.data(), g = xs.exists() ? xs.data() : fixData(kind, p), c = (xs.exists() ? (g.c || 0) : 0) + 1;
-      tx.set(vRef, {g:key});
-      if (xs.exists()) tx.update(fixRef, {c, at}); else tx.set(fixRef, {...g, c, at});
-      const cur = food[kind === 'w' ? 'cw' : 'cn'] || 1;
+      if (vs.exists() || as.exists()) return {st:'dup'};
+      const food = fs.data(), g = xs.exists() ? xs.data() : data, c = (xs.exists() ? (g.c || 0) : 0) + 1;
+      if (await fixKey(kind, g) !== key) return {st:'bad'};   // treść grupy nie zgadza się z kluczem – nie dokładamy głosu (E4-03)
+      tx.set(vRef, {g:key}); tx.set(aRef, {g:key});
+      if (xs.exists()) tx.update(fixRef, {c, at}); else tx.set(fixRef, {...data, c, at});
+      const cur = String(food[kind === 'w' ? 'fw' : 'fn'] || '').length === 66 ? food[kind === 'w' ? 'cw' : 'cn'] : 1;   // dawne (anonimowe) awanse liczą się jak 1
       if (c >= FIX_MIN && c > cur && fixCanon(kind, g) !== fixCanon(kind, food)){
         tx.update(foodRef, kind === 'w'
-          ? {u:g.u, k:g.k, b:g.b, w:g.w, t:g.t, f:g.f, pg:g.pg == null ? null : g.pg, po:g.po, fw:key, cw:c, at}
-          : {n:g.n, brand:g.brand, q:phraseKey(g.n).slice(0, 80), fn:key, cn:c, at});
+          ? {u:g.u, k:g.k, b:g.b, w:g.w, t:g.t, f:g.f, fw:key, cw:c, at}   // porcja jest osobista – awans jej nie zmienia
+          : {n:g.n, brand:g.brand, q:phraseKey(g.n).slice(0, 80), s:searchWords(g.n, g.brand), fn:key, cn:c, at});
         return {st:'promoted', c};
       }
       return {st:'voted', c};
     });
+  };
+  let r;
+  try {
+    try { r = await vote(); }
+    catch (e){ if (!(e && e.code === 'permission-denied')) throw e; LS.del(USER_KEY); r = await vote(); }   // np. wpis users/{uid} zniknął z bazy
   } catch { return {st:'err'}; }
   if (r.st !== 'nofood'){ sharedCache.clear(); await fixLoad(ean, true); }
   return r;
 }
 function fixToast(res){
-  const r = ['promoted', 'voted', 'dup', 'err'].map(st => res.find(x => x.st === st)).find(Boolean); if (!r) return;
+  const r = ['promoted', 'voted', 'dup', 'bad', 'err'].map(st => res.find(x => x.st === st)).find(Boolean); if (!r) return;
   toast(r.st === 'promoted' ? 'Wspólna baza poprawiona' : r.st === 'voted' ? (r.c < FIX_MIN ? `Zgłoszono anonimowo (${r.c} z ${FIX_MIN})` : 'Zgłoszono anonimowo')
-    : r.st === 'dup' ? 'To urządzenie już zgłosiło poprawkę tego produktu' : 'Nie udało się zgłosić poprawki (brak internetu?)');
+    : r.st === 'dup' ? 'Poprawka tego produktu była już zgłoszona z tego konta albo urządzenia'
+    : r.st === 'bad' ? 'To zgłoszenie jest uszkodzone – pominięto.' : 'Nie udało się zgłosić poprawki. Spróbuj później.');
 }
 async function fixReport(ean, p, kinds){
   const res = []; for (const k of kinds) res.push(await fixVote(ean, k, p));
@@ -7115,7 +7198,7 @@ Object.assign(ACT, {
     const s = topSheet(), p = prodOf(s.pid), c = p && FIXC.get(p.ean), m = p && DIET.mine.find(x => x.id === p.id);
     if (!m || !c || !c.shared || !dietCanEdit()) return;
     const sh = c.shared, d = fixDiff(m, sh);
-    if (d.some(x => x.kind === 'w')){ Object.assign(m, {u:sh.u === 'ml' ? 'ml' : 'g', k:r1(sh.k), b:r1(sh.b), w:r1(sh.w), t:r1(sh.t), f:r1(sh.f || 0), pg:sh.pg > 0 ? r1(sh.pg) : null, po:String(sh.po || '')}); delete m.off; }
+    if (d.some(x => x.kind === 'w')){ Object.assign(m, {u:sh.u === 'ml' ? 'ml' : 'g', k:r1(sh.k), b:r1(sh.b), w:r1(sh.w), t:r1(sh.t), f:r1(sh.f || 0)}); delete m.off; }   // porcja zostaje moja
     if (d.some(x => x.kind === 'n')) Object.assign(m, {n:String(sh.n), brand:String(sh.brand || '')});
     if (sh.fw || sh.fn) m.fx = true; else delete m.fx;
     persistDiet({put:[m.id]}); renderSheet(); toast('Użyto wartości ze wspólnej bazy.');
