@@ -188,7 +188,7 @@ Sprawdź też, że pozostałe 4 zakładki wyglądają jak przed zmianą.
 - **Podpowiedź przy zbożowych i strączkowych:** przy zeskanowanym produkcie z kategorii zbożowe/strączkowe (ryż, makaron, kasze, płatki, suche strączki)
   pokaż w `dietQty` (i w `dietProd` po skanie) podpowiedź „Wartości z etykiety – waż przed gotowaniem”, bo etykieta podaje wartości suchego produktu.
 - Przycisk **📷 Skanuj** w `dietAdd`. Aparat przez `getUserMedia` (tylna kamera), odczyt kodów EAN-13/EAN-8/UPC
-  biblioteką ładowaną **dopiero po kliknięciu** (np. ZXing z cdnjs/jsdelivr, dokładna wersja; sprawdź działanie na iOS Safari
+  biblioteką ładowaną **dopiero po kliknięciu** (ZXing; od C4 z własnej strony, `web/lib/`; sprawdź działanie na iOS Safari
   i w trybie ekranu głównego). Zamknięcie aparatu po odczycie; pole do ręcznego wpisania cyfr kodu jako zapas.
 - Szukanie po kodzie: 1) `mine` (pole `ean`), 2) wspólna baza `foods/{ean}`, 3) Open Food Facts
   `https://world.openfoodfacts.org/api/v2/product/{ean}.json?fields=product_name,brands,nutriments,serving_quantity,serving_size,quantity`
@@ -210,7 +210,10 @@ Sprawdź też, że pozostałe 4 zakładki wyglądają jak przed zmianą.
 - Do `foods/` trafia produkt przy pierwszym dodaniu do posiłku (`SHARED_NEW`): `src:'off'` (nietknięte dane OFF) albo `src:'user'` (wpisane ręcznie). Poprawka produktu
   z OFF w `dietProd` jest osobista i nie jest wysyłana. Reguły tylko `create`, więc zła wartość we wspólnej bazie zostaje do ręcznej poprawki w konsoli Firebase.
 - Podpowiedź „waż przed gotowaniem”: dopasowanie po nazwie (`DRY_RE`, wyjątki `DRY_NOT`), bo zeskanowany produkt nie ma kategorii.
-- Biblioteka ZXing 0.21.3 z jsdelivr, bez SRI (nie dało się policzyć skrótu bez dostępu do CDN); service worker trzyma ją w cache `libs`, a OFF pomija.
+- Biblioteka ZXing 0.21.3 (C4, grudzień 2026): plik `web/lib/zxing-0.21.3.min.js` – niezmieniony `umd/index.min.js` z paczki npm `@zxing/library@0.21.3`,
+  licencja obok (`zxing-0.21.3.LICENSE.txt`); ładowany z własnej domeny przy pierwszym wejściu w skaner (`ZX_URL`, `loadZX`), service worker trzyma go
+  w trwałej pamięci `libs`, a odpowiedzi OFF pomija. Przy nowej wersji biblioteki zmień nazwę pliku. Gdy czytnik się nie wczyta, aparat jest wyłączany
+  i zostaje pole na cyfry (`scanStart`). Pierwsze użycie skanera nadal wymaga sieci.
 - **Niesprawdzone w sesji:** prawdziwy odczyt kodu przez ZXing i kamera na iPhonie (Safari i ekran główny) – test z atrapą ZXing sprawdził tylko resztę przepływu.
 
 ## CZĘŚĆ 2b – weryfikacja danych zeskanowanych produktów (plan z listopada 2026, budowa w osobnym czacie)
@@ -222,7 +225,8 @@ Poprawka w „Edytuj produkt” jest dziś tylko osobista, a reguły `foods/` po
 ### Ustalenia z przeglądu źródeł (listopad 2026)
 Aplikacja działa w całości w przeglądarce (bez serwera), więc źródło musi działać z CORS i bez tajnego klucza (klucz w stronie widzi każdy).
 - **Open Food Facts** – jedyne sensowne źródło polskich EAN: bez klucza, ODbL (atrybucja + wspólna baza pochodna też na ODbL),
-  limit odczytu produktu na IP (dokumentacja podaje obecnie 15/min, starsze źródła 100/min; przy aplikacji na telefonach limit liczy się na użytkownika).
+  limit odczytu produktu na IP: oficjalna dokumentacja (openfoodfacts.github.io, sprawdzona w grudniu 2026) podaje 15/min, a wyszukiwania 10/min;
+  100/min pojawia się w starszych opisach i w audycie (E7b-03), ale nie udało się tego potwierdzić u źródła. Przy aplikacji na telefonach limit liczy się na użytkownika.
   Wysyłanie poprawek do OFF wymaga konta (login i hasło w żądaniu) – nie da się tego zrobić bezpiecznie z publicznej strony. **Odrzucone.**
 - **USDA FoodData Central** – CC0, darmowy klucz (1000 zapytań/h na klucz; klucz w stronie byłby wspólny dla wszystkich), produkty markowe z rynku USA –
   brak potwierdzenia pokrycia polskich EAN. **Odrzucone.**

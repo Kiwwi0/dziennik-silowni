@@ -6626,7 +6626,7 @@ const SH = {key:'', busy:false};
 var SCAN = null, scanSeq = 0;    // var: renderSheet woła scanStop() zanim ten fragment się wykona
 let sharedT = null, zxP = null;
 const sharedOn = () => !!FB.db;
-const ZX_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+const ZX_URL = './lib/zxing-0.21.3.min.js';   // czytnik kodów z własnej strony (web/lib, plik z npm @zxing/library 0.21.3, licencja obok); numer wersji w nazwie
 const SHARED_META = new Map();   // ean → {typed, confirmed}: produkt wzięty ze wspólnej bazy; typed = wartości wpisane ręcznie przez jedną osobę, confirmed = awansowane głosami
 const OFF_ALT = new Map();       // ean → wartości z Open Food Facts różne od niepotwierdzonych we wspólnej bazie (karta „Użyj tych”, E4-02)
 const OFF_PICKED = new Set();    // ean, dla którego wybrano „Użyj tych”: odczyt wspólnej bazy w tle nie nadpisuje już tych wartości
@@ -6849,9 +6849,9 @@ function offToProd(ean, o){
 async function loadZX(){
   if (window.ZXing) return window.ZXing;
   zxP ||= new Promise((res, rej) => {   // biblioteka (dokładna wersja) ładuje się dopiero po wejściu do skanera
-    const sc = document.createElement('script'); sc.src = ZX_URL; sc.crossOrigin = 'anonymous'; sc.async = true;
+    const sc = document.createElement('script'); sc.src = ZX_URL; sc.async = true;
     sc.onload = () => window.ZXing ? res(window.ZXing) : (zxP = null, rej(new Error('zx')));
-    sc.onerror = () => { zxP = null; rej(new Error('zx')); };
+    sc.onerror = () => { zxP = null; sc.remove(); rej(new Error('zx')); };
     document.head.appendChild(sc);
   });
   return zxP;
@@ -6874,6 +6874,7 @@ function scanStop(){
 async function scanStart(){
   const s = topSheet(); if (!s || s.type !== 'dietScan' || s.busy) return;
   const seq = scanSeq, st = t => { const el = $('#scan-st'); if (el && seq === scanSeq) el.textContent = t; };
+  const box = $('#sheet .scan-box'); if (box) box.hidden = false;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ st('Ta przeglądarka nie udostępnia aparatu. Wpisz cyfry kodu poniżej.'); return; }
   st('Uruchamiam aparat…');
   let stream, ZX;
@@ -6886,9 +6887,14 @@ async function scanStart(){
   }
   if (seq !== scanSeq || topSheet() !== s){ stream.getTracks().forEach(t => t.stop()); return; }
   const v = $('#scan-v'); if (!v){ stream.getTracks().forEach(t => t.stop()); return; }
+  // bez czytnika aparat nic nie da: wyłączamy go, chowamy podgląd i zostaje pole na cyfry
+  const noReader = msg => {
+    stream.getTracks().forEach(t => t.stop()); const box = v.closest('.scan-box'); if (box) box.hidden = true;
+    st(msg); const i = $('#scan-ean'); if (i) i.focus({preventScroll:true});
+  };
+  if (!ZX){ noReader('Nie udało się wczytać czytnika kodów (brak internetu?). Wpisz cyfry kodu poniżej.'); return; }
+  let dec; try { dec = zxDecoder(ZX); } catch { noReader('Czytnik kodów nie działa w tej przeglądarce. Wpisz cyfry kodu poniżej.'); return; }
   const me = SCAN = {stream, t:0}; v.srcObject = stream; v.muted = true; v.setAttribute('playsinline', ''); v.play().catch(() => {});
-  if (!ZX){ st('Aparat działa, ale nie udało się wczytać czytnika kodów (brak internetu?). Wpisz cyfry kodu poniżej.'); return; }
-  let dec; try { dec = zxDecoder(ZX); } catch { st('Czytnik kodów nie działa w tej przeglądarce. Wpisz cyfry kodu poniżej.'); return; }
   st('Skieruj aparat na kod kreskowy.');
   const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:true});
   const tick = () => {

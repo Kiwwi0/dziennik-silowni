@@ -128,7 +128,7 @@ def czekaj_db(page, ms):
 
 
 SCENARIUSZE = {
-    'normalny': dict(wejsc=3, bez_recaptcha=False, usun_z_libs=None, offline=True),
+    'normalny': dict(wejsc=3, bez_recaptcha=False, usun_z_libs=None, offline=True, czytnik=True),
     'jedno-wejscie': dict(wejsc=1, bez_recaptcha=False, usun_z_libs=None, offline=True),
     'brak-app-check-w-libs': dict(wejsc=3, bez_recaptcha=False, usun_z_libs='firebase-app-check.js', offline=True),
     'tryb-samolotowy (navigator.onLine = false)': dict(wejsc=3, bez_recaptcha=False, usun_z_libs=None, offline=True, samolot=True, skrypt_z_cache=True, tylko_chromium=True),
@@ -161,6 +161,11 @@ def scenariusz(silnik, nazwa, cfg, web, sdk, bledy):
             page.goto(url); page.wait_for_timeout(2500); page.evaluate('navigator.serviceWorker.ready.then(() => 1)'); page.wait_for_timeout(1000)
             page.evaluate(ZASIEW)
             for _ in range(cfg['wejsc']): page.goto(url); page.wait_for_timeout(2500)
+            zx = cfg.get('czytnik') and silnik == 'chromium'   # czytnik kodów (C4): po pierwszym użyciu ma działać bez sieci
+            if zx:
+                sprawdz(page.evaluate('loadZX().then(z => !!z.MultiFormatReader, () => false)'), 'online: czytnik kodów wczytuje się z własnej strony')
+                page.wait_for_timeout(1000)
+                sprawdz(page.evaluate("caches.open('libs').then(c => c.keys()).then(k => k.some(r => r.url.includes('/lib/zxing-')))"), 'czytnik kodów jest w trwałej pamięci „libs”')
             if cfg['usun_z_libs'] == '*': page.evaluate("caches.delete('libs')")
             elif cfg['usun_z_libs']: page.evaluate("caches.open('libs').then(c => c.delete(%s))" % json.dumps(CDN_URL + cfg['usun_z_libs']))
             if not cfg['offline']:
@@ -179,6 +184,7 @@ def scenariusz(silnik, nazwa, cfg, web, sdk, bledy):
             if not cfg.get('tylko_dane'):
                 lim = cfg.get('limit_db', 4) + (5 if silnik == 'webkit' else 0); t = czekaj_db(page, (lim + 3) * 1000); sprawdz(t is not None and t <= lim, f'(c) bez sieci Firebase wstaje w ≤ {lim} s (po {t} s)')
                 if silnik == 'chromium': sprawdz(page.evaluate('FB.uid || null') == 'uid1', '(c) bez sieci logowanie anonimowe się rozwiązuje (zapamiętany użytkownik)')   # WebKit: patrz uwaga w nagłówku
+            if zx: sprawdz(page.evaluate('loadZX().then(z => !!z.MultiFormatReader, () => false)'), '(e) bez sieci czytnik kodów wczytuje się z pamięci')
             r = page.evaluate(SONDA)
             if not cfg.get('tylko_dane'): sprawdz(not r['fireError'], '(c) bez błędu połączenia z bazą')
             sprawdz(r['historia'], '(c) zapisany trening widoczny w historii'); sprawdz(r['stan'] and r['kolejka'], '(d) zmiana planu: stan i kolejka w localStorage')
