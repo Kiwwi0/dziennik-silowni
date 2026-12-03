@@ -55,6 +55,8 @@ jobs:
         run: python3 testy/progresja/test_progresja.py
       - name: Test logiki liczenia serii i oceny planu (B8, B7, Chromium, sztuczne dane)
         run: python3 testy/ocena/test_ocena.py
+      - name: Test logiki diety (C1, Chromium, sztuczne dane)
+        run: python3 testy/dieta/test_dieta.py
       - name: Test dymny (Chromium i WebKit)
         run: python3 testy/dymny/dymny.py --silniki chromium,webkit --zrzuty testy/dymny/zrzuty
       - name: Test startu offline (prawdziwy service worker i SDK Firebase, Chromium i WebKit)

@@ -2954,6 +2954,7 @@ function closeFolder(){
   FOLDER = null; LS.del('dz.folder'); S = blankState(); SESS = []; ui.planId = null; shareKnown = null; shareSent.clear();
 }
 function openFolder(f){
+  if (FOLDER && FOLDER.id !== f.id) dietClose();   // przełączenie konta: czekające zmiany diety idą jeszcze do starego (E4-12)
   if (unsubState) unsubState(); if (unsubSess) unsubSess();
   FOLDER = {id:f.id, name:f.name}; LS.set('dz.folder', FOLDER);
   S = normalize(LS.get(ZP.stateKey(f.id), null)); SESS = sortSess(LS.get(lsKey('sessions'), []));   // stan konta: ten sam klucz, do którego pisze ZP.store
@@ -5527,11 +5528,13 @@ const ACT = {
           if (tr !== undefined) day.tr = tr;
           const x = {};
           if (!day.wa && inc[k].wa){ day.wa = inc[k].wa; x.wa = day.wa; }   // woda: zostaje obecna wartość, inaczej z kopii
+          if (k < dietToday() && !day.cel && inc[k].cel){ day.cel = inc[k].cel; x.cel = clone(day.cel); }   // cel minionego dnia z kopii
           const spAdd = Object.keys(inc[k].sp || {}).filter(id => !(day.sp && day.sp[id]));   // suplementy: suma odhaczeń
           if (spAdd.length){ day.sp = {...(day.sp || {})}; x.sp = {}; for (const id of spAdd){ day.sp[id] = true; x.sp[id] = true; } }
           if (add.length || tr !== undefined || Object.keys(x).length){ for (const m of Object.keys(day.meals)) day.meals[m].sort((a, b) => a.o - b.o); persistDay(k, add, [], tr, Object.keys(x).length ? x : undefined); }
         }
       }
+      if (d.diet || d.dietDays) restampGoals();   // dziś i dni do przodu: cel taki, jaki obowiązuje po przywróceniu
       sheets.length = 0; renderSheet(); render();
       toast(clean.skipped ? `Przywrócono dane. Pominięto ${clean.skipped} ${pl(clean.skipped, 'uszkodzoną pozycję', 'uszkodzone pozycje', 'uszkodzonych pozycji')}.` : 'Przywrócono dane.');
     }, false);
@@ -5959,15 +5962,18 @@ function cleanEntry(e, i = 0){
   const id = String(e.id || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) || uid();
   // q = liczba sztuk, po = opis porcji, pg = gramy w jednej porcji (tylko wpisy w sztukach); u = 'ml' dla płynów
   const q = e.q > 0 && e.pg > 0 ? {q:Math.round(clampN(e.q, 0, DLIM.qty) * 100) / 100, po:String(e.po || '').slice(0, 40), pg:r1(clampN(e.pg, 0.1, DLIM.qty))} : {};
+  // p100 = wartości produktu na 100 g / ml z chwili dodania; tylko komplet czterech liczb (inaczej wpis liczy się po staremu)
+  const v = e.p100, full = e.g > 0 && v && typeof v === 'object' && ['k', 'b', 'w', 't'].every(f => typeof v[f] === 'number' && Number.isFinite(v[f]) && v[f] >= 0);
+  const p100 = full ? {p100:{k:r3(clampN(v.k, 0, DLIM.k)), b:r3(clampN(v.b, 0, DLIM.mac)), w:r3(clampN(v.w, 0, DLIM.mac)), t:r3(clampN(v.t, 0, DLIM.mac))}} : {};
   return {id, pid:e.pid ? String(e.pid).slice(0, 60) : null, n:String(e.n || 'Szybki wpis').slice(0, 80), g:e.g > 0 ? r1(clampN(e.g, 0, DLIM.qty)) : null,
-    k:r1(clampN(e.k, 0, 1e5)), b:r1(clampN(e.b, 0, 1e5)), w:r1(clampN(e.w, 0, 1e5)), t:r1(clampN(e.t, 0, 1e5)), o:Number.isFinite(+e.o) ? +e.o : i, ...q, ...(e.u === 'ml' ? {u:'ml'} : {})};
+    k:r1(clampN(e.k, 0, 1e5)), b:r1(clampN(e.b, 0, 1e5)), w:r1(clampN(e.w, 0, 1e5)), t:r1(clampN(e.t, 0, 1e5)), ...p100, o:Number.isFinite(+e.o) ? +e.o : i, ...q, ...(e.u === 'ml' ? {u:'ml'} : {})};
 }
 // Dzień w pamięci: {meals:{sn:[…], …}}. W bazie: {date, e:{[id]:{…wpis, m:posiłek}}} – każdy wpis to osobne pole,
 // więc zapis scala wpisy i nie nadpisze tych, których to urządzenie nie wczytało. Czytamy też stary format {meals}.
 function normalizeDay(d){
   const meals = Object.fromEntries(MEALS.map(([m]) => [m, []])), seen = new Set(), tr = d && typeof d === 'object' && typeof d.tr === 'boolean' ? {tr:d.tr} : {};   // tr = dzień treningowy ustawiony ręcznie (brak = automatycznie)   // posiłki spoza listy (usunięte) też zostają
   if (!d || typeof d !== 'object') return {meals, ...tr};
-  const wa = cleanWa(d.wa), sp = cleanSp(d.sp), ex = {...(wa ? {wa} : {}), ...(Object.keys(sp).length ? {sp} : {})};   // woda (ml) i odhaczone suplementy dnia
+  const wa = cleanWa(d.wa), sp = cleanSp(d.sp), cel = cleanCel(d.cel), ex = {...(wa ? {wa} : {}), ...(Object.keys(sp).length ? {sp} : {}), ...(cel ? {cel} : {})};   // woda (ml), odhaczone suplementy i cel dnia
   const add = (m, x, i) => { const c = cleanEntry(x, i); if (c && !seen.has(c.id)){ seen.add(c.id); (meals[m] ||= []).push(c); } };
   const old = d.meals && typeof d.meals === 'object' ? d.meals : {};
   for (const m of Object.keys(old)) if (mealIdOk(m) && Array.isArray(old[m])) old[m].forEach((x, i) => add(m, x, i));
@@ -5975,12 +5981,22 @@ function normalizeDay(d){
   for (const m of Object.keys(meals)) meals[m].sort((a, b) => a.o - b.o);
   return {meals, ...tr, ...ex};
 }
+// cel zapisany z dniem (E4-08): {g:cele zwykłe, gt:cele treningowe}; bez żadnej liczby = brak
+function cleanCel(c){
+  if (!c || typeof c !== 'object') return null;
+  const goal = (v, hi) => { const n = num(v); return n != null && n > 0 ? Math.min(hi, n) : null; };
+  const one = o => ({k:goal(o && o.k, DLIM.gk), b:goal(o && o.b, DLIM.gmac), w:goal(o && o.w, DLIM.gmac), t:goal(o && o.t, DLIM.gmac)});
+  const g = one(c.g), gt = one(c.gt);
+  return [...Object.values(g), ...Object.values(gt)].some(Boolean) ? {g, gt} : null;
+}
 function normalizeDays(o){ const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (dayKeyOk(k)) out[k] = normalizeDay(o[k]); return out; }
 
 let DIET = normalizeDiet(lsKey('diet') ? LS.get(lsKey('diet'), null) : null); syncMeals();
 let DAYS = normalizeDays(lsKey('dietDays') ? LS.get(lsKey('dietDays'), {}) : {});
 let unsubDiet = null, unsubDays = null, dietDirty = false, dietT = null;
 let dietErr = '';                // kod błędu odczytu dokumentu diety z bazy (puste = brak błędu)
+const DIET_RETRY_MS = 5000, DIET_RETRY_MAX = 6;   // ponowienie nieudanego zapisu: po 5, 10, 20, 40, 60, 60 s
+let dietFails = 0, dietGen = 0, daysSeen = false, dietWarned = false;   // dietGen rośnie przy każdym otwarciu / zamknięciu konta
 let dietLoaded = false;          // dokument data/diet przyszedł już z bazy (albo z jej pamięci na tym urządzeniu)
 // Zmiany w „Moich produktach” i celach czekają na wysłanie: produkty (id) do zapisu / usunięcia i znacznik celów.
 // Zapis scala pola dokumentu (merge), więc dwa urządzenia nie nadpisują się nawzajem.
@@ -6003,6 +6019,7 @@ function mergeDays(a, b){
   const tr = typeof b.tr === 'boolean' ? b.tr : a.tr; if (typeof tr === 'boolean') out.tr = tr;
   const wa = a.wa || b.wa; if (wa) out.wa = wa;   // woda: zostaje wartość z a (obecnej), inaczej z b
   const sp = {...(a.sp || {}), ...(b.sp || {})}; if (Object.keys(sp).length) out.sp = sp;   // suplementy: suma odhaczeń
+  const cel = b.cel || a.cel; if (cel) out.cel = cel;   // cel dnia: z bazy (b), inaczej z tego urządzenia
   return out;
 }
 function backupBox(s){
@@ -6021,11 +6038,34 @@ function isTrainDay(k){
   if (SESS.some(x => x && x.date && dayKey(new Date(x.date)) === k)) return true;
   return !!(ACTIVE && k === dietToday() && dayKey(new Date(ACTIVE.startedAt)) === k && (!ACTIVE.folder || !FOLDER || ACTIVE.folder === FOLDER.id));
 }
+// cele obowiązujące w dniu k: dzień miniony – te zapisane z dniem (gdy są), dziś i dni do przodu – obecne
+function goalSetOf(k){ const c = k < dietToday() && DAYS[k] && DAYS[k].cel; return c || {g:DIET.goals, gt:DIET.goalsT}; }
 // cel dnia: w dzień treningowy – cele treningowe (brakujące makro ze zwykłych), inaczej zwykłe
 function goalsFor(k){
-  const G = DIET.goals, T = DIET.goalsT;
+  const {g:G, gt:T} = goalSetOf(k);
   if (!T || !(T.k || T.b || T.w || T.t) || !isTrainDay(k)) return G;
   return {k:T.k ?? G.k, b:T.b ?? G.b, w:T.w ?? G.w, t:T.t ?? G.t};
+}
+
+// Wołać PRZED dopisaniem wpisów do dnia. Zwraca pole `cel` dla persistDay, gdy dzień właśnie dostał (albo odświeżył) swój cel.
+// Dzień miniony dostaje cel tylko przy pierwszym wpisie; dzień dzisiejszy i przyszły trwa, więc ma zawsze obecny.
+function stampGoal(k){
+  const past = k < dietToday(), d = DAYS[k];
+  if (fireOn() && (!dietLoaded || (past && !daysSeen))) return undefined;   // nie znamy jeszcze celów albo zawartości dnia z bazy
+  if (past && d && (d.cel || Object.values(d.meals).flat().length)) return undefined;
+  const c = cleanCel({g:DIET.goals, gt:DIET.goalsT});
+  if (!c || (d && JSON.stringify(d.cel) === JSON.stringify(c))) return undefined;
+  dayW(k).cel = c; return {cel:clone(c)};
+}
+// zmiana celów: dziś i dni do przodu jeszcze się nie skończyły, więc dostają nowy cel; dni minione zostają przy swoim
+function restampGoals(){
+  const today = dietToday(), c = cleanCel({g:DIET.goals, gt:DIET.goalsT});
+  for (const k of Object.keys(DAYS)){
+    const d = DAYS[k];
+    if (k < today || (!d.cel && !Object.values(d.meals).flat().length) || JSON.stringify(d.cel || null) === JSON.stringify(c)) continue;
+    if (c) d.cel = c; else delete d.cel;
+    persistDay(k, [], [], undefined, {cel:c ? clone(c) : null});
+  }
 }
 
 /* ---------- zapis ---------- */
@@ -6050,6 +6090,7 @@ function persistDiet({put = [], del = [], goals = false, meals = false, wtPut:wp
   for (const id of sp){ supPut.add(id); supDel.delete(id); }
   for (const id of sd){ supDel.add(id); supPut.delete(id); }
   if (!dietWgDirty && !supPut.size && !supDel.size && !dietPut.size && !dietDel.size && !dietGoalsDirty && !dietGoalsTDirty && !dietMealsDirty && !dietProfDirty && !wtPut.size && !wtDel.size && !tplPut.size && !tplDel.size) return;
+  dietFails = 0;   // nowa zmiana: pełna seria ponowień od początku
   dietDirty = true; clearTimeout(dietT); dietT = setTimeout(flushDiet, 600);
 }
 function flushDiet(){
@@ -6089,12 +6130,18 @@ function flushDiet(){
     if (Object.keys(sup).length) data.sup = sup;
     job = FB.setDoc(ref, data, {merge:true});
   }
-  job.catch(() => {   // nie poszło: zmiany wracają do kolejki
+  const gen = dietGen;
+  job.then(() => { if (gen === dietGen) dietFails = 0; }, () => {   // nie poszło: zmiany wracają do kolejki i idą ponownie po chwili
+    if (gen !== dietGen){ toast('Nie udało się zapisać diety w bazie.'); return; }   // konto już zamknięte: nie mieszamy kolejki innego konta
     put.forEach(id => dietPut.add(id)); del.forEach(id => dietDel.add(id)); if (goals) dietGoalsDirty = true; if (goalsT) dietGoalsTDirty = true; if (meals) dietMealsDirty = true; if (prof) dietProfDirty = true; if (old) DIET_OLD = true;
     wp.forEach(k => { if (!wtDel.has(k)) wtPut.add(k); }); wd.forEach(k => { if (!wtPut.has(k)) wtDel.add(k); });
     tp.forEach(id => { if (!tplDel.has(id)) tplPut.add(id); }); td.forEach(id => { if (!tplPut.has(id)) tplDel.add(id); });
     if (wgF) dietWgDirty = true; sp.forEach(id => { if (!supDel.has(id)) supPut.add(id); }); sd.forEach(id => { if (!supPut.has(id)) supDel.add(id); });
-    toast('Nie udało się zapisać diety w bazie.');
+    dietFails++;
+    if (dietFails <= DIET_RETRY_MAX){
+      if (dietFails === 1) toast('Nie udało się zapisać diety w bazie. Spróbuję ponownie za chwilę.');
+      dietDirty = true; clearTimeout(dietT); dietT = setTimeout(flushDiet, Math.min(60000, DIET_RETRY_MS * 2 ** (dietFails - 1)));
+    } else { dietDirty = true; toast('Nadal nie udaje się zapisać diety w bazie. Spróbuję przy następnej zmianie.'); }
   });
 }
 // put = id wpisów dodanych/zmienionych, del = id usuniętych. Zapis scala (merge), więc wpisy z innych urządzeń
@@ -6147,9 +6194,10 @@ function waFlush(key){
 function waFlushAll(){ for (const k of [...waPend.keys()]) waFlush(k); }
 function waClear(){ waPend.forEach(h => clearTimeout(h)); waPend.clear(); waDelta.clear(); waAbs.clear(); }
 function dietUnwatch(){ if (unsubDiet) unsubDiet(); if (unsubDays) unsubDays(); unsubDiet = unsubDays = null; }
-function dietClose(){ waFlushAll(); waClear(); dietWgDirty = false; supPut.clear(); supDel.clear(); dietUnwatch(); clearTimeout(dietT); dietDirty = false; dietLoaded = false; dietErr = ''; dietPut.clear(); dietDel.clear(); dietGoalsDirty = false; DIET_OLD = false; dietMealsDirty = false; dietProfDirty = false; dietGoalsTDirty = false; wtPut.clear(); wtDel.clear(); tplPut.clear(); tplDel.clear(); DAY_OLD.clear(); DIET = normalizeDiet(null); syncMeals(); DAYS = {}; ui.dietDay = null; }
+// najpierw wysyłamy to, co czeka (wodę i dokument diety), dopiero potem czyścimy; wołać, póki FOLDER wskazuje to konto
+function dietClose(){ flushDiet(); waFlushAll(); dietGen++; dietFails = 0; daysSeen = false; dietWarned = false; waClear(); dietWgDirty = false; supPut.clear(); supDel.clear(); dietUnwatch(); clearTimeout(dietT); dietDirty = false; dietLoaded = false; dietErr = ''; dietPut.clear(); dietDel.clear(); dietGoalsDirty = false; DIET_OLD = false; dietMealsDirty = false; dietProfDirty = false; dietGoalsTDirty = false; wtPut.clear(); wtDel.clear(); tplPut.clear(); tplDel.clear(); DAY_OLD.clear(); DIET = normalizeDiet(null); syncMeals(); DAYS = {}; ui.dietDay = null; }
 function dietOpen(fid){
-  waClear(); dietWgDirty = false; supPut.clear(); supDel.clear(); dietUnwatch(); dietDirty = false; dietLoaded = false; DAY_OLD.clear(); clearTimeout(dietT); dietErr = ''; dietPut.clear(); dietDel.clear(); dietGoalsDirty = false; DIET_OLD = false; dietMealsDirty = false; dietProfDirty = false; dietGoalsTDirty = false; wtPut.clear(); wtDel.clear(); tplPut.clear(); tplDel.clear();
+  waClear(); dietWgDirty = false; supPut.clear(); supDel.clear(); dietUnwatch(); dietDirty = false; dietLoaded = false; dietGen++; dietFails = 0; daysSeen = false; dietWarned = false; DAY_OLD.clear(); clearTimeout(dietT); dietErr = ''; dietPut.clear(); dietDel.clear(); dietGoalsDirty = false; DIET_OLD = false; dietMealsDirty = false; dietProfDirty = false; dietGoalsTDirty = false; wtPut.clear(); wtDel.clear(); tplPut.clear(); tplDel.clear();
   DIET = normalizeDiet(LS.get(lsKey('diet'), null)); syncMeals(); DAYS = normalizeDays(LS.get(lsKey('dietDays'), {})); ui.dietDay = null;
   // includeMetadataChanges: przy pamięci podręcznej bazy brak dokumentu przychodzi najpierw z pamięci (fromCache:true),
   // a potwierdzenie z serwera to zmiana samych metadanych – bez tej opcji nie wywołałoby funkcji i dietLoaded zostałoby false
@@ -6178,10 +6226,11 @@ function dietOpen(fid){
     inc.mine.sort(byId);
     const sig = d => JSON.stringify([d.goals, d.goalsT, d.mine.slice().sort(byId), d.meals, Object.entries(d.wt).sort(), d.prof, Object.entries(d.tpl).sort(), d.wg, Object.entries(d.sup).sort()]);
     if (sig(inc) !== sig(DIET)){ DIET = inc; syncMeals(); LS.set(lsKey('diet'), DIET); dietRefresh(); }
-  }, e => { dietErr = (e && e.code) || 'błąd'; });
+  }, e => { if (!FOLDER || FOLDER.id !== fid) return; dietErr = (e && e.code) || 'błąd'; dietListenErr(e); });
   const q = FB.query(FB.collection(FB.db, 'folders', fid, 'diet'), FB.where('date', '>=', dietMinKey()));
   unsubDays = FB.onSnapshot(q, snap => {
     if (!FOLDER || FOLDER.id !== fid) return;
+    daysSeen = true;
     let ch = false;
     for (const c of snap.docChanges()){
       const k = c.doc.id; if (!dayKeyOk(k)) continue;
@@ -6192,7 +6241,12 @@ function dietOpen(fid){
       if (JSON.stringify(inc) !== JSON.stringify(DAYS[k])){ DAYS[k] = inc; ch = true; }
     }
     if (ch){ LS.set(lsKey('dietDays'), DAYS); dietRefresh(); }
-  }, () => {});
+  }, e => { if (FOLDER && FOLDER.id === fid) dietListenErr(e); });
+}
+// nasłuch diety padł (Firestore go nie wznawia): jeden krótki komunikat na otwarcie konta
+function dietListenErr(e){
+  if (dietWarned) return; dietWarned = true;
+  toast(`Dieta przestała się synchronizować z bazą (kod: ${(e && e.code) || 'błąd'}). Odśwież stronę.`);
 }
 // dane przyszły z bazy: odśwież widok diety (arkusze rysują się osobno, więc otwarty arkusz zostaje bez zmian)
 function dietRefresh(){ if (ui.tab === 'dieta' || ui.tab === 'historia') render(); }
@@ -6206,6 +6260,8 @@ function ensureMine(p){
   return m;
 }
 const macroFor = (p, g) => ({k:r1(p.k * g / 100), b:r1(p.b * g / 100), w:r1(p.w * g / 100), t:r1(p.t * g / 100)});
+const r3 = v => Math.round(v * 1000) / 1000;
+const per100 = p => ({k:r3(p.k), b:r3(p.b), w:r3(p.w), t:r3(p.t)});   // kopia wartości produktu trzymana we wpisie (E4-07)
 const mineSort = (a, b) => (b.star - a.star) || (b.uses - a.uses) || (b.last - a.last) || a.n.localeCompare(b.n, 'pl');
 const sumOf = list => list.reduce((a, e) => ({k:a.k + e.k, b:a.b + e.b, w:a.w + e.w, t:a.t + e.t}), {k:0, b:0, w:0, t:0});
 const dayTotals = k => sumOf(Object.values(dayOf(k).meals).flat());
@@ -6339,7 +6395,10 @@ function qtyMacro(s){
   const g = s.g;
   if (!(g >= 1)) return null;
   const e = s.entry;
-  return e ? {k:r1(e.k * g / e.g), b:r1(e.b * g / e.g), w:r1(e.w * g / e.g), t:r1(e.t * g / e.g)} : macroFor(s.base, g);
+  if (!e) return macroFor(s.base, g);
+  if (g === e.g) return {k:e.k, b:e.b, w:e.w, t:e.t};   // ilość bez zmian: liczby wpisu zostają (np. po mnożniku gotowego posiłku)
+  // wpis z wartościami na 100 liczy z nich (E4-07); starsze wpisy – jak dotąd, z zaokrąglonych liczb wpisu
+  return e.p100 ? macroFor(e.p100, g) : {k:r1(e.k * g / e.g), b:r1(e.b * g / e.g), w:r1(e.w * g / e.g), t:r1(e.t * g / e.g)};
 }
 const QTY_CHIPS = [50, 100, 150, 200];   // etap 4.1: szybkie ilości w g/ml
 // etap 4.2: ostatnia ilość tego produktu z wczytanych dni (najpóźniejszy dzień, w nim największe o) → {g, q, pg} albo null
@@ -6362,7 +6421,8 @@ function qtyBase(s){
   const e = s.entry;
   if (e){
     const live = e.pid ? prodOf(e.pid) : null;
-    return {n:e.n, u:entryUnit(e), k:e.k * 100 / e.g, b:e.b * 100 / e.g, w:e.w * 100 / e.g, t:e.t * 100 / e.g, brand:'', pg:e.pg || (live && live.pg) || null, po:e.po || (live && live.po) || ''};
+    const v = e.p100 || {k:e.k * 100 / e.g, b:e.b * 100 / e.g, w:e.w * 100 / e.g, t:e.t * 100 / e.g};
+    return {n:e.n, u:entryUnit(e), k:v.k, b:v.b, w:v.w, t:v.t, brand:'', pg:e.pg || (live && live.pg) || null, po:e.po || (live && live.po) || ''};
   }
   return prodOf(s.pid);
 }
@@ -6875,7 +6935,7 @@ Object.assign(ACT, {
       const ei = sheets.map(x => x.type).lastIndexOf('dietTplEdit'), p = s.entry ? null : prodOf(s.pid); if (ei < 0 || (!s.entry && !p)) return;
       let it;
       if (s.entry){ it = {...s.entry, g:r1(g), ...m}; for (const f of ['q', 'po', 'pg']) delete it[f]; Object.assign(it, pc); }
-      else it = {pid:p.id, n:p.n, g:r1(g), ...m, ...pc, ...(p.u === 'ml' ? {u:'ml'} : {})};
+      else it = {pid:p.id, n:p.n, g:r1(g), ...m, p100:per100(s.base), ...pc, ...(p.u === 'ml' ? {u:'ml'} : {})};
       const E = sheets[ei]; if (s.entry) E.items[s.tplIdx] = tplItem(it); else E.items.push(tplItem(it));
       sheets.length = ei + 1; renderSheet(); return;
     }
@@ -6888,8 +6948,8 @@ Object.assign(ACT, {
     const p = prodOf(s.pid); if (!p || !dietCanEdit()) return;
     const mine = ensureMine(p); mine.uses++; mine.last = Date.now(); persistDiet({put:[mine.id]});
     if (SHARED_NEW.has(mine.id)){ sharedPut(mine, SHARED_NEW.get(mine.id)); SHARED_NEW.delete(mine.id); }   // pierwszy raz: do wspólnej bazy
-    const id = uid(); (dayW(key).meals[s.meal] ||= []).push({id, pid:p.id, n:p.n, g:r1(g), ...m, o:Date.now(), ...pc, ...(p.u === 'ml' ? {u:'ml'} : {})});
-    persistDay(key, [id]); sheets.length = 0; renderSheet(); render(); toast('Dodano: ' + p.n);
+    const st = stampGoal(key), id = uid(); (dayW(key).meals[s.meal] ||= []).push({id, pid:p.id, n:p.n, g:r1(g), ...m, p100:per100(s.base), o:Date.now(), ...pc, ...(p.u === 'ml' ? {u:'ml'} : {})});
+    persistDay(key, [id], [], undefined, st); sheets.length = 0; renderSheet(); render(); toast('Dodano: ' + p.n);
   },
   dqDelete(){
     const s = topSheet(), key = sDay(s), r = findEntry(key, s.entryId); if (!r) return;
@@ -6906,12 +6966,12 @@ Object.assign(ACT, {
     if (err){ s.err = err; renderSheet(); return; }
     const e0 = {b:v.b || 0, w:v.w || 0, t:v.t || 0}, k = v.k != null ? v.k : 4 * e0.b + 4 * e0.w + 9 * e0.t;
     const ent = {pid:null, n:f.n.trim() || 'Szybki wpis', g:null, k:r1(k), b:r1(e0.b), w:r1(e0.w), t:r1(e0.t)};
-    let id = s.entryId;
+    let id = s.entryId, st;
     if (id){
       const r = findEntry(key, id); if (!r){ toast('Tego wpisu już nie ma.'); sheets.length = 0; renderSheet(); render(); return; }
       Object.assign(r.e, ent);
-    } else { id = uid(); (dayW(key).meals[s.meal] ||= []).push({id, ...ent, o:Date.now()}); }
-    persistDay(key, [id]); sheets.length = 0; renderSheet(); render(); toast(s.entryId ? 'Zapisano zmiany.' : 'Dodano wpis.');
+    } else { st = stampGoal(key); id = uid(); (dayW(key).meals[s.meal] ||= []).push({id, ...ent, o:Date.now()}); }
+    persistDay(key, [id], [], undefined, st); sheets.length = 0; renderSheet(); render(); toast(s.entryId ? 'Zapisano zmiany.' : 'Dodano wpis.');
   },
   dkDelete(){
     const s = topSheet(), key = sDay(s), r = findEntry(key, s.entryId); if (!r) return;
@@ -7037,7 +7097,7 @@ Object.assign(ACT, {
     const k = dietKey(), cur = DAYS[k] && typeof DAYS[k].tr === 'boolean' ? DAYS[k].tr : null, next = cur === null ? true : cur ? false : null;
     if (next === null) delete DAYS[k].tr; else dayW(k).tr = next;
     persistDay(k, [], [], next); render();
-    const T = DIET.goalsT, none = !(T.k || T.b || T.w || T.t), tr = isTrainDay(k);
+    const T = goalSetOf(k).gt, none = !(T.k || T.b || T.w || T.t), tr = isTrainDay(k);
     toast((next === null ? `Automatycznie: ${tr ? 'dzień treningowy (jest zapisany trening)' : 'dzień odpoczynku (brak zapisanego treningu)'}.` : `Ustawiono ręcznie: ${tr ? 'dzień treningowy' : 'dzień odpoczynku'}.`) + (none ? ' Cele treningowe nie są ustawione – cele bez zmian.' : ''));
   },
   dgSave(){
@@ -7053,7 +7113,7 @@ Object.assign(ACT, {
     const nwg = wgv != null && wgv > 0 ? Math.round(wgv) : null, wgCh = nwg !== DIET.wg; DIET.wg = nwg;
     const g = x => x != null && x > 0 ? r1(x) : null, mk = v => ({k:g(v.k), b:g(v.b), w:g(v.w), t:g(v.t)});
     DIET.goals = mk(vn); const nt = mk(vt), tCh = JSON.stringify(nt) !== JSON.stringify(DIET.goalsT); DIET.goalsT = nt;
-    persistDiet({goals:true, goalsT:tCh, wg:wgCh}); sheets.length = 0; renderSheet(); render(); toast('Zapisano cele.');
+    persistDiet({goals:true, goalsT:tCh, wg:wgCh}); restampGoals(); sheets.length = 0; renderSheet(); render(); toast('Zapisano cele.');
   },
 });
 Object.assign(BIND, {
@@ -7155,7 +7215,7 @@ Object.assign(ACT, {
     if (!s.wt){ DIET.wt[today] = r1(r.kg); wp.push(today); }   // masa wpisana w arkuszu = pomiar na dziś
     if (isT) DIET.goalsT = {k:n.kcal, b:n.b, w:n.w, t:n.t}; else DIET.goals = {k:n.kcal, b:n.b, w:n.w, t:n.t};
     DIET.prof = cleanProf(r.p);
-    persistDiet({goals:!isT, wtPut:wp, prof:true, goalsT:isT});
+    persistDiet({goals:!isT, wtPut:wp, prof:true, goalsT:isT}); restampGoals();
     sheets.pop(); const under = topSheet();
     if (under && under.type === 'dietGoals') Object.assign(isT ? under.fT : under.f, {k:fmtN(n.kcal), b:fmtN(n.b), w:fmtN(n.w), t:fmtN(n.t)});
     renderSheet(); render(); toast('Cele ustawione z kalkulatora.');
@@ -7293,12 +7353,12 @@ Object.assign(ACT, {
     if (s.scope === 'day' && d === s.src) return fail('Wybierz inny dzień niż źródłowy – kopia na ten sam dzień podwoiłaby wpisy.');
     if (s.scope === 'meal' && d === s.src && s.tmeal === s.meal) return fail('Wybierz inny posiłek albo inny dzień.');
     const src = copySource(s); if (!src.length) return fail('Nie ma czego kopiować.');
-    const first = MEALS[0][0], base = Date.now(), ids = [], day = dayW(d);
+    const first = MEALS[0][0], base = Date.now(), ids = [], st = stampGoal(d), day = dayW(d);
     src.forEach(({e, m}, i) => {
       const tm = s.scope === 'meal' ? s.tmeal : MEALS.some(x => x[0] === m) ? m : first, c = {...clone(e), id:uid(), o:base + i};
       (day.meals[tm] ||= []).push(c); ids.push(c.id);
     });
-    persistDay(d, ids);   // tylko nowe wpisy; `tr` dnia nie jest kopiowane
+    persistDay(d, ids, [], undefined, st);   // tylko nowe wpisy; `tr` i cel dnia źródłowego nie są kopiowane
     sheets.length = 0; renderSheet(); ui.dietDay = d === today ? null : d; render();
     toastUndo('Skopiowano ' + cntTxt(ids.length), () => {
       const dd = dayW(d); for (const m of Object.keys(dd.meals)) dd.meals[m] = dd.meals[m].filter(x => !ids.includes(x.id));
@@ -7328,13 +7388,13 @@ Object.assign(ACT, {
     const s = topSheet(), t = DIET.tpl[s.tid]; if (!t || !dietCanEdit()) return;
     if (!(s.mult >= 0.1 && s.mult <= 10)) return;
     const sc = tplScale(t, s.mult); if (tplBad(sc)) return;
-    const key = sDay(s), base = Date.now(), day = dayW(key), put = [], ids = [];
+    const key = sDay(s), st = stampGoal(key), base = Date.now(), day = dayW(key), put = [], ids = [];
     sc.forEach((it, i) => {
       const id = uid(); (day.meals[s.meal] ||= []).push({...it, id, o:base + i}); ids.push(id);
       const m = it.pid ? DIET.mine.find(p => p.id === it.pid) : null; if (m && !put.includes(m.id)){ m.uses++; m.last = base; put.push(m.id); }
     });
     t.uses++; t.last = base;
-    persistDay(key, ids); persistDiet({put, tplPut:[t.id]});
+    persistDay(key, ids, [], undefined, st); persistDiet({put, tplPut:[t.id]});
     sheets.length = 0; renderSheet(); render(); toast('Dodano: ' + t.n);
   },
   tplEdit(){ const s = topSheet(), t = DIET.tpl[s.tid]; if (!t || !dietCanEdit()) return; openSheet({type:'dietTplEdit', tid:t.id, n:t.n, items:clone(t.items), err:''}); },
