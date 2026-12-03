@@ -138,6 +138,17 @@ kolorów ze zmiennych CSS (oba motywy), `svg()` i `ICON` (dodaj ikonę zakładki
 `TABS`: dodaj `{id:'dieta', label:'Dieta', title:'Dieta', icon:…}`; `.tabbar .wrap` → `repeat(5, …)`;
 `render()` → gałąź `ui.tab === 'dieta' ? vDiet()`. Sprawdź, że 5 zakładek mieści się w 390 px (etykiety nie łamią się).
 
+**Zmiany z C2 (grudzień 2026):**
+- Kolejność: pasek daty, (pytanie „Dziś trening?”), podsumowanie dnia, **posiłki**, potem Tydzień, Woda, Suplementy i drobne przyciski (E4-13).
+- Pusty posiłek, który poprzedniego dnia miał wpisy: obok „Dodaj” przycisk „Skopiuj z wczoraj” (ACT `dietPrev`, z „Cofnij”).
+- Po dodaniu produktu, szybkiego wpisu albo gotowego posiłku wraca `dietAdd` tego samego posiłku (`backToAdd`): linia „✓ Dodano”, „Gotowe”
+  w nagłówku; po skanie dodatkowo „Skanuj następny” (znacznik `viaScan` z `scanResolve`) i bez fokusu w szukaniu. Edycja wpisu zamyka arkusze.
+- Pole szukania dostaje fokus w obsłudze stuknięcia (`focusSearch`), także na dotyku.
+- Klawiatura: `fitSheet` dopasowuje arkusze diety do `visualViewport` (klasa `.sheet-wrap.kb`), więc przyklejony pasek jest nad klawiaturą;
+  przy wpisanym szukaniu i znalezionych wynikach chowają się zakładki i przyciski nad listą (`.dt-typing`).
+- Pola dotyku w zakładce co najmniej 44 px (klasa `.dt-view`), przełącznik „szt./g” dzieli szerokość po równo.
+- Kalkulator: wynik w przyklejonym pasku arkusza (`#dc-sum`).
+
 ### Arkusze (`SHEETS`)
 - **`dietAdd`** (posiłek w parametrze): pole wyszukiwania na górze + przyciski „Szybki wpis” i „Nowy produkt”.
   - Puste pole: lista „Moje produkty” (★, potem `uses`/`last`). Pusta lista → krótka podpowiedź „Wyszukaj produkt”.
@@ -432,6 +443,10 @@ Wszystkie miejsca pokazujące cel dnia (karta podsumowania, paski) używają `go
 **Test:** cele zwykłe 2500, treningowe 2800; dzień z sesją w `SESS` → 2800; przełącznik na odpoczynek → 2500; powrót do auto;
 odświeżenie (stan `tr` zostaje); dzień bez `goalsT` → zwykłe cele.
 
+**„Dziś trening?” (C2, E4-10):** na dzisiejszym dniu, gdy są cele treningowe, dzień nie jest ustawiony ręcznie ani nie ma treningu,
+a ten dzień tygodnia był treningowy w ≥ 3 z 4 ostatnich tygodni (`trainAsk`). „Tak” ustawia `tr:true`; „Nie” tylko chowa pytanie na
+ten dzień na tym urządzeniu (`dz.dtAsk[.konto]`), więc zapisany później trening nadal włącza cele treningowe.
+
 #### Stan etapu 3.3 (zbudowane, 9.11.2026)
 - **Dane:** `DIET.goalsT` (`normalizeDiet`: te same limity co `goals`, brak → wszystkie `null`; stary dokument działa bez zmian). Osobna flaga `dietGoalsTDirty`,
   `persistDiet(put, del, goals, meals, wp, wd, prof, goalsT)` – 8. parametr; `flushDiet` wysyła `goalsT` z merge (stary format v:1 – w pełnym zapisie), przy błędzie wraca
@@ -451,6 +466,8 @@ odświeżenie (stan `tr` zostaje); dzień bez `goalsT` → zwykłe cele.
 
 ### Etap 3.4 – podsumowanie tygodnia (karta w Diecie)
 **Liczenie:** tydzień pon–nd zawierający wybrany dzień (dni przyszłe pomijane). Dni z ≥ 1 wpisem = „dni z wpisami”.
+**Dzień bieżący jest poza średnią i licznikiem „dni w celu” do swojego końca** (decyzja właściciela, C2/E4-09; jego kropka ma stan
+„w trakcie” – przerywany obrys).
 Średnie kcal, B, W, T z dni z wpisami (do 0,1, kcal do całości). Dzień **w celu**: kcal w zakresie ±10% `goalsFor(dzień).k`
 (dzień bez celu kcal – nie liczy się ani jako w celu, ani poza). Liczba „dni w celu / dni z wpisami”.
 Jeśli są pomiary wagi (3.1) – zmiana średniej 7-dniowej w tym tygodniu.

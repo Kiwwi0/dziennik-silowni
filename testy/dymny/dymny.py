@@ -432,6 +432,7 @@ def scenariusz(r):
         page.fill('#dk-b', '20')
         r.zrzut('dieta-szybki-wpis')
         r.klik('#sheet [data-act="dkSave"]')
+        r.klik('#sheet [data-act="dietDone"]')   # po dodaniu wraca lista posiłku (E4-14)
         ukryte('#sheet-wrap')
         expect(page.locator('.dt-meal').first).to_contain_text('Test dymny')
         expect(page.locator('.dt-sum .big')).to_have_text(re.compile(r'^\s*350\s*$'))
@@ -458,7 +459,7 @@ def scenariusz(r):
         expect(page.locator('.dt-water')).to_have_count(0)
         r.klik('[data-act="dietAdd"]'); r.klik('#sheet [data-act="dietQuick"]'); r.klik('#dk-n')
         page.fill('#dk-n', 'Plan na jutro'); page.fill('#dk-k', '200'); page.fill('#dk-b', '10')
-        r.klik('#sheet [data-act="dkSave"]'); ukryte('#sheet-wrap')
+        r.klik('#sheet [data-act="dkSave"]'); r.klik('#sheet [data-act="dietDone"]'); ukryte('#sheet-wrap')
         expect(page.locator('.dt-meal').first).to_contain_text('Plan na jutro')
         jutro = page.evaluate('() => shiftKey(dietToday(), 1)')
         assert page.evaluate('(k) => Object.values(dayOf(k).meals).flat().length', jutro) == 1, 'wpis zapisany na jutro'
@@ -494,6 +495,102 @@ def scenariusz(r):
         assert page.locator('.dt-sum .dt-meter:not(.sm) i').first.evaluate('e => e.style.width') == '18%', 'pasek kcal: 350/2000 powinno dać 18%'
         expect(page.locator('.dt-sum .dt-left')).to_contain_text(re.compile(r'zostało\s*100\s*g'))
     r.krok('Dieta: ustawienie celu (paski, „zostało”)', dieta_cele, 'dieta-cele')
+
+    # ---- C2: szybsze dodawanie jedzenia (stan diety przywracany na końcu) ----
+    stan_diety = {}
+
+    def dieta_pusty_dzien():
+        stan_diety['ls'] = page.evaluate('() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])))')
+        zakladka('dieta')
+        # najgorszy przypadek: pusty dzień, 3 suplementy i pytanie „Dziś trening?”
+        page.evaluate('''() => { DAYS = {}; SESS = []; for (const n of [7, 14, 21]) dayW(shiftKey(dietToday(), -n)).tr = true; DIET.goalsT = {k:2400, b:null, w:null, t:null};
+            DIET.sup = {'s-1':{id:'s-1', n:'Kreatyna', d:'5 g', o:1}, 's-2':{id:'s-2', n:'Witamina D', d:'2000 IU', o:2}, 's-3':{id:'s-3', n:'Omega 3', d:'', o:3}};
+            ui.dietDay = null; scrollTo(0, 0); render(); }''')
+        widoczne('.dt-ask'); widoczne('.dt-sup')
+        dol, pasek = page.evaluate("() => [document.querySelector('#view .dt-add').getBoundingClientRect().bottom, document.querySelector('#tabbar').getBoundingClientRect().top]")
+        assert dol <= min(pasek, 635), f'pierwszy „Dodaj” nie mieści się nad paskiem zakładek na ekranie 635 px: dół {dol:.0f}, pasek od {pasek:.0f}'
+        kolejnosc = page.evaluate("() => [...document.querySelectorAll('#view .dt-sum, #view .dt-meal, #view .dt-wk, #view .dt-water, #view .dt-sup')].map(e => e.className.split(' ').pop())")
+        assert kolejnosc[0] == 'dt-sum' and kolejnosc[1] == 'dt-meal' and kolejnosc[-3:] == ['dt-wk', 'dt-water', 'dt-sup'], f'kolejność kart: {kolejnosc}'
+    r.krok('Dieta: pusty dzień – pierwszy „Dodaj” bez przewijania, Tydzień/Woda/Suplementy pod posiłkami (E4-13)', dieta_pusty_dzien, 'dieta-pusty-dzien')
+
+    def dieta_dwa_produkty():
+        r.klik('#view .dt-meal [data-act="dietAdd"]')
+        expect(page.locator('#dt-q')).to_be_focused()
+        for nr, szukaj in enumerate(('platki', 'jajko'), 1):
+            page.keyboard.type(szukaj)   # bez dodatkowego stuknięcia w pole
+            r.klik('#dt-list [data-act="dietPick"]')
+            r.klik('#sheet [data-act="dqSave"]')
+            expect(page.locator('#sheet .dt-done')).to_contain_text('Dodano')
+            expect(page.locator('#dt-q')).to_be_focused()
+            expect(page.locator('#dt-q')).to_have_value('')
+            assert page.evaluate('() => dayOf(dietToday()).meals.sn.length') == nr, 'wpis w śniadaniu'
+        r.zrzut('dieta-po-dodaniu')
+        r.klik('#sheet [data-act="dietDone"]'); ukryte('#sheet-wrap')
+    r.krok('Dieta: dwa produkty pod rząd – po dodaniu wraca lista z fokusem w szukaniu (E4-14, E5-07)', dieta_dwa_produkty, 'dieta-dwa-produkty')
+
+    def dieta_klawiatura():
+        # symulacja klawiatury iPhone'a: okno strony bez zmian, maleje tylko widoczna część (visualViewport)
+        r.klik('#view .dt-meal [data-act="dietAdd"]')
+        r.klik('#dt-list [data-act="dietPick"]')
+        widoczne('#sheet [data-act="dqSave"]')
+        h = page.evaluate('''() => { window.__vv = Object.getOwnPropertyDescriptor(window, 'visualViewport'); const h = innerHeight - 330;
+            Object.defineProperty(window, 'visualViewport', {configurable:true, get:() => ({height:h, offsetTop:0, scale:1})}); fitSheet(); return h; }''')
+        r.klik('#sheet .field input.input')
+        page.evaluate('() => fitSheet()')
+        w = page.evaluate('''() => { const q = s => document.querySelector(s).getBoundingClientRect(); return {btn:q('#sheet [data-act="dqSave"]'), pole:q('#sheet .field input.input'), stopka:q('#sheet .sheet-f'), glowa:q('#sheet .sheet-h')}; }''')
+        assert w['btn']['bottom'] <= h + 0.5 and w['btn']['top'] >= 0, f'„Dodaj” pod klawiaturą: {w["btn"]} przy {h}'
+        assert w['pole']['bottom'] <= w['stopka']['top'] + 1 and w['pole']['top'] >= w['glowa']['bottom'] - 1, f'pole ilości zasłonięte: {w}'
+        r.zrzut('dieta-klawiatura')
+        r.klik('#sheet [data-act="dqSave"]')
+        page.keyboard.type('ja')   # wyniki wyszukiwania muszą być widoczne nad klawiaturą
+        page.evaluate('() => fitSheet()')
+        d = page.locator('#sheet [data-act="dietDone"]').evaluate('e => e.getBoundingClientRect().bottom')
+        assert d <= h + 0.5, f'„Gotowe” pod klawiaturą: {d} przy {h}'
+        wyn = page.locator('#dt-list [data-act="dietPick"]').first.evaluate('e => { const b = e.getBoundingClientRect(); return [b.top, b.bottom]; }')
+        assert wyn[0] >= 0 and wyn[1] <= h + 0.5, f'pierwszy wynik pod klawiaturą: {wyn} przy {h}'
+        r.zrzut('dieta-klawiatura-wyniki')
+        page.evaluate("() => { if (window.__vv) Object.defineProperty(window, 'visualViewport', window.__vv); else delete window.visualViewport; fitSheet(); }")
+        assert page.evaluate("() => !document.querySelector('#sheet-wrap').classList.contains('kb') && document.querySelector('#sheet-wrap').style.height === ''"), 'po schowaniu klawiatury arkusz wraca do pełnej wysokości'
+        r.klik('#sheet [data-act="dietDone"]'); ukryte('#sheet-wrap')
+    r.krok('Dieta: przy otwartej klawiaturze „Dodaj” i pole ilości są widoczne (E5-06)', dieta_klawiatura)
+
+    def dieta_dotyk():
+        page.evaluate('() => { LS.set(DWK_KEY, true); DIET.wg = 2000; dayW(dietToday()).wa = 500; render(); }')
+        male = page.evaluate('''() => [...document.querySelectorAll('#view button, #view a, #view input, #view select')].filter(e => e.getClientRects().length && !e.classList.contains('sw-del'))
+            .map(e => { const b = e.getBoundingClientRect(); return {n:(e.className || e.tagName) + ' „' + e.textContent.trim().slice(0, 20) + '”', w:Math.round(b.width * 10) / 10, h:Math.round(b.height * 10) / 10}; })
+            .filter(x => x.w < 43.5 || x.h < 43.5)''')
+        assert not male, f'pola dotyku poniżej 44 px: {male[:6]}'
+        page.evaluate("() => { DIET.mine.push(cleanProd({id:'o-porcja', n:'Z porcją', k:100, b:1, w:1, t:1, pg:50, po:'1 sztuka', src:'own'})); openDietQty({meal:'sn', pid:'o-porcja', day:dietToday()}); }")
+        seg = page.eval_on_selector_all('#sheet .seg.dt-unit button', 'l => l.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; })')
+        assert len(seg) == 2 and abs(seg[0][0] - seg[1][0]) <= 1 and min(seg[0][1], seg[1][1]) >= 44, f'przełącznik szt./g: {seg}'
+        r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
+    r.krok('Dieta: pola dotyku co najmniej 44 px, przełącznik szt./g po równo (E5-09)', dieta_dotyk, 'dieta-dotyk')
+
+    def dieta_kalkulator():
+        r.klik('#view [data-act="dietGoals"]'); r.klik('#sheet [data-act="dietCalc"]')
+        r.klik('#sheet [data-act="dcSet"][data-v="m"]'); page.fill('#dc-by', '2000'); page.fill('#dc-h', '180')
+        r.klik('#sheet [data-act="dcSet"][data-v="1.55"]'); r.klik('#sheet [data-act="dcSet"][data-v="utr"]')
+        if page.locator('#dc-kg').count():
+            page.fill('#dc-kg', '80')
+        def pasek():
+            page.evaluate("() => { document.querySelector('#sheet').scrollTop = 0; }")
+            b = page.locator('#dc-sum').evaluate('e => { const b = e.getBoundingClientRect(); return [b.top, b.bottom, innerHeight]; }')
+            assert b[0] >= 0 and b[1] <= b[2], f'wynik kalkulatora poza ekranem: {b}'
+            return page.locator('#dc-sum').inner_text()
+        t1 = pasek(); assert 'kcal' in t1 and 'Cel' in t1, t1
+        if page.locator('#dc-kg').count():
+            page.fill('#dc-kg', '95'); assert pasek() != t1, 'wynik nie zmienił się po zmianie masy'
+        page.fill('#dc-h', '1'); assert 'Wzrost' in pasek(), 'błąd widoczny w pasku'
+        r.zrzut('dieta-kalkulator')
+        page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
+    r.krok('Dieta: wynik kalkulatora w przyklejonym pasku (E5-08)', dieta_kalkulator)
+
+    def dieta_przywroc():
+        page.evaluate('(j) => { localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(j))) localStorage.setItem(k, v); }', stan_diety['ls'])
+        page.reload(wait_until='load')
+        zakladka('dieta')
+        expect(page.locator('.dt-sum .big')).to_have_text(re.compile(r'^\s*350\s*$'))
+    r.krok('Dieta: stan sprzed kroków C2 przywrócony', dieta_przywroc)
 
     # ---- C1: przywracanie kopii z dietą na koncie w bazie (sztuczny Firebase) ----
     def kopia_dieta_fire():

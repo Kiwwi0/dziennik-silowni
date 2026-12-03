@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Testy logiki diety (C1: przeliczanie przy zmianie ilości, cel zapisany z dniem, błędy synchronizacji), na sztucznych danych.
+"""Testy logiki diety (C1: przeliczanie przy zmianie ilości, cel zapisany z dniem, błędy synchronizacji;
+C2: tydzień bez dzisiejszego dnia, „Dziś trening?”, powrót na listę po dodaniu), na sztucznych danych.
 
 Uruchomienie z katalogu repozytorium (po `python3 -I zrodla/build.py`):   python3 testy/dieta/test_dieta.py
 Ładuje zbudowaną wersję testową (zrodla/dist/index.html) w Chromium i woła funkcje strony bezpośrednio.
@@ -48,9 +49,12 @@ window.dok = fid => __zapisy.filter(z => z.path === `folders/${fid}/data/diet`);
 PRZYPADKI = []
 
 
-def przypadek(nazwa, baza=False):
+CZWARTEK = '2026-12-03T20:00:00+01:00'   # stała data dla przypadków zależnych od dnia tygodnia
+
+
+def przypadek(nazwa, baza=False, czas=None):
     def reg(js):
-        PRZYPADKI.append((nazwa, js, baza))
+        PRZYPADKI.append((nazwa, js, baza, czas))
         return js
     return reg
 
@@ -191,6 +195,73 @@ przypadek('E4-12 baza: błąd nasłuchu dni i dokumentu diety daje komunikat (je
 }""")
 
 
+# ---- C2: tydzień, „Dziś trening?”, dodawanie ----
+przypadek('E4-09: trzy dni po 2500 kcal i dziś 600 kcal – średnia 2500 z trzech dni, dziś poza licznikiem', czas=CZWARTEK)(r"""() => {
+  cele(2500); const t = dietToday();
+  for (const n of [3, 2, 1]) szybki(shiftKey(t, -n), 2500);
+  szybki(t, 600);
+  const w = dietWeek(t); eq([w.cnt, w.k, w.inGoal, w.goalN, w.now], [3, 2500, 3, 3, true], 'tydzień');
+  eq(w.days[3].st, 'now', 'dziś');
+  ui.tab = 'dieta'; render(); LS.set(DWK_KEY, true); render();
+  const txt = document.querySelector('.dt-wk').textContent; ok(txt.includes('Śr. 2500 kcal · 3/3 dni w celu'), 'karta: ' + txt);
+}""")
+
+przypadek('E4-09: tylko dzisiejsze wpisy – bez średniej, z wyjaśnieniem', czas=CZWARTEK)(r"""() => {
+  szybki(dietToday(), 600); const w = dietWeek(dietToday()); eq([w.cnt, w.k, w.now], [0, null, true], 'tydzień');
+  ui.tab = 'dieta'; LS.set(DWK_KEY, true); render(); const txt = document.querySelector('.dt-wk').textContent;
+  ok(txt.includes('policzę po zakończeniu dnia') && txt.includes('wejdzie do średniej'), 'karta: ' + txt);
+}""")
+
+przypadek('E4-10: „Dziś trening?” tylko przy 3 z 4 ostatnich tygodni, celach treningowych i braku wiedzy o dziś', czas=CZWARTEK)(r"""() => {
+  cele(2500, 2800); const t = dietToday(), tr = n => { dayW(shiftKey(t, -n)).tr = true; };
+  tr(7); tr(21); eq(trainAsk(), false, '2 z 4');
+  SESS = [{id:'s', date:keyToDate(shiftKey(t, -28)).toISOString(), dur:1, ex:[]}]; eq(trainAsk(), true, '3 z 4 (w tym zapisany trening)');
+  DIET.goalsT = {k:null, b:null, w:null, t:null}; eq(trainAsk(), false, 'bez celów treningowych'); DIET.goalsT = {k:2800, b:null, w:null, t:null};
+  dayW(t).tr = false; eq(trainAsk(), false, 'dziś ustawiony ręcznie'); delete DAYS[t].tr;
+  SESS.push({id:'d', date:new Date().toISOString(), dur:1, ex:[]}); eq(trainAsk(), false, 'dziś już trening'); SESS.pop();
+  ui.tab = 'dieta'; render(); ok(document.querySelector('.dt-ask'), 'karta z pytaniem');
+  ui.dietDay = shiftKey(t, -1); render(); ok(!document.querySelector('.dt-ask'), 'nie na innym dniu'); ui.dietDay = null; render();
+  document.querySelector('[data-act="dietAsk"][data-v="0"]').click();
+  eq([!!document.querySelector('.dt-ask'), DAYS[t] && DAYS[t].tr, goalsFor(t).k], [false, undefined, 2500], 'Nie');
+  SESS.push({id:'d', date:new Date().toISOString(), dur:1, ex:[]}); eq(goalsFor(t).k, 2800, 'po „Nie” zapisany trening nadal się liczy'); SESS.pop();
+  LS.del(askKey()); render(); document.querySelector('[data-act="dietAsk"][data-v="1"]').click();
+  eq([DAYS[t].tr, goalsFor(t).k, !!document.querySelector('.dt-ask')], [true, 2800, false], 'Tak');
+}""")
+
+przypadek('E4-14: po dodaniu wraca lista tego samego posiłku z „Gotowe”; gotowy posiłek i szybki wpis tak samo; edycja zamyka')(r"""() => {
+  prod('x', {k:100}); const t = dietToday();
+  openSheet({type:'dietAdd', meal:'sn', q:'x', day:t}); openDietQty({meal:'sn', pid:'x', day:t}); topSheet().meal = 'ob'; ACT.dqSave();
+  eq([sheets.length, topSheet().type, topSheet().meal, topSheet().q], [1, 'dietAdd', 'ob', ''], 'po produkcie');
+  const f = () => [...document.querySelectorAll('#sheet .sheet-h button, #sheet .sheet-f button')].map(b => b.textContent);
+  eq(f(), ['Gotowe'], 'przyciski'); ok(document.querySelector('#sheet .dt-done').textContent.includes('Dodano: x'), 'opis');
+  openSheet({type:'dietQuick', meal:'ob', day:t, entryId:null, f:{n:'', k:'50', b:'', w:'', t:''}}); ACT.dkSave(); eq([sheets.length, topSheet().type], [1, 'dietAdd'], 'po szybkim wpisie');
+  DIET.tpl['t-1'] = {id:'t-1', n:'Z', items:[tplItem(DAYS[t].meals.ob[0])], uses:0, last:0};
+  topSheet().tab = 'g'; ACT.tplOpen({dataset:{id:'t-1'}}); ACT.tplUse(); eq([sheets.length, topSheet().type, topSheet().tab], [1, 'dietAdd', 'g'], 'po gotowym posiłku zostaje zakładka');
+  ACT.dietDone(); eq(sheets.length, 0, 'Gotowe');
+  const e = DAYS[t].meals.ob[0]; openDietQty({meal:'ob', pid:e.pid, entry:clone(e), entryId:e.id, day:t}); ACT.dqSave(); eq(sheets.length, 0, 'edycja wpisu zamyka');
+}""")
+
+przypadek('E4-14: po skanie „Skanuj następny” (także po ręcznym wpisaniu nieznanego kodu)')(r"""async () => {
+  prod('s1', {ean:'5900000000015', k:100}); const t = dietToday(), f = () => [...document.querySelectorAll('#sheet .sheet-h button, #sheet .sheet-f button')].map(b => b.textContent);
+  openSheet({type:'dietAdd', meal:'sn', q:'', day:t}); openSheet({type:'dietScan', meal:'sn', day:t, ean:'', busy:false});
+  await scanResolve(topSheet(), '5900000000015'); eq(topSheet().type, 'dietQty', 'okno ilości'); ACT.dqSave();
+  eq(f(), ['Gotowe', 'Skanuj następny'], 'pasek po skanie'); ok(document.activeElement.id !== 'dt-q', 'bez fokusu w szukaniu');
+  document.querySelector('#sheet .sheet-f [data-act="dietScan"]').click(); eq([topSheet().type, topSheet().meal], ['dietScan', 'sn'], 'następny skan');
+  await scanResolve(topSheet(), '5900000000022'); eq(topSheet().type, 'dietProd', 'nieznany kod');
+  Object.assign(topSheet().f, {n:'Nowy', k:'200'}); ACT.dpSave(); eq(topSheet().type, 'dietQty', 'po zapisie produktu'); ACT.dqSave();
+  eq(f(), ['Gotowe', 'Skanuj następny'], 'pasek po ręcznym');
+}""")
+
+przypadek('E4-14: „Skopiuj z wczoraj” przy pustym posiłku, z celem dnia i „Cofnij”')(r"""() => {
+  cele(2000); const t = dietToday(), w = shiftKey(t, -1); prod('x', {k:100}); dodaj('x', 150, w);
+  ui.tab = 'dieta'; render(); const b = document.querySelectorAll('[data-act="dietPrev"]'); eq([b.length, b[0].textContent, b[0].dataset.meal], [1, 'Skopiuj z wczoraj', 'sn'], 'przycisk tylko przy posiłku z wpisami wczoraj');
+  sheets.length = 0; renderSheet(); b[0].click();
+  eq([DAYS[t].meals.sn.length, DAYS[t].meals.sn[0].g, DAYS[t].meals.sn[0].id !== DAYS[w].meals.sn[0].id, DAYS[t].cel.g.k], [1, 150, true, 2000], 'kopia');
+  eq(document.querySelectorAll('[data-act="dietPrev"]').length, 0, 'znika po skopiowaniu');
+  ACT.toastUndo(); eq([DAYS[t].meals.sn.length, DAYS[w].meals.sn.length], [0, 1], 'cofnięte');
+}""")
+
+
 def main():
     html = (REPO / 'zrodla' / 'dist' / 'index.html')
     if not html.exists():
@@ -203,10 +274,12 @@ def main():
         if chrome:
             opcje['executable_path'] = chrome
         browser = pw.chromium.launch(**opcje)
-        for nazwa, js, baza in PRZYPADKI:
+        for nazwa, js, baza, czas in PRZYPADKI:
             ctx = browser.new_context(locale='pl-PL', timezone_id='Europe/Warsaw', viewport={'width': 390, 'height': 844})
             page = ctx.new_page()
             bledy = []
+            if czas:
+                page.clock.set_fixed_time(czas)
             page.on('pageerror', lambda e: bledy.append(str(e)))
             page.route('**/*', lambda route: route.fulfill(status=200, content_type='text/html; charset=utf-8', body=strona)
                        if route.request.url == BASE else route.abort())
