@@ -3023,8 +3023,11 @@ const PROG_DROP = 0.05;  // E3-06: proponowane zejście z ciężarem (co najmnie
 const kg2 = v => Math.round(v * 100) / 100;
 const topKg = sets => Math.max(0, ...sets.map(s => s.kg || 0));
 // Komplet: serie wspólne dla planu i treningu mają co najmniej tyle powtórzeń, ile cel bazowy (tBase; gdy go brak – obecny cel).
-function progHit(tgt, sets){
+// n = ile serii miało ćwiczenie w tamtym treningu (zapis od B4-poprawki): przerwany trening (np. 1 z 3 serii) nie jest kompletem.
+// Starsze zapisy bez n: porównywane tylko serie wspólne, jak dotąd.
+function progHit(tgt, sets, planned){
   const t0 = tgt.find(v => v != null), n = Math.min(tgt.length, sets.length);
+  if (Number.isInteger(planned) && sets.length < Math.min(planned, tgt.length)) return false;
   return n > 0 && tgt.slice(0, n).every((t, j) => (sets[j].reps ?? 0) >= (t ?? t0));
 }
 // Wszystkie zapisane występy ćwiczenia (na powtórzenia), od najnowszego.
@@ -3038,7 +3041,7 @@ function progMisses(tgt, hist){
   let n = 0, newer = null;
   for (const e of hist){
     const top = topKg(e.sets);
-    if (progHit(tgt, e.sets) || (newer != null && top > newer + 1e-9)) break;
+    if (progHit(tgt, e.sets, e.n) || (newer != null && top > newer + 1e-9)) break;
     n++; newer = top;
   }
   return n;
@@ -3049,7 +3052,7 @@ function progSuggest(x, last, hist){
   if (!last || x.mode === 'time' || last.mode === 'time' || !x.sets.length) return null;
   const tgt = x.sets.map(s => s.tBase ?? s.tReps); if (tgt.every(v => v == null)) return null;
   const ls = last.sets; const kg = topKg(ls); if (!kg) return null;
-  const hit = progHit(tgt, ls);
+  const hit = progHit(tgt, ls, last.n);
   const n0 = Math.min(tgt.length, ls.length), t0 = tgt.find(v => v != null);
   const extra = hit && n0 > 0 && tgt.slice(0, n0).every((t, j) => (ls[j].reps ?? 0) >= (t ?? t0) + PROG_EXTRA);   // nadwyżka powtórzeń w każdej wspólnej serii
   // zapas powtórzeń (RIR) z ostatniej najcięższej serii, jeśli był wpisany (E3-18)
@@ -3346,7 +3349,8 @@ function newWorkoutEx(exId){
 function buildSession(){
   // kolejność w zapisie = kolejność pierwszej odhaczonej serii (firstAt); starsze treningi w toku bez firstAt zostają w kolejności listy
   const ord = ACTIVE.ex.map((x, k) => ({x, k})).sort((a, b) => (a.x.firstAt ?? Infinity) - (b.x.firstAt ?? Infinity) || a.k - b.k).map(o => o.x);
-  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}),
+  // n = liczba serii ćwiczenia w tym treningu (także niezrobionych): podpowiedź progresji odróżnia przerwany trening od kompletu
+  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' && !x.skip ? {n:x.sets.length} : {}),
     sets:x.sets.filter(s => s.done).map(s => x.mode === 'time' ? {sec:Math.round(s.sec ?? 0), kg:s.kg || null} : {reps:Math.round(s.reps ?? 0), kg:s.kg || null, ...(s.rir != null ? {rir:s.rir} : {})})})).filter(x => x.sets.length);
   // zawieszony trening: czas liczony do ostatniej serii, a nie do chwili zapisania (np. kilka dni później)
   const end = isStale() ? (ACTIVE.lastSetAt || ACTIVE.startedAt + STALE_MS) : Date.now();
@@ -3787,7 +3791,12 @@ const ACT = {
           ps.kg = q.kg || null;
           // powtórzenia (sekundy w serii na czas) tylko w górę: cel w planie nie spada po słabszym dniu; ciężar zawsze
           const f = x.mode === 'time' ? 'sec' : 'reps', v = q[f] != null ? Math.round(q[f]) : null;
-          if (v != null && (ps[f] == null || v > ps[f])) ps[f] = v;
+          if (v != null && (ps[f] == null || v > ps[f])){
+            // seria bez celu bazowego (stary plan, nowo dodane ćwiczenie): zanim cel pójdzie w górę, dotychczasowy cel staje się bazowym –
+            // inaczej podpowiedź oceniałaby komplet względem celu podniesionego po dobrym dniu (B4, poprawka po wdrożeniu)
+            if (f === 'reps' && ps.reps != null && ps.bReps == null) ps.bReps = ps.reps;
+            ps[f] = v;
+          }
           changed = true;
         });
       }

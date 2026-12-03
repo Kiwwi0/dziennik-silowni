@@ -165,7 +165,7 @@ przypadek('A3: cel bazowy ustawia tylko ręczny wpis (z wypełnieniem w dół) i
   ACTIVE.ex[0].sets.forEach(s => { s.reps = 12; s.kg = 62.5; s.done = true; });
   openSheet({type:'finish', upd:true}); ACT.finishSave();
   const po = S.plans[0].items[0];
-  eq(po.sets.map(s => [s.reps, s.bReps ?? null, s.kg]), [[12, null, 62.5], [12, 8, 62.5], [12, 8, 62.5]], 'finishSave: cel w górę, bazowy bez zmian');
+  eq(po.sets.map(s => [s.reps, s.bReps ?? null, s.kg]), [[12, 10, 62.5], [12, 8, 62.5], [12, 8, 62.5]], 'finishSave: cel w górę; bazowy bez zmian, a seria bez bazowego dostaje dotychczasowy cel 10');
   eq(po.kgAt ?? null, null, 'finishSave nie ustawia kgAt');
   const t = templatePlans(TEMPLATES.find(q => q.id === 'fbw2'))[0].items[0];
   ok(t.sets.every(s => s.bReps === s.reps), 'szablon ma cel bazowy');
@@ -285,6 +285,23 @@ przypadek('E3-16 i podpis: „kg (jedna hantla)” w planie i treningu, „puste
 }""")
 
 
+przypadek('B4-poprawka: przerwany trening nie jest kompletem; stary plan bez celu bazowego nie podnosi go po dobrym dniu')(r"""() => {
+  const L3 = Object.assign(L([60, 10]), {n:3});
+  eq(progSuggest(X(BAR, 10, 10, 10), L3).hit, false, '1 z 3 serii (n=3): bez kompletu');
+  eq(progSuggest(X(BAR, 10, 10, 10), L([60, 10])).hit, true, 'stary zapis bez n: jak dotąd');
+  eq(progSuggest(X(BAR, 10, 10, 10, 10), Object.assign(L([80, 10], [80, 10], [80, 10]), {n:3})).hit, true, 'plan 4 serie, trening miał 3 i wszystkie zrobione: komplet');
+  // stary plan (bez bReps): dobry dzień 12 powt. podnosi cel do 12, bazowy zostaje 10 → następny trening 10 powt. = komplet
+  const it = item(BAR, [[10, 60], [10, 60]]); plan(it); start();
+  ACTIVE.ex[0].sets.forEach(s => { s.reps = 12; s.done = true; });
+  ok(buildSession().ex[0].n === 2, 'zapis treningu ma n');
+  openSheet({type:'finish', upd:true}); ACT.finishSave();
+  const po = S.plans[0].items[0];
+  eq(po.sets.map(s => [s.reps, s.bReps]), [[12, 10], [12, 10]], 'cel 12, bazowy 10');
+  SESS = [sess('s9', '2026-01-12T10:00:00.000Z', BAR, [[60, 10], [60, 10]])]; start();
+  eq(progSuggest(ACTIVE.ex[0], lastFor(BAR), exHistory(BAR)).hit, true, '10 powt. przy bazowym 10 = komplet');
+}""")
+
+
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'
     if not plik.exists():
@@ -322,3 +339,4 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
+
