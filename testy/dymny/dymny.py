@@ -612,11 +612,18 @@ def scenariusz(r):
         zapytania = []
         notuj = lambda req: zapytania.append(req.url)
         page.on('request', notuj)
-        page.evaluate("""() => { navigator.mediaDevices.getUserMedia = async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; c.getContext('2d').fillRect(0, 0, 640, 480);
-            return window.__strumien = c.captureStream(5); }; }""")
+        # podmieniamy całe navigator.mediaDevices: w WebKit właściwość dopisana do tego obiektu potrafi zniknąć i wtedy rusza prawdziwy (wiszący) aparat
+        page.evaluate("""() => { window.__aparat = 0; const md = {getUserMedia: async () => { window.__aparat++; const c = document.createElement('canvas'); c.width = 640; c.height = 480; c.getContext('2d').fillRect(0, 0, 640, 480);
+            return window.__strumien = c.captureStream(5); }}; Object.defineProperty(navigator, 'mediaDevices', {configurable:true, get:() => md}); }""")
+        def status(tekst):
+            try:
+                expect(page.locator('#scan-st')).to_contain_text(tekst, timeout=15000)
+            except AssertionError:
+                st = page.evaluate("() => ({status:(document.querySelector('#scan-st') || {}).textContent, aparat:window.__aparat, zxing:!!window.ZXing})")
+                raise AssertionError(f'skaner: czekałem na „{tekst}”, jest {st}; zapytania: {[u for u in zapytania if "/lib/" in u]}') from None
         zakladka('dieta')
         r.klik('#view .dt-meal [data-act="dietAdd"]'); r.klik('#sheet [data-act="dietScan"]')
-        expect(page.locator('#scan-st')).to_contain_text('Skieruj aparat')
+        status('Skieruj aparat')
         assert page.evaluate("() => !!window.ZXing && window.__strumien.getTracks()[0].readyState === 'live'"), 'czytnik wczytany, aparat działa'
         obce = [u for u in zapytania if u.startswith('http') and not u.startswith(BASE + '/') and 'openfoodfacts.org' not in u]
         assert not obce and any('/lib/zxing-' in u for u in zapytania), f'czytnik ma iść z własnej strony: {zapytania}'
@@ -625,11 +632,12 @@ def scenariusz(r):
         page.route('**/lib/zxing-*', lambda route: route.abort())
         page.evaluate('() => { delete window.ZXing; zxP = null; }')
         r.klik('#view .dt-meal [data-act="dietAdd"]'); r.klik('#sheet [data-act="dietScan"]')
-        expect(page.locator('#scan-st')).to_contain_text('Nie udało się wczytać czytnika')
+        status('Nie udało się wczytać czytnika')
         assert page.evaluate("() => window.__strumien.getTracks().every(t => t.readyState === 'ended')"), 'strumień aparatu zatrzymany'
         ukryte('#sheet .scan-box'); widoczne('#scan-ean')
         r.zrzut('dieta-skaner-bez-czytnika')
         page.unroute('**/lib/zxing-*'); page.remove_listener('request', notuj)
+        page.evaluate('() => { delete navigator.mediaDevices; }')
         page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
     r.krok('Dieta: skaner – czytnik kodów z własnej strony; bez niego aparat gaśnie i zostaje pole na cyfry (C4)', dieta_skaner)
 
