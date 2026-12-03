@@ -495,6 +495,32 @@ def scenariusz(r):
         expect(page.locator('.dt-sum .dt-left')).to_contain_text(re.compile(r'zostało\s*100\s*g'))
     r.krok('Dieta: ustawienie celu (paski, „zostało”)', dieta_cele, 'dieta-cele')
 
+    # ---- C1: przywracanie kopii z dietą na koncie w bazie (sztuczny Firebase) ----
+    def kopia_dieta_fire():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        page.evaluate(SZTUCZNY_FIREBASE)
+        page.evaluate(r"""() => {
+          const mark = v => v && v.__fdel ? 'DEL' : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mark(x)])) : v;
+          window.__zapisy = []; FB.setDoc = (ref, data) => { window.__zapisy.push({path:ref.path, data:mark(data)}); return Promise.resolve(); };
+          store.mode = 'fire'; FOLDER = {id:'t1', name:'Test'}; dietLoaded = true; DIET = normalizeDiet(null); DAYS = {}; syncMeals();
+          ui.tab = 'historia'; render(); openSheet({type:'settings'});
+          const kopia = {app:'dziennik-silowni', v:1, state:{plans:[], custom:[], settings:{...DEF_SETTINGS}}, sessions:[],
+            diet:{v:2, goals:{k:2100}, mine:[], wg:2500, sup:{'s-1':{id:'s-1', n:'Kreatyna', d:'5 g', o:1}}},
+            dietDays:{[dietToday()]:{meals:{sn:[{id:'e1', pid:null, n:'Z kopii', g:null, k:100, b:1, w:1, t:1, o:1}]}}}};
+          document.querySelector('#imp').value = JSON.stringify(kopia);
+          ACT.importAsk();
+        }""")
+        r.klik(page.get_by_role('button', name='Przywróć', exact=True))
+        expect(page.locator('#toast')).to_contain_text('Przywrócono dane')
+        ukryte('#sheet-wrap')
+        page.wait_for_function('() => window.__zapisy.some(z => /\\/data\\/diet$/.test(z.path))')
+        w = page.evaluate("() => ({wpisy:Object.values(dayOf(dietToday()).meals).flat().map(e => e.n), dzien:window.__zapisy.filter(z => /\\/diet\\/\\d/.test(z.path)).length, dok:window.__zapisy.find(z => /\\/data\\/diet$/.test(z.path)).data})")
+        assert w['wpisy'] == ['Z kopii'], f"dzień diety z kopii nie wrócił: {w['wpisy']}"
+        assert w['dzien'] >= 1, 'dzień z kopii nie poszedł do bazy'
+        assert w['dok'].get('wg') == 2500 and w['dok'].get('sup', {}).get('s-1', {}).get('n') == 'Kreatyna' and 'tpl' not in w['dok'], f"cel wody i suplementy z kopii w bazie: {w['dok']}"
+    r.krok('kopia zapasowa: przywracanie diety na koncie w bazie (sztuczny Firebase)', kopia_dieta_fire, 'kopia-dieta-fire')
+
     # ---- A6: zapis planów i treningów (sztuczny Firebase) ----
     def zapis_scalanie():
         page.goto(BASE + '/', wait_until='load')
