@@ -334,6 +334,20 @@ Aplikacja działa w całości w przeglądarce (bez serwera), więc źródło mus
 - **Niesprawdzone w sesji:** prawdziwe reguły Firestore (atrapa to moje lustro reguł, nie emulator – składnia przeszła kompilację przy wdrożeniu, ale zachowanie reguł na prawdziwych danych sprawdzi dopiero głosowanie z urządzeń), prawdziwe głosowanie z trzech
   urządzeń (iPhone Kamila, Windows, telefon Marty) i `crypto.subtle` na iPhonie (wymaga https – strona jest na https). Nie zrobiono jeszcze przeglądu `git diff` przez Opus (szczególnie `firestore.rules`).
 
+#### C3 – wiarygodność danych ze skanera (grudzień 2026, bez zmian w regułach)
+- **Suma się nie zgadza** (`sumWarn`): ostrzeżenie także w `dietQty` dla produktów `src:'scan'`. Nietknięty produkt z OFF z ostrzeżeniem nie idzie do `foods/`
+  przy „Dodaj” (`sharedHeld`), dopóki użytkownik nie zapisze formularza produktu; potem trafia jako `src:'user'` (od razu, gdy jest już w „Moich”,
+  inaczej przy pierwszym „Dodaj”). Wstrzymanie żyje w pamięci strony – po przeładowaniu taki produkt zostaje tylko w „Moich”.
+  Produkt wpisany ręcznie widzi ostrzeżenie już w formularzu, więc jego zapis jest potwierdzeniem.
+- **Źródło** (`srcLabel`): „Dane: Open Food Facts (ODbL)” tylko dla danych pobranych z OFF przez aplikację tej osoby (`off`); `fromShared` nie przenosi `src`
+  z bazy. Produkt z bazy, który nie jest jeszcze w „Moich”: „Wspólna baza”, a dla niegłosowanych wpisów ręcznych „… – dodane przez użytkownika,
+  niepotwierdzone”. Kopie w „Moich” zrobione przed C3 zachowują dawny napis.
+- **Porównanie z OFF** (`packTopUp` → `offAlt`): gdy wartości niepotwierdzonego głosami produktu z bazy różnią się od OFF, karta w `dietQty` z przyciskiem
+  „Użyj tych” (`offUse`; zmienia tylko kopię tej osoby, `foods/` bez zmian). Próg 3 głosów i zasady głosowania bez zmian.
+- **Kody sklepowe** (`storeEan`: EAN-13 na „2”, EAN-8 na „0” lub „2”): bez odczytu, zapisu, wyszukiwania i głosowania we wspólnej bazie; produkt tylko
+  w „Moich”, komunikat „Kod sklepowy”. Open Food Facts jest nadal pytane.
+- **Jednostka z OFF:** gdy opis opakowania ma gramy i mililitry, liczy się pierwsza.
+
 ## CZĘŚĆ 3 – dodatki do diety (plan ustalony z Kamilem 9.11.2026, budowa w osobnych czatach)
 Pięć etapów, **w tej kolejności, każdy osobno**: zbudować → przetestować → wdrożyć → dopisać „Stan etapu 3.x (zbudowane)” pod jego planem.
 Zasady wspólne:

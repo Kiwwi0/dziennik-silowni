@@ -540,6 +540,7 @@ main{padding-block:2px 28px}
 #sheet .seg.dt-unit{display:flex;width:100%}
 #sheet .seg.dt-unit button{flex:1 1 0;min-height:44px}
 .dt-done{margin:0;font-size:14px;font-weight:600;color:var(--ink-2)}
+.dq-warn{margin:6px 0 0;color:var(--warn);font-weight:600}
 .sheet-f.dc-f{flex-wrap:wrap}
 .dc-sum{flex:1 0 100%;margin:0;font-size:14px;font-weight:600;line-height:1.35}
 .dc-sum b{font-size:18px}
@@ -2911,7 +2912,7 @@ const SHEETS = {
       <h3 class="h3">Zapis danych</h3>
       <p class="note">${store.mode === 'fire' ? `Plany i historia folderu „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się tylko w tej przeglądarce. Zrób kopię zapasową poniżej.'}</p>
       <h3 class="h3">Dane produktów</h3>
-      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał.</p>
+      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie).</p>
       <h3 class="h3">Kopia zapasowa</h3>
       <div id="bk-box" class="stack">${backupBox(s)}</div>
       <div class="field"><label class="lbl" for="imp">Przywróć z kopii</label><textarea class="input" id="imp" placeholder="Wklej tutaj skopiowane dane"></textarea></div>
@@ -4741,8 +4742,10 @@ SHEETS.dietQty = s => {
       <p class="muted small num" style="margin:6px 0 0">${per}: ${fmtN(r1(p.k))} kcal · B ${fmtN(r1(p.b))} · W ${fmtN(r1(p.w))} · T ${fmtN(r1(p.t))}</p>
       ${pc ? `<p class="muted small num" style="margin:2px 0 0">Porcja: ${esc(p.po || '1 porcja')} · ${fmtN(p.pg)} ${p.u}</p>` : ''}
       ${dryHint(live) ? `<p class="note" style="margin:8px 0 0">${DRY_TXT}</p>` : ''}
-      ${live && live.off ? `<p class="muted small" style="margin:6px 0 0">Dane: Open Food Facts (ODbL)${live.fx ? ', poprawione przez użytkowników' : ''}</p>` : ''}</div>
-    ${(h => `<div id="dq-fix" class="stack"${h ? '' : ' hidden'}>${h}</div>`)(fixCardHTML(s))}
+      ${srcLabel(live) ? `<p class="muted small dq-src" style="margin:6px 0 0">${esc(srcLabel(live))}</p>` : ''}
+      ${live && storeEan(live.ean) ? '<p class="muted small" style="margin:6px 0 0">Kod sklepowy – produkt zostaje tylko w „Moich produktach”.</p>' : ''}
+      ${live && live.src === 'scan' && sumWarn(p) ? `<p class="small dq-warn" role="status">Wartości się nie sumują – sprawdź etykietę.${sharedOn() && sharedHeld(live) ? ' Do wspólnej bazy trafią dopiero po zapisaniu ich w „Edytuj produkt”.' : ''}</p>` : ''}</div>
+    ${(h => `<div id="dq-fix" class="stack"${h ? '' : ' hidden'}>${h}</div>`)(dqCards(s))}
     ${live && live.pk > 0 ? `<button class="btn" data-act="dqPack" style="width:100%">Całe opakowanie · ${fmtN(live.pk)} ${p.u}</button>` : ''}
     ${pc ? `<div class="field"><span class="lbl">Jednostka</span><div class="seg dt-unit" role="group" aria-label="Jednostka ilości"><button data-act="dqMode" data-m="q" aria-pressed="${qm}">szt.</button><button data-act="dqMode" data-m="g" aria-pressed="${!qm}">${p.u}</button></div></div>` : ''}
     ${field}
@@ -4765,7 +4768,8 @@ SHEETS.dietProd = s => {
   const f = s.f, fld = (k, lbl, ph = '0') => `<div class="field" style="flex:1;min-width:0"><label class="lbl" for="dp-${k}">${lbl}</label><input class="input" id="dp-${k}" inputmode="decimal" data-bind="dp" data-f="${k}" value="${esc(f[k])}" placeholder="${ph}" autocomplete="off"></div>`;
   return sheetHead(s.id ? 'Edytuj produkt' : 'Nowy produkt') + `
     ${s.scanNote ? `<p class="note" role="status" style="margin:0">${esc(s.scanNote)}</p>` : ''}
-    ${s.off ? `<p class="muted small" style="margin:0">Dane: Open Food Facts (ODbL)${s.fx ? ', poprawione przez użytkowników' : ''}</p>` : ''}
+    ${s.off || s.fx ? `<p class="muted small" style="margin:0">${s.off ? 'Dane: Open Food Facts (ODbL)' : 'Wspólna baza'}${s.fx ? ', poprawione przez użytkowników' : ''}</p>` : ''}
+    ${sharedOn() && s.id && sharedHeld(prodOf(s.id)) ? '<p class="note" style="margin:0">Po zapisaniu produkt z tymi wartościami trafi do wspólnej bazy – porównaj je z etykietą.</p>' : ''}
     <div class="field"><label class="lbl" for="dp-n">Nazwa</label><input class="input" id="dp-n" maxlength="80" data-bind="dp" data-f="n" value="${esc(f.n)}" placeholder="np. Skyr naturalny" autocomplete="off"></div>
     <div class="field"><label class="lbl" for="dp-brand">Marka (opcjonalnie)</label><input class="input" id="dp-brand" maxlength="60" data-bind="dp" data-f="brand" value="${esc(f.brand)}" autocomplete="off"></div>
     <div class="field"><span class="lbl">Wartości są na 100</span><div class="seg" role="group"><button data-act="dpUnit" data-u="g" aria-pressed="${f.u !== 'ml'}">gramów</button><button data-act="dpUnit" data-u="ml" aria-pressed="${f.u === 'ml'}">mililitrów</button></div></div>
@@ -4843,7 +4847,28 @@ var SCAN = null, scanSeq = 0;    // var: renderSheet woła scanStop() zanim ten 
 let sharedT = null, zxP = null;
 const sharedOn = () => !!FB.db;
 const ZX_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
-const fromShared = (ean, d) => cleanProd({id:ean, n:d.n, brand:d.brand, u:d.u, k:d.k, b:d.b, w:d.w, t:d.t, f:d.f, pg:d.pg, po:d.po, src:'scan', ean, off:d.src === 'off', fx:!!(d.fw || d.fn)});
+const SHARED_META = new Map();   // ean → {typed, confirmed}: produkt wzięty ze wspólnej bazy; typed = wartości wpisane ręcznie przez jedną osobę, confirmed = awansowane głosami
+const OFF_ALT = new Map();       // ean → wartości z Open Food Facts różne od niepotwierdzonych we wspólnej bazie (karta „Użyj tych”, E4-02)
+const OFF_PICKED = new Set();    // ean, dla którego wybrano „Użyj tych”: odczyt wspólnej bazy w tle nie nadpisuje już tych wartości
+// Pola src z bazy nie przenosimy na produkt: może je wpisać każdy (E4-04). „off” dostaje tylko to, co pobrało z Open Food Facts to urządzenie.
+function fromShared(ean, d){
+  const p = cleanProd({id:ean, n:d.n, brand:d.brand, u:d.u, k:d.k, b:d.b, w:d.w, t:d.t, f:d.f, pg:d.pg, po:d.po, src:'scan', ean, fx:!!(d.fw || d.fn)});
+  if (p) SHARED_META.set(p.id, {typed:d.src === 'user' && !d.fw, confirmed:!!d.fw});
+  return p;
+}
+// kody nadawane w sklepie (towar na wagę, wypieki, marki własne): ten sam kod gdzie indziej to inny towar, więc nie szukamy go i nie zapisujemy we wspólnej bazie (E4-05)
+const storeEan = ean => /^(2\d{12}|[02]\d{7})$/.test(ean || '');
+// opis pochodzenia produktu w oknie ilości i w formularzu
+function srcLabel(p){
+  if (!p) return '';
+  const fx = p.fx ? ', poprawione przez użytkowników' : '';
+  if (p.off) return 'Dane: Open Food Facts (ODbL)' + fx;
+  const m = inMine(p.id) ? null : SHARED_META.get(p.id);
+  if (m && m.typed) return 'Wspólna baza – dodane przez użytkownika, niepotwierdzone';
+  return m || p.fx ? 'Wspólna baza' + fx : '';
+}
+// dane z Open Food Facts, które się nie sumują, czekają ze wspólną bazą na zapisanie formularza produktu (E4-01)
+const sharedHeld = p => !!p && SHARED_NEW.get(p.id) === 'off' && sumWarn(p);
 const phraseKey = q => norm(q || '').split(/\s+/).filter(Boolean).join(' ');
 async function sharedGet(ean){   // produkt | false (na pewno go nie ma) | null (nie wiadomo – brak sieci/uprawnień)
   if (!sharedOn()) return null;
@@ -4851,7 +4876,7 @@ async function sharedGet(ean){   // produkt | false (na pewno go nie ma) | null 
   catch { return null; }
 }
 function sharedPut(p, src){   // tylko create – reguły nie pozwalają zmieniać ani usuwać; bez informacji, kto dodał
-  if (!sharedOn() || !FB.uid || !/^[0-9]{8,14}$/.test(p.ean || '')) return;
+  if (!sharedOn() || !FB.uid || !/^[0-9]{8,14}$/.test(p.ean || '') || storeEan(p.ean)) return;
   const d = {n:p.n, brand:p.brand || '', u:p.u, k:p.k, b:p.b, w:p.w, t:p.t, f:p.f || 0, pg:p.pg || null, po:p.po || '', q:phraseKey(p.n).slice(0, 80), src, at:Date.now()};
   FB.setDoc(FB.doc(FB.db, 'foods', p.ean), d).then(() => sharedCache.clear()).catch(() => {});
 }
@@ -4865,7 +4890,7 @@ function sharedSearch(){   // wyszukiwanie po prefiksie `q` (cała wpisana fraza
     let list = null;
     try {
       const snap = await FB.getDocs(FB.query(FB.collection(FB.db, 'foods'), FB.orderBy('q'), FB.startAt(key), FB.endAt(key + ''), FB.limit(30)));
-      list = snap.docs.map(d => fromShared(d.id, d.data() || {})).filter(Boolean);
+      list = snap.docs.filter(d => !storeEan(d.id)).map(d => fromShared(d.id, d.data() || {})).filter(Boolean);
     } catch {}
     if (list){ sharedCache.set(key, list); list.forEach(x => SCAN_CACHE.set(x.id, x)); }
     if (SH.key === key){ SH.busy = false; const t = topSheet(); if (t && t.type === 'dietAdd') fillDietList(); }
@@ -4909,7 +4934,7 @@ const fixBrief = (kind, g) => kind === 'n' ? 'nazwa: „' + fixName(g) + '”' :
 const fixHideKey = () => lsKey('fixHide');
 const fixHidden = () => { const k = fixHideKey(); const a = k ? LS.get(k, []) : []; return new Set(Array.isArray(a) ? a : []); };
 async function fixLoad(ean, force){   // stan poprawek produktu; null = nie wiadomo (brak sieci, brak logowania, tryb lokalny)
-  if (!sharedOn() || !FB.uid || !/^[0-9]{8,14}$/.test(ean || '')) return null;
+  if (!sharedOn() || !FB.uid || !/^[0-9]{8,14}$/.test(ean || '') || storeEan(ean)) return null;
   if (!force && FIXC.has(ean)) return FIXC.get(ean);
   let r = null;
   try {
@@ -4921,7 +4946,7 @@ async function fixLoad(ean, force){   // stan poprawek produktu; null = nie wiad
     if (!sn.metadata.fromCache && !gs.metadata.fromCache)   // odpowiedź z pamięci podręcznej (offline) nie mówi, jak jest naprawdę
       r = {shared:sn.exists() ? sn.data() : false, groups:gs.docs.map(d => ({...d.data(), key:d.id, kind:d.id[0]})), voted:{w:vw.exists(), n:vn.exists()}};
   } catch {}
-  if (r){ FIXC.set(ean, r); if (r.shared && SCAN_CACHE.has(ean)){ const old = SCAN_CACHE.get(ean), nw = fromShared(ean, r.shared); if (nw && old && old.pk > 0) nw.pk = old.pk; SCAN_CACHE.set(ean, nw); } }
+  if (r){ FIXC.set(ean, r); if (r.shared && SCAN_CACHE.has(ean) && !OFF_PICKED.has(ean)){ const old = SCAN_CACHE.get(ean), nw = fromShared(ean, r.shared); if (nw && old && old.pk > 0) nw.pk = old.pk; SCAN_CACHE.set(ean, nw); } }
   else FIXC.delete(ean);
   return r;
 }
@@ -4988,9 +5013,21 @@ function fixCardHTML(s){
   }
   return out;
 }
+// Open Food Facts a produkt ze wspólnej bazy (tylko niepotwierdzony głosami): porównujemy kalorie i makro (błonnik, gdy OFF go podaje)
+function offAlt(c, o){
+  const m = SHARED_META.get(c.id); if (!m || m.confirmed || !prodOk(o)) return null;
+  if (!['k', 'b', 'w', 't', ...(o.f != null ? ['f'] : [])].some(k => fixVal(k, o) !== fixVal(k, c))) return null;
+  return {k:o.k, b:o.b, w:o.w, t:o.t, f:o.f == null ? c.f : o.f};
+}
+function offCardHTML(s){
+  const a = s.pid && !s.entry && !inMine(s.pid) && OFF_ALT.get(s.pid); if (!a) return '';
+  return `<div class="card fixcard offcard"><p class="fx-l">Open Food Facts (ODbL)</p><p class="fx-h">Open Food Facts podaje inne wartości</p><p class="fx-v num">Na 100 ${prodOf(s.pid).u}: ${fmtN(a.k)} kcal · B ${fmtN(a.b)} · W ${fmtN(a.w)} · T ${fmtN(a.t)}</p>
+    <div class="row"><button class="btn sm" data-act="offUse">Użyj tych</button></div></div>`;
+}
+const dqCards = s => offCardHTML(s) + fixCardHTML(s);
 function fixPaint(){
   const s = topSheet(), el = $('#dq-fix'); if (!s || s.type !== 'dietQty' || !el) return;
-  const h = fixCardHTML(s); el.innerHTML = h; el.hidden = !h;
+  const h = dqCards(s); el.innerHTML = h; el.hidden = !h;
 }
 const DRY_RE = /\b(ryz|makaron|spaghetti|penne|fusilli|farfalle|tagliatelle|kasz|kuskus|couscous|komosa|quinoa|bulgur|platki|fasol|soczewic|ciecierzyc|groch|otreby)/;
 const DRY_NOT = /(gotow|w sosie|puszk|konserw|sloik|zup|salatk|chrupi|kukurydzian|czekolad|miodow|musli|granola|baton|chipsy|wafel|ciastk|napoj|jogurt|mleko)/;
@@ -5023,7 +5060,7 @@ function packFromQty(q){
 function offToProd(ean, o){
   const nu = o.nutriments || {}, nv = k => { const v = nu[k + '_100g']; return v != null && v !== '' && Number.isFinite(+v) ? +v : null; };
   let k = nv('energy-kcal'); if (k == null){ const kj = nv('energy'); if (kj != null) k = kj / 4.184; }
-  const qs = String(o.quantity || o.serving_size || ''), liquid = /\d\s*(ml|cl|dl|l)\b/i.test(qs) && !/\d\s*(g|kg)\b/i.test(qs), sq = +o.serving_quantity;
+  const um = String(o.quantity || o.serving_size || '').match(/\d\s*(kg|g|ml|cl|dl|l)\b/i), liquid = !!um && /l$/i.test(um[1]), sq = +o.serving_quantity;   // gdy opis ma gramy i mililitry, liczy się pierwsze (E4-17)
   const r = x => x == null ? null : r1(x);
   return {id:ean, n:String(o.product_name || '').trim().slice(0, 80), brand:String(o.brands || '').split(',')[0].trim().slice(0, 60), u:liquid ? 'ml' : 'g',
     k:k == null ? null : Math.round(k), b:r(nv('proteins')), w:r(nv('carbohydrates')), t:r(nv('fat')), f:r(nv('fiber')),
@@ -5096,13 +5133,17 @@ async function scanLookup(raw, strict){
   catch { st('Nie udało się wyszukać produktu. Spróbuj ponownie.'); }
   finally { s.busy = false; if (btn) btn.disabled = false; }
 }
-// produkt ze wspólnej bazy (jeszcze nie w „Moich”) nie ma wagi opakowania – odczytaj ją z OFF w tle i dopisz do kopii w pamięci
+// produkt ze wspólnej bazy (jeszcze nie w „Moich”) nie ma wagi opakowania – odczytaj ją z OFF w tle i dopisz do kopii w pamięci;
+// przy okazji porównaj wartości (E4-02)
 async function packTopUp(ean){
   const c = SCAN_CACHE.get(ean); if (!c || c.pk > 0 || inMine(ean) || !sharedOn()) return;
-  const o = await offGet(ean), pk = o && o !== 'err' ? packFromQty(o.quantity) : null;
-  const c2 = SCAN_CACHE.get(ean); if (!pk || !c2 || inMine(ean)) return;
-  SCAN_CACHE.set(ean, {...c2, pk});
-  const t = topSheet(); if (t && t.type === 'dietQty' && t.pid === ean && !t.entry) renderSheet();
+  const o = await offGet(ean); if (!o || o === 'err') return;
+  const c2 = SCAN_CACHE.get(ean); if (!c2 || inMine(ean) || OFF_PICKED.has(ean)) return;
+  const pk = packFromQty(o.quantity), alt = offAlt(c2, offToProd(ean, o));
+  if (alt) OFF_ALT.set(ean, alt);
+  if (pk) SCAN_CACHE.set(ean, {...c2, pk});
+  const t = topSheet(); if (!t || t.type !== 'dietQty' || t.pid !== ean || t.entry) return;
+  if (pk) renderSheet(); else if (alt) fixPaint();
 }
 // kolejność: Moje produkty (pole ean) → wspólna baza → Open Food Facts → ręczne wpisanie
 async function scanResolve(s, ean){
@@ -5110,16 +5151,17 @@ async function scanResolve(s, ean){
   const go = fn => { if (alive()){ sheets.pop(); fn(); const t = topSheet(); if (t) t.viaScan = true; } };   // zamknij skaner, otwórz następny arkusz
   const m = DIET.mine.find(p => p.ean === ean || p.id === ean);
   if (m) return go(() => openDietQty({meal, pid:m.id, day}));
-  const sh = await sharedGet(ean); if (!alive()) return;
-  if (sh){ SCAN_CACHE.set(ean, sh); packTopUp(ean); return go(() => openDietQty({meal, pid:ean, day})); }
+  const store = storeEan(ean);   // kod sklepowy: bez wspólnej bazy
+  const sh = store ? false : await sharedGet(ean); if (!alive()) return;
+  if (sh){ SCAN_CACHE.set(ean, sh); OFF_PICKED.delete(ean); OFF_ALT.delete(ean); packTopUp(ean); return go(() => openDietQty({meal, pid:ean, day})); }
   const o = await offGet(ean); if (!alive()) return;
-  const manual = (note, f, off) => go(() => openSheet({type:'dietProd', id:null, ean, scan:true, off, meal, day, scanNote:note, f}));
+  const manual = (note, f, off) => go(() => openSheet({type:'dietProd', id:null, ean, scan:true, off, meal, day, scanNote:(store ? 'Kod sklepowy – produkt zostanie tylko w „Moich produktach”. ' : '') + note, f}));
   const blank = {n:'', brand:'', u:'g', k:'', b:'', w:'', t:'', f:'', pg:'', po:'', pk:''};
   if (o === 'err') return manual(`Nie udało się połączyć z Open Food Facts (brak internetu?). Możesz wpisać wartości z etykiety – kod ${ean} zostanie zapamiętany.`, blank, false);
   if (!o) return manual(`Nie znalazłem kodu ${ean}. Wpisz wartości z etykiety – następnym razem produkt znajdzie się po skanie.`, blank, false);
   const p = offToProd(ean, o);
   if (prodOk(p)){
-    const c = cleanProd(p); SCAN_CACHE.set(ean, c); SHARED_NEW.set(ean, 'off');
+    const c = cleanProd(p); SCAN_CACHE.set(ean, c); SHARED_META.delete(ean); OFF_ALT.delete(ean); if (!store) SHARED_NEW.set(ean, 'off');
     return go(() => openDietQty({meal, pid:ean, day}));
   }
   const fx = x => x == null ? '' : fmtN(x);
@@ -5222,7 +5264,7 @@ Object.assign(ACT, {
   },
   dqEditProd(){
     const s = topSheet(), p = prodOf(s.pid); if (!p) return;
-    openSheet({type:'dietProd', id:p.id, scan:p.src === 'scan', off:!!p.off, fx:!!p.fx, fixEan:/^[0-9]{8,14}$/.test(p.ean || '') ? p.ean : '', rep:true, f:{n:p.n, brand:p.brand, u:p.u, k:fmtN(p.k), b:fmtN(p.b), w:fmtN(p.w), t:fmtN(p.t), f:fmtN(p.f), pg:p.pg ? fmtN(p.pg) : '', po:p.po, pk:p.pk ? fmtN(p.pk) : ''}});
+    openSheet({type:'dietProd', id:p.id, scan:p.src === 'scan', off:!!p.off, fx:!!p.fx, fixEan:/^[0-9]{8,14}$/.test(p.ean || '') && !storeEan(p.ean) ? p.ean : '', rep:true, f:{n:p.n, brand:p.brand, u:p.u, k:fmtN(p.k), b:fmtN(p.b), w:fmtN(p.w), t:fmtN(p.t), f:fmtN(p.f), pg:p.pg ? fmtN(p.pg) : '', po:p.po, pk:p.pk ? fmtN(p.pk) : ''}});
   },
   dqSave(){
     const s = topSheet(), g = s.g, key = sDay(s), qm = s.mode === 'q' && !!s.base.pg;
@@ -5245,7 +5287,7 @@ Object.assign(ACT, {
     }
     const p = prodOf(s.pid); if (!p || !dietCanEdit()) return;
     const mine = ensureMine(p); mine.uses++; mine.last = Date.now(); persistDiet({put:[mine.id]});
-    if (SHARED_NEW.has(mine.id)){ sharedPut(mine, SHARED_NEW.get(mine.id)); SHARED_NEW.delete(mine.id); }   // pierwszy raz: do wspólnej bazy
+    if (SHARED_NEW.has(mine.id) && !sharedHeld(mine)){ sharedPut(mine, SHARED_NEW.get(mine.id)); SHARED_NEW.delete(mine.id); }   // pierwszy raz: do wspólnej bazy
     const st = stampGoal(key), id = uid(); (dayW(key).meals[s.meal] ||= []).push({id, pid:p.id, n:p.n, g:r1(g), ...m, p100:per100(s.base), o:Date.now(), ...pc, ...(p.u === 'ml' ? {u:'ml'} : {})});
     persistDay(key, [id], [], undefined, st); backToAdd(s.meal, key, p.n, s.viaScan);
   },
@@ -5278,11 +5320,16 @@ Object.assign(ACT, {
     dayW(key).meals[r.m] = dayW(key).meals[r.m].filter(x => x.id !== r.e.id);
     persistDay(key, [], [r.e.id]); sheets.length = 0; renderSheet(); render(); toast('Usunięto wpis.');
   },
+  offUse(){   // wartości z Open Food Facts zamiast niepotwierdzonych ze wspólnej bazy (tylko u siebie; bazy to nie zmienia)
+    const s = topSheet(), a = s && OFF_ALT.get(s.pid), c = s && SCAN_CACHE.get(s.pid); if (!a || !c) return;
+    const n = cleanProd({...c, ...a, off:true, fx:false}); if (!n) return;
+    SCAN_CACHE.set(s.pid, n); OFF_PICKED.add(s.pid); OFF_ALT.delete(s.pid); renderSheet(); toast('Użyto wartości z Open Food Facts.');
+  },
   fixUse(){
     const s = topSheet(), p = prodOf(s.pid), c = p && FIXC.get(p.ean), m = p && DIET.mine.find(x => x.id === p.id);
     if (!m || !c || !c.shared || !dietCanEdit()) return;
     const sh = c.shared, d = fixDiff(m, sh);
-    if (d.some(x => x.kind === 'w')) Object.assign(m, {u:sh.u === 'ml' ? 'ml' : 'g', k:r1(sh.k), b:r1(sh.b), w:r1(sh.w), t:r1(sh.t), f:r1(sh.f || 0), pg:sh.pg > 0 ? r1(sh.pg) : null, po:String(sh.po || '')});
+    if (d.some(x => x.kind === 'w')){ Object.assign(m, {u:sh.u === 'ml' ? 'ml' : 'g', k:r1(sh.k), b:r1(sh.b), w:r1(sh.w), t:r1(sh.t), f:r1(sh.f || 0), pg:sh.pg > 0 ? r1(sh.pg) : null, po:String(sh.po || '')}); delete m.off; }
     if (d.some(x => x.kind === 'n')) Object.assign(m, {n:String(sh.n), brand:String(sh.brand || '')});
     if (sh.fw || sh.fn) m.fx = true; else delete m.fx;
     persistDiet({put:[m.id]}); renderSheet(); toast('Użyto wartości ze wspólnej bazy.');
@@ -5317,7 +5364,10 @@ Object.assign(ACT, {
     const base = s.id ? (DIET.mine.find(x => x.id === s.id) || prodOf(s.id)) : null;
     const rec = cleanProd({...(base || {}), id:s.id || s.ean || 'o-' + uid(), n:v.n, brand:f.brand, u:f.u, k:v.k, b:v.b || 0, w:v.w || 0, t:v.t || 0, f:v.f || 0, pg:v.pg || null, po:f.po, pk:v.pk || null,
       src:base ? base.src : (s.ean ? 'scan' : 'own'), ean:base ? base.ean : (s.ean || ''), off:base ? base.off : !!s.off, star:base ? base.star : false, uses:base ? base.uses : 0, last:base ? base.last : 0});
-    if (!s.id && s.ean) SHARED_NEW.set(rec.id, 'user'); else SHARED_NEW.delete(rec.id);   // poprawka cudzych danych jest osobista – nie trafia do wspólnej bazy
+    if (!s.id && s.ean) SHARED_NEW.set(rec.id, 'user');
+    else if (!(s.id && sharedHeld(base))) SHARED_NEW.delete(rec.id);   // poprawka cudzych danych jest osobista – nie trafia do wspólnej bazy
+    else if (inMine(rec.id)){ sharedPut(rec, 'user'); SHARED_NEW.delete(rec.id); }   // wstrzymany produkt, już dodany do posiłku: wartości potwierdzone formularzem
+    else SHARED_NEW.set(rec.id, 'user');   // potwierdzony przed pierwszym dodaniem: trafi do bazy przy „Dodaj”
     const i = DIET.mine.findIndex(x => x.id === rec.id);
     if (i >= 0) DIET.mine[i] = rec; else DIET.mine.push(rec);
     persistDiet({put:[rec.id]});

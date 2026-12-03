@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Testy logiki diety (C1: przeliczanie przy zmianie ilości, cel zapisany z dniem, błędy synchronizacji;
-C2: tydzień bez dzisiejszego dnia, „Dziś trening?”, powrót na listę po dodaniu), na sztucznych danych.
+C2: tydzień bez dzisiejszego dnia, „Dziś trening?”, powrót na listę po dodaniu;
+C3: wiarygodność danych ze skanera i wspólnej bazy), na sztucznych danych.
 
 Uruchomienie z katalogu repozytorium (po `python3 -I zrodla/build.py`):   python3 testy/dieta/test_dieta.py
 Ładuje zbudowaną wersję testową (zrodla/dist/index.html) w Chromium i woła funkcje strony bezpośrednio.
@@ -44,6 +45,18 @@ window.baza = () => {
   store.mode = 'fire'; FOLDER = {id:'t1', name:'Test'}; dietLoaded = true; daysSeen = true; DIET = normalizeDiet(null); DAYS = {}; syncMeals();
 };
 window.dok = fid => __zapisy.filter(z => z.path === `folders/${fid}/data/diet`);
+// sztuczny skaner: wspólna baza (mapa ean → dokument) i odpowiedzi Open Food Facts (mapa ean → product); zapisy do foods/ lądują w __foods
+window.skaner = (wspolna = {}, off = {}) => {
+  baza(); window.__foods = []; window.__czytane = []; window.__off = [];
+  const set = FB.setDoc; FB.setDoc = (ref, data, o) => { if (/^foods\/[^/]+$/.test(ref.path)){ __foods.push({path:ref.path, data}); return Promise.resolve(); } return set(ref, data, o); };
+  const meta = {fromCache:false, hasPendingWrites:false};
+  FB.getDoc = async ref => { const m = ref.path.match(/^foods\/([^/]+)$/); if (m) __czytane.push(m[1]); const d = m && wspolna[m[1]]; return {exists:() => !!d, data:() => d, metadata:meta}; };
+  FB.getDocs = async () => ({docs:[], empty:true, metadata:meta});
+  window.fetch = async url => { const e = String(url).match(/product\/(\d+)\.json/)[1]; __off.push(e); const p = off[e]; return {ok:!!p, status:p ? 200 : 404, json:async () => ({status:1, product:p})}; };
+};
+window.offP = (n, k, b, w, t, extra) => ({product_name:n, nutriments:{'energy-kcal_100g':k, proteins_100g:b, carbohydrates_100g:w, fat_100g:t}, ...extra});
+window.skanuj = async ean => { sheets.length = 0; openSheet({type:'dietScan', meal:'sn', day:dietToday(), ean:'', busy:false}); await scanLookup(ean, false); await sleep(30); return topSheet(); };
+window.okno = () => document.querySelector('#sheet').textContent;
 """
 
 PRZYPADKI = []
@@ -259,6 +272,61 @@ przypadek('E4-14: „Skopiuj z wczoraj” przy pustym posiłku, z celem dnia i �
   eq([DAYS[t].meals.sn.length, DAYS[t].meals.sn[0].g, DAYS[t].meals.sn[0].id !== DAYS[w].meals.sn[0].id, DAYS[t].cel.g.k], [1, 150, true, 2000], 'kopia');
   eq(document.querySelectorAll('[data-act="dietPrev"]').length, 0, 'znika po skopiowaniu');
   ACT.toastUndo(); eq([DAYS[t].meals.sn.length, DAYS[w].meals.sn.length], [0, 1], 'cofnięte');
+}""")
+
+
+# ---- C3: wiarygodność danych ze skanera ----
+przypadek('E4-01: 50 kcal przy B 10, W 60, T 20 – ostrzeżenie w oknie ilości i brak wysyłki, dopóki formularz nie potwierdzi', baza=True)(r"""async () => {
+  const e = '5900000000008'; skaner({}, {[e]:offP('Dziwny napój', 50, 10, 60, 20, {quantity:'500 ml'})});
+  const s = await skanuj(e); eq(s.type, 'dietQty', 'okno ilości'); ok(okno().includes('Wartości się nie sumują'), 'ostrzeżenie'); ok(okno().includes('Edytuj produkt'), 'podpowiedź, co zrobić');
+  ACT.dqSave(); eq(__foods.length, 0, 'nie wysłane do wspólnej bazy'); ok(inMine(e), 'jest w „Moich”');
+  sheets.length = 0; openDietQty({meal:'sn', pid:e}); ACT.dqSave(); eq(__foods.length, 0, 'drugie dodanie też nie wysyła');
+  sheets.length = 0; openDietQty({meal:'sn', pid:e}); ACT.dqEditProd(); ok(okno().includes('trafi do wspólnej bazy'), 'formularz uprzedza'); ACT.dpSave(); await sleep(30);
+  eq(__foods.map(z => [z.path, z.data.src, z.data.k]), [['foods/' + e, 'user', 50]], 'po zapisaniu formularza wysłane');
+}""")
+
+przypadek('E4-01: potwierdzenie w formularzu przed pierwszym dodaniem; poprawny produkt z OFF idzie do bazy od razu', baza=True)(r"""async () => {
+  const e = '5900000000008', d = '5901234123457'; skaner({}, {[e]:offP('Dziwny', 50, 10, 60, 20), [d]:offP('Skyr', 64, 12, 4, 0)});
+  await skanuj(e); ACT.dqEditProd(); topSheet().f.k = '460'; ACT.dpSave(); eq(__foods.length, 0, 'przed „Dodaj” nic'); eq(topSheet().type, 'dietQty', 'z powrotem okno ilości');
+  ok(!okno().includes('Wartości się nie sumują'), 'po poprawce bez ostrzeżenia'); ACT.dqSave(); eq(__foods.map(z => [z.data.src, z.data.k]), [['user', 460]], 'wysłane poprawione');
+  __foods.length = 0; await skanuj(d); ok(!okno().includes('nie sumują'), 'bez ostrzeżenia'); ok(okno().includes('Dane: Open Food Facts (ODbL)'), 'napis OFF – pobrało to urządzenie');
+  ACT.dqSave(); eq(__foods.map(z => z.data.src), ['off'], 'wysłane jako off');
+}""")
+
+przypadek('E4-02 i E4-04: dane ze wspólnej bazy – „niepotwierdzone”, bez napisu OFF; karta z wartościami OFF i „Użyj tych”', baza=True)(r"""async () => {
+  const a = '5900000000008', b = '5901234123457', c = '4006381333931';
+  const doc = (n, k, extra) => ({n, brand:'', u:'g', k, b:10, w:10, t:5, f:0, pg:null, po:'', q:n, at:1, ...extra});
+  skaner({[a]:doc('Reczny', 300, {src:'user'}), [b]:doc('NibyOff', 125, {src:'off'}), [c]:doc('Glosowany', 125, {src:'user', fw:'w_0123456789ab', cw:3})},
+    {[a]:offP('Z OFF', 125, 10, 10, 5), [b]:offP('Z OFF', 125, 10, 10, 5), [c]:offP('Z OFF', 400, 1, 1, 1)});
+  await skanuj(a); ok(okno().includes('dodane przez użytkownika, niepotwierdzone'), 'napis „niepotwierdzone”'); ok(!okno().includes('Dane: Open Food Facts'), 'bez napisu OFF');
+  const k = document.querySelector('#sheet .offcard'); ok(k && k.textContent.includes('125 kcal'), 'karta z wartościami OFF');
+  ACT.offUse(); ok(!document.querySelector('#sheet .offcard'), 'karta znika'); ok(okno().includes('Dane: Open Food Facts (ODbL)'), 'teraz dane z OFF'); ok(!okno().includes('niepotwierdzone'), 'bez „niepotwierdzone”');
+  eq(prodOf(a).k, 125, 'wartości OFF'); eq(prodOf(a).n, 'Reczny', 'nazwa zostaje');
+  await fixLoad(a, true); eq(prodOf(a).k, 125, 'odczyt wspólnej bazy w tle nie cofa wyboru');
+  topSheet().g = 200; ACT.dqSave(); eq(DAYS[dietToday()].meals.sn.slice(-1)[0].k, 250, 'wpis z wartości OFF'); eq(__foods.length, 0, 'nic nie wysłane do bazy');
+  await skanuj(b); ok(okno().includes('Wspólna baza'), 'źródło „off” z bazy → „Wspólna baza”'); ok(!okno().includes('Dane: Open Food Facts'), 'bez napisu OFF'); ok(!okno().includes('niepotwierdzone'), 'bez „niepotwierdzone”');
+  ok(!document.querySelector('#sheet .offcard'), 'zgodne wartości – bez karty');
+  await skanuj(c); ok(!okno().includes('niepotwierdzone') && !document.querySelector('#sheet .offcard'), 'potwierdzone głosami: bez napisu i karty'); ok(okno().includes('Wspólna baza, poprawione przez użytkowników'), 'opis');
+}""")
+
+przypadek('E4-05: kody sklepowe – bez szukania i zapisu we wspólnej bazie, produkt tylko w „Moich”', baza=True)(r"""async () => {
+  ok(storeEan('2012345123458'), 'EAN-13 na 2'); ok(storeEan('20012342'), 'EAN-8 na 2'); ok(storeEan('01234565'), 'EAN-8 na 0');
+  ok(!storeEan('5900000000008') && !storeEan('0012345678905') && !storeEan('59001236'), 'zwykłe kody');
+  for (const e of ['2012345123458', '20012342']){
+    skaner({[e]:{n:'Obcy', u:'g', k:1, b:0, w:0, t:0, src:'user'}});
+    const s = await skanuj(e); eq(s.type, 'dietProd', 'ręczny formularz'); ok(okno().includes('Kod sklepowy'), 'komunikat'); eq(__czytane, [], 'wspólnej bazy nie czytamy');
+    Object.assign(topSheet().f, {n:'Bułka ' + e, k:'250', b:'8', w:'50', t:'2'}); ACT.dpSave(); eq(topSheet().type, 'dietQty', 'okno ilości'); ok(okno().includes('Kod sklepowy'), 'komunikat w oknie ilości');
+    ACT.dqSave(); await sleep(30); eq(__foods.length, 0, 'bez zapisu'); eq(__czytane, [], 'bez odczytu'); ok(inMine(e), 'w „Moich”');
+    await skanuj(e); eq(topSheet().type, 'dietQty', 'drugi skan – z „Moich”'); ACT.dqEditProd(); ok(!document.querySelector('#dp-rep'), 'bez zgłaszania poprawki');
+  }
+  const e = '2900000000007'; skaner({}, {[e]:offP('Ser na wagę', 50, 10, 60, 20)});
+  await skanuj(e); ok(okno().includes('Wartości się nie sumują') && okno().includes('Kod sklepowy'), 'z OFF: ostrzeżenie i kod sklepowy'); ok(!okno().includes('Do wspólnej bazy'), 'bez obietnicy wysyłki'); ACT.dqSave(); eq(__foods.length, 0, 'bez zapisu');
+}""")
+
+przypadek('E4-17: jednostka z opisu opakowania – liczy się pierwsza')(r"""() => {
+  const u = q => offToProd('5900000000008', {quantity:q, nutriments:{}}).u;
+  eq(['500 ml (460 g)', '250g (2 x 125 g)', '1,5 l', '6 x 330 ml', '400 g (240 ml)', '33 cl', '1 kg', ''].map(u), ['ml', 'g', 'ml', 'ml', 'g', 'ml', 'g', 'g'], 'jednostki');
+  eq(offToProd('5900000000008', {serving_size:'200 ml', nutriments:{}}).u, 'ml', 'z porcji, gdy brak opakowania');
 }""")
 
 
