@@ -63,6 +63,10 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   Cele (B7): `wkGoal` (`WK_TARGET`, ok. 10 serii tygodniowo; części klatki i barków po połowie `WK_PART`); partie z `f < 1` tylko informacyjnie (`wkExtra`).
   Gotowe programy (`TEMPLATES`) przy treningach = liczbie dni muszą mieć odznakę, zero braków, zero zmian kolejności i dzień ≤ 25 serii (test B7-2;
   przegląd liczb: `testy/ocena/analiza_szablonow.py`). Kolejność: zgłaszamy tylko wyraźne zamiany (`ordBefore`).
+- Test logiki diety (C1): `python3 testy/dieta/test_dieta.py` po `build.py` (Chromium, sztuczne dane; przypadki „baza” na sztucznym Firebase
+  z testu dymnego); rusza w `test.yml`. Zmiana w przeliczaniu wpisów (`qtyMacro`, `p100`), celach dnia (`goalsFor`, `stampGoal`, `restampGoals`)
+  albo zapisie i błędach diety (`flushDiet`, `dietClose`, nasłuchy) = przypadek tam. `dietClose` wysyła czekające zmiany, więc musi być wołane,
+  póki `FOLDER` wskazuje zamykane konto.
 - Test startu bez sieci (A7a): `python3 testy/offline/offline.py --silniki chromium[,webkit]` (z katalogu repozytorium; potrzebuje Node i npm – przy pierwszym uruchomieniu buduje do katalogu tymczasowego prawdziwe moduły Firebase 10.14.1 z npm pod adresem udającym gstatic).
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,
   Firebase startuje (`FB.db`) i logowanie się rozwiązuje, zmiana planu i trening zapisują się lokalnie (stan, kolejka, lista niewysłanych); osobny scenariusz: internet jest, ale skrypt reCAPTCHA niedostępny (bloker).

@@ -62,6 +62,14 @@ Dieta **nie** wchodzi do `S` (dokument `state` jest zapisywany w całości przy 
     cel to osobne pole dokumentu**, zapis `setDoc(…, {merge:true})` tylko zmienionych pól (usunięcie produktu: `deleteField()`;
     pusty cel zapisuje `null`), tak samo jak dni. Zmiany z dwóch urządzeń się więc nie gubią. Zmiany czekające na zapis (`dietPut`,
     `dietDel`, `dietGoalsDirty`) są ponownie nakładane na dokument przychodzący z bazy, a przy błędzie zapisu wracają do kolejki.
+  - **Błędy synchronizacji (C1, E4-12):** po nieudanym zapisie dokumentu diety `flushDiet` rusza sam po 5, 10, 20, 40, 60 i 60 s
+    (`DIET_RETRY_MS`, `DIET_RETRY_MAX`); komunikat przy pierwszym błędzie serii i po wyczerpaniu prób, potem kolejna próba przy następnej
+    zmianie albo po schowaniu strony. Błąd nasłuchu dokumentu diety albo dni → jeden komunikat na otwarcie konta (`dietListenErr`).
+    `dietClose` najpierw wysyła czekające zmiany (`flushDiet`, `waFlushAll`), więc wołać je, póki `FOLDER` wskazuje to konto
+    (`openFolder` robi to przed przełączeniem na inne). `dietGen` pilnuje, żeby spóźniony błąd nie trafił do kolejki następnego konta.
+    Własnej kolejki na brak sieci nie ma – pokrywa go bufor Firestore. Nieudany zapis dnia (`persistDay`) daje tylko komunikat.
+  - `persistDiet({put, del, goals, goalsT, meals, prof, wg, wtPut, wtDel, tplPut, tplDel, supPut, supDel})` – obiekt z nazwanymi polami
+    (C1, E6-09a); w opisach etapów niżej występuje dawna lista parametrów.
   - Stary dokument (`mine` jako tablica, `v` ≠ 2) czytamy normalnie (`DIET_OLD`) i przy pierwszym zapisie **jednorazowo zastępujemy
     w całości** nowym formatem (scalanie mapy z polem-tablicą zastąpiłoby całe pole). `id` produktu jest czyszczone do `[A-Za-z0-9_-]`
     (klucz pola); produkt bez id jest odrzucany.
@@ -74,11 +82,20 @@ Dieta **nie** wchodzi do `S` (dokument `state` jest zapisywany w całości przy 
     bez warunku na id (inaczej zapytanie o listę dni jest odrzucane).
   - localStorage: `lsKey('dietDays')` (cały obiekt, format `{meals}`).
   - Klucz daty: istniejąca funkcja `dayKey(d)`.
+- **Cel zapisany z dniem (C1, E4-08):** pole dnia `cel:{g:{k,b,w,t}, gt:{k,b,w,t}}` (cele zwykłe i treningowe z chwili zapisu; `cleanCel`,
+  brak żadnej liczby = brak pola). Zapisuje je `stampGoal(dzień)` przed dodaniem wpisu (okno ilości, szybki wpis, gotowy posiłek,
+  kopiowanie): dzień miniony dostaje cel tylko przy **pierwszym** wpisie, dziś i dni do przodu mają zawsze obecny. Po zmianie celów
+  (`dgSave`, kalkulator, import kopii) `restampGoals` poprawia wczytane dni od dzisiaj. `goalsFor(k)` dla dnia minionego bierze `cel`,
+  a gdy go nie ma – obecne cele. Zanim przyjdą dni z bazy (`daysSeen`), dzień miniony celu nie dostaje. Starsza wersja strony nie
+  poprawia `cel` przy zmianie celów. Kopiowanie dnia nie przenosi `cel`; import kopii dopisuje go tylko minionemu dniu bez celu.
 - Wpis w posiłku: `{id:uid(), pid:id produktu|null, n:nazwa, g:gramy|null, k, b, w, t, o:kolejność (czas dodania)}`
   (makro już przeliczone na zjedzoną ilość, zaokrąglone do 0,1; `pid:null` = szybki wpis samych liczb).
   Pola opcjonalne: `u:'ml'` (płyn) oraz przy wpisie w sztukach `q` (liczba sztuk, ułamki dozwolone, zaokrąglone do 0,01),
   `po` (opis porcji, np. „1 jajko M”) i `pg` (gramy w jednej porcji) – zapisane w wpisie, więc późniejsza zmiana produktu
   nie zmienia ani opisu, ani edycji. Przy zapisie do bazy brakujące `q/po/pg/u` są kasowane przez `deleteField()` (scalanie samo ich nie usuwa).
+  `p100:{k,b,w,t}` (C1, E4-07) – wartości produktu na 100 g / ml z chwili dodania (też w składnikach gotowych posiłków i kopiach).
+  Zmiana ilości liczy z `p100`; wpisy bez niego (starsze, szybkie) liczą się z własnych zaokrąglonych liczb, jak dawniej.
+  Zapis bez zmiany ilości zostawia liczby wpisu.
 - Produkt w `mine`: `{id, n, brand:'', u, k, b, w, t, f, pg, po, src:'gen'|'own'|'scan', ean:'', star:false, uses:0, last:0}`.
   Produkt z bazy ogólnej trafia do `mine` z tym samym `id` i `src:'gen'`; własny dostaje `id:'o-'+uid()`.
 - Wczytywanie/zapis wzoruj na istniejących: `persist`/`flush` (debounce), `openFolder` (onSnapshot dla
@@ -405,6 +422,7 @@ W dniu: pole `tr` w dokumencie dnia `folders/{fid}/diet/{dzień}`: `true` / `fal
 **Dzień treningowy:** `isTrainDay(day)` = `DAYS[day].tr`, jeśli ustawione; inaczej czy w `SESS` jest zapisany trening z tą datą
 (sprawdź, które pole daty ma sesja, i użyj `dayKey`). Trwający trening (`ACTIVE`) dzisiaj też się liczy.
 `goalsFor(day)` = dzień treningowy i `goalsT` ma jakąkolwiek wartość → `goalsT` (brakujące makro z `goals`), inaczej `goals`.
+Od C1 dzień miniony z zapisanym `cel` bierze `cel.g` / `cel.gt` zamiast obecnych `goals` / `goalsT` (patrz „Stan i zapis”).
 Wszystkie miejsca pokazujące cel dnia (karta podsumowania, paski) używają `goalsFor(dzień)`.
 **Wygląd:**
 - W `dietGoals` dwie zakładki-chipy: „Zwykły dzień” / „Dzień treningowy”. Druga pusta = „Jak w zwykły dzień”. Przycisk „Skopiuj ze zwykłego”.
