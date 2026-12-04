@@ -585,6 +585,26 @@ def scenariusz(r):
         page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
     r.krok('Dieta: wynik kalkulatora w przyklejonym pasku (E5-08)', dieta_kalkulator)
 
+    def dieta_skan_ostrzezenia():
+        # produkt ze wspólnej bazy z niesumującymi się wartościami i inną odpowiedzią Open Food Facts (E4-01, E4-02)
+        page.evaluate("""() => { const e = '5900000000008';
+            const p = fromShared(e, {n:'Napój proteinowy czekoladowy', brand:'Sztuczna Mleczarnia', u:'ml', k:50, b:10, w:60, t:20, pg:330, po:'1 butelka', src:'user'});
+            SCAN_CACHE.set(e, p); OFF_ALT.set(e, {k:62, b:10.5, w:4.8, t:0.4, f:0}); openDietQty({meal:'sn', pid:e}); }""")
+        widoczne('#sheet .offcard')
+        expect(page.locator('#sheet .dq-warn')).to_contain_text('Wartości się nie sumują')
+        expect(page.locator('#sheet .dq-src')).to_contain_text('niepotwierdzone')
+        assert 'Dane: Open Food Facts' not in page.locator('#sheet').inner_text(), 'napis OFF przy danych ze wspólnej bazy'
+        w = page.evaluate("""() => { const f = document.querySelector('#sheet .sheet-f').getBoundingClientRect().top, g = document.querySelector('#sheet .sheet-h').getBoundingClientRect().bottom;
+            return {f, g, el:['.dq-src', '.dq-warn', '.offcard', '.offcard button'].map(q => { const b = document.querySelector('#sheet ' + q).getBoundingClientRect(); return [q, b.top, b.bottom, b.right]; }), szer:innerWidth}; }""")
+        for q, gora, dol, prawo in w['el']:
+            assert gora >= w['g'] - 1 and dol <= w['f'] + 1 and prawo <= w['szer'], f'{q} nie mieści się między nagłówkiem a „Dodaj”: {gora:.0f}–{dol:.0f}, okno {w["g"]:.0f}–{w["f"]:.0f}'
+        r.zrzut('dieta-skan-ostrzezenia')
+        r.klik('#sheet [data-act="offUse"]')
+        expect(page.locator('#sheet .dq-src')).to_contain_text('Dane: Open Food Facts (ODbL)')
+        expect(page.locator('#sheet .dq-warn')).to_have_count(0)
+        r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
+    r.krok('Dieta: skan – ostrzeżenie, „niepotwierdzone” i karta Open Food Facts nad „Dodaj” (C3)', dieta_skan_ostrzezenia)
+
     def dieta_przywroc():
         page.evaluate('(j) => { localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(j))) localStorage.setItem(k, v); }', stan_diety['ls'])
         page.reload(wait_until='load')
