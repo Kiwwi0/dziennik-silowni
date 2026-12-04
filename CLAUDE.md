@@ -10,6 +10,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 ## Repozytorium
 - `web/` – gotowa strona (GitHub Pages). Wdraża się sama po pushu do `main` i zielonym teście (`test.yml`), ok. 2–3 min.
   Nie edytuj `web/index.html` ręcznie – zawsze buduj ze źródeł.
+  Wyjątek: `web/lib/` to biblioteki trzymane wprost w repo (three.js; ZXing = niezmieniony `umd/index.min.js` z npm `@zxing/library@0.21.3` z licencją obok,
+  nazwa z numerem wersji, bo service worker trzyma go w trwałej pamięci `libs`).
 - `zrodla/` – źródła strony: `src/app.html` (cała aplikacja: CSS + JS, ok. 200 KB), `src/*.js`, `content/`,
   `dist/exercises.json` (baza ćwiczeń), skrypty budujące.
 - `DziennikSilowni/`, `project.yml` – aplikacja na iPhone'a (SwiftUI, buduje się w GitHub Actions do .ipa).

@@ -177,6 +177,9 @@ class Przebieg:
                 route.fulfill(status=404, body='')
         elif url.rstrip('/') == BASE:
             route.fulfill(status=200, content_type='text/html; charset=utf-8', body=html)
+        elif url.startswith(BASE + '/lib/zxing-'):   # czytnik kodów z web/lib (ładowany z własnej domeny)
+            plik = REPO / 'web' / 'lib' / url.rsplit('/', 1)[1]
+            route.fulfill(status=200, content_type='text/javascript', body=plik.read_bytes()) if plik.is_file() else route.fulfill(status=404, body='')
         elif url.startswith(BASE + '/'):
             route.fulfill(status=404, body='')
         else:
@@ -604,6 +607,39 @@ def scenariusz(r):
         expect(page.locator('#sheet .dq-warn')).to_have_count(0)
         r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
     r.krok('Dieta: skan – ostrzeżenie, „niepotwierdzone” i karta Open Food Facts nad „Dodaj” (C3)', dieta_skan_ostrzezenia)
+
+    def dieta_skaner():
+        zapytania = []
+        notuj = lambda req: zapytania.append(req.url)
+        page.on('request', notuj)
+        # podmieniamy całe navigator.mediaDevices: w WebKit właściwość dopisana do tego obiektu potrafi zniknąć i wtedy rusza prawdziwy (wiszący) aparat
+        page.evaluate("""() => { window.__aparat = 0; const md = {getUserMedia: async () => { window.__aparat++; const c = document.createElement('canvas'); c.width = 640; c.height = 480; c.getContext('2d').fillRect(0, 0, 640, 480);
+            return window.__strumien = c.captureStream(5); }}; Object.defineProperty(navigator, 'mediaDevices', {configurable:true, get:() => md}); }""")
+        def status(tekst):
+            try:
+                expect(page.locator('#scan-st')).to_contain_text(tekst, timeout=15000)
+            except AssertionError:
+                st = page.evaluate("() => ({status:(document.querySelector('#scan-st') || {}).textContent, aparat:window.__aparat, zxing:!!window.ZXing})")
+                raise AssertionError(f'skaner: czekałem na „{tekst}”, jest {st}; zapytania: {[u for u in zapytania if "/lib/" in u]}') from None
+        zakladka('dieta')
+        r.klik('#view .dt-meal [data-act="dietAdd"]'); r.klik('#sheet [data-act="dietScan"]')
+        status('Skieruj aparat')
+        assert page.evaluate("() => !!window.ZXing && window.__strumien.getTracks()[0].readyState === 'live'"), 'czytnik wczytany, aparat działa'
+        obce = [u for u in zapytania if u.startswith('http') and not u.startswith(BASE + '/') and 'openfoodfacts.org' not in u]
+        assert not obce and any('/lib/zxing-' in u for u in zapytania), f'czytnik ma iść z własnej strony: {zapytania}'
+        r.klik('#sheet [data-act="closeSheet"]'); r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
+        # zablokowany plik czytnika: aparat wyłączony, zostaje pole na cyfry
+        page.route('**/lib/zxing-*', lambda route: route.abort())
+        page.evaluate('() => { delete window.ZXing; zxP = null; }')
+        r.klik('#view .dt-meal [data-act="dietAdd"]'); r.klik('#sheet [data-act="dietScan"]')
+        status('Nie udało się wczytać czytnika')
+        assert page.evaluate("() => window.__strumien.getTracks().every(t => t.readyState === 'ended')"), 'strumień aparatu zatrzymany'
+        ukryte('#sheet .scan-box'); widoczne('#scan-ean')
+        r.zrzut('dieta-skaner-bez-czytnika')
+        page.unroute('**/lib/zxing-*'); page.remove_listener('request', notuj)
+        page.evaluate('() => { delete navigator.mediaDevices; }')
+        page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
+    r.krok('Dieta: skaner – czytnik kodów z własnej strony; bez niego aparat gaśnie i zostaje pole na cyfry (C4)', dieta_skaner)
 
     def dieta_przywroc():
         page.evaluate('(j) => { localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(j))) localStorage.setItem(k, v); }', stan_diety['ls'])
