@@ -1751,6 +1751,51 @@ def scenariusz(r):
         page.evaluate('() => { ACTIVE = null; saveActive(); ui.showWorkout = false; render(); renderWorkout(); }')
     r.krok('plan na dziś: trwający trening, ekran jak dotąd', b5_trwajacy, 'dzis-trwajacy')
 
+    # ---- D1: Postępy i podsumowanie (długie nazwy, masa ciała, dwa rodzaje serii, dwa wystąpienia; strażnicy: NaN, undefined, przewijanie w bok) ----
+    def d1_dane():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        page.reload(wait_until='load')
+        page.evaluate("""() => {
+          const day = n => new Date(Date.now() - (60 - n) * 864e5).toISOString();
+          const E = (exId, ...sets) => ({exId, name:exId, mode:'reps', n:sets.length, sets:sets.map(([kg, reps]) => ({kg, reps}))});
+          const T = (exId, ...sec) => ({exId, name:exId, mode:'time', sets:sec.map(s => ({sec:s, kg:null}))});
+          const bar = [[[50, 30], [50, 30]], [[60, 8]], [[62.5, 8]], [[65, 8]], [[67.5, 8]], [[70, 8]], [[72.5, 1], [60, 12]]];
+          const pull = [[[null, 8], [null, 8], [null, 8]], [[null, 9]], [[5, 6]], [[5, 7]], [[10, 5]], [[10, 5]], [[12.5, 6], [null, 10]]];
+          SESS = bar.map((b, i) => ({id:'d' + i, date:day(i * 7), dur:3000, planId:'P', planName:'FBW A', dayId:'P', dayName:'FBW A', ex:[E('Barbell_Squat', ...b), E('Pullups', ...pull[i]),
+            i < 2 ? E('Plank', [null, 20], [null, 20]) : T('Plank', 40 + i, 45 + i), E('Barbell_Bench_Press_-_Medium_Grip', [60, 8]), E('Barbell_Bench_Press_-_Medium_Grip', [80 + i, 5], [80 + i, 5])]})).reverse();
+          ui.tab = 'historia'; ui.hist = 'postepy'; ui.progRange = 'all'; location.hash = 'historia'; render();
+        }""")
+        expect(page.locator('#progex')).to_be_visible()
+    def d1_postepy(ex, kafel, tekst, wykresy):
+        def f():
+            page.locator('#progex').select_option(ex)
+            t = page.locator('#view .tile', has=page.locator('.l', has_text=kafel)).first
+            expect(t).to_be_visible()
+            for x in tekst:
+                expect(page.locator('#view')).to_contain_text(x)
+            expect(page.locator('#view .chart svg')).to_have_count(wykresy)
+        return f
+    r.krok('D1: dane do Postępów', d1_dane)
+    r.krok('D1: Postępy, sztanga (długa seria nie fałszuje 1RM)', d1_postepy('Barbell_Squat', 'Szacowany max (1RM)', ['88,5', 'szacowanego maksimum'], 2), 'd1-postepy-sztanga')
+    r.krok('D1: Postępy, masa ciała z obciążeniem (bez 1RM)', d1_postepy('Pullups', 'Najwięcej dodatkowo', ['+12,5×6', 'dodatkowe obciążenie'], 2), 'd1-postepy-podciaganie')
+    r.krok('D1: Postępy, ćwiczenie raz na powtórzenia, raz na czas (bez NaN i undefined)', d1_postepy('Plank', 'Najdłuższa seria', ['2 treningi na powtórzenia'], 1), 'd1-postepy-deska')
+    r.krok('D1: Postępy, ćwiczenie dwa razy w treningu', d1_postepy('Barbell_Bench_Press_-_Medium_Grip', 'Najcięższa seria', ['60×8, 86×5, 86×5'], 2), 'd1-postepy-dwa-razy')
+    def d1_podsumowanie():
+        page.evaluate("() => openSheet({type:'summary', id:'d6'})")
+        expect(page.locator('#sheet .sum-row')).to_have_count(4)
+        for x in ('Rekord ciężaru: 72,5 kg × 1', 'Rekord dodatkowego obciążenia: +12,5 kg × 6', 'Rekord powtórzeń: 10 powt.', 'Rekord czasu: 51 s', '1RM to szacowane maksimum'):
+            expect(page.locator('#sheet')).to_contain_text(x)
+    r.krok('D1: podsumowanie treningu (osobne rekordy, jeden wiersz na ćwiczenie)', d1_podsumowanie, 'd1-podsumowanie')
+    def d1_przerwany():
+        page.evaluate("""() => { sheets.length = 0; renderSheet();
+          S.plans = [{id:'P', name:'Test', items:[{id:'i', exId:'Barbell_Squat', mode:'reps', rest:60, restAfter:90, note:'', sets:[{reps:10, kg:null}, {reps:10, kg:null}, {reps:10, kg:null}]}]}];
+          SESS = [{id:'p', date:new Date(Date.now() - 864e5).toISOString(), dur:600, planId:'P', planName:'Test', dayId:'P', dayName:'Test', ex:[{exId:'Barbell_Squat', name:'x', mode:'reps', n:3, sets:[{kg:60, reps:10}]}]}];
+          startWorkoutFrom(S.plans[0]); }""")
+        expect(page.locator('#workout .wex .prog').first).to_contain_text('nie wszystkie powtórzenia')
+        page.evaluate('() => { ACTIVE = null; saveActive(); ui.showWorkout = false; render(); renderWorkout(); }')
+    r.krok('D1: przerwany trening (1 z 3 serii) nie daje rady „spróbuj więcej”', d1_przerwany, 'd1-przerwany')
+
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():
         page.wait_for_timeout(1500)
