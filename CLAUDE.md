@@ -41,6 +41,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   (do zatwierdzenia status to „waiting”).
   Strona używa Firebase App Check (zlecenie A7: `ReCaptchaEnterpriseProvider`, klucz witryny `APPCHECK_SITE_KEY` w app.html obok `FIREBASE_CONFIG`; App Check startuje dopiero, gdy skrypt reCAPTCHA da się pobrać i `navigator.onLine` nie jest fałszem (`acStart`, A7a: SDK nie obsługuje błędu pobrania skryptu, a `execute()` bez ramki reCAPTCHA wisi, więc bez tego start offline stawał), a pobranie tokenu ma limit `APPCHK_TOKEN_MS` = 4 s (`TimedProvider`); start bez modułu lub tokenu działa jak dotąd, wymuszanie w konsoli włącza właściciel).
   Klucz API Firebase jest ograniczony do adresu https://kiwwi0.github.io/*, więc pełny test z prawdziwą bazą jest możliwy tylko na żywej stronie, nie z sesji ani z localhost.
+  Wspólna baza produktów (C5, `zrodla/DIETA.md` „C5 – stan”): zapis w `foods/` i `reports/` tylko z wpisem `users/{uid} = {fid}` (`sharedUser`);
+  poprawki to zgłoszenia `reports/{kod}_{w|n}_{konto}`, które zatwierdza konto właściciela („Admin”): `OWNER_FID` (app.html) i `ownerFid()` (reguły) zmieniać tylko razem.
   Udostępnianie planów: `shares/{KOD}` (6 znaków), w app.html `sharePayload`, `syncShares`, `shareSanitize`, `SHEETS.share/shareImp`,
   ACT `planShare`, `shareFind`, `shareAdd`, `shareStop`; link `?plan=KOD`.
 

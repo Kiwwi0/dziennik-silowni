@@ -15,8 +15,8 @@ Po każdej części: build_web, test (jasny i ciemny, 390 px), commit, push, kr�
      utworzony ręcznie albo oznaczony gwiazdką. Domyślny widok przy dodawaniu jedzenia; sortowanie:
      ★ na górze, potem najczęściej / ostatnio używane.
 - Poprawki produktu (wartości, nazwa) są osobiste: zapisują się w „Moich produktach” i mają pierwszeństwo
-  przed bazą ogólną. Bazy ogólnej użytkownik nie edytuje (wyjątek: zeskanowane produkty w `foods/` – poprawka trafia tam
-  dopiero po potwierdzeniu przez kilka osób, patrz część 2b).
+  przed bazą ogólną. Bazy ogólnej użytkownik nie edytuje (wyjątek: zeskanowane produkty w `foods/` – poprawka wartości odżywczych
+  albo nazwy trafia tam dopiero po zatwierdzeniu zgłoszenia przez konto właściciela, patrz „C5 – stan”; porcja jest osobista).
 - Wartości produktów zawsze **na 100 g** (płyny: na 100 ml), węglowodany **bez błonnika** (jak na polskich etykietach).
 - Wpis w dzienniku zapisuje **kopię** nazwy i wyliczonych makro (kcal, B, W, T) – późniejsza zmiana produktu
   nie zmienia historii.
@@ -194,10 +194,10 @@ Sprawdź też, że pozostałe 4 zakładki wyglądają jak przed zmianą.
   `https://world.openfoodfacts.org/api/v2/product/{ean}.json?fields=product_name,brands,nutriments,serving_quantity,serving_size,quantity`
   (`energy-kcal_100g`, `proteins_100g`, `carbohydrates_100g`, `fat_100g`, `fiber_100g`), 4) brak → `dietProd` z wpisanym kodem.
 - Znaleziony produkt → `dietQty`; po dodaniu trafia do `mine` (`src:'scan'`, `ean`) i – jeśli nie ma go we wspólnej bazie – do `foods/{ean}`.
-- Wspólna baza `foods/{ean}`: `{n, brand, u, k, b, w, t, f, pg, po, q:nazwa bez polskich znaków małymi literami, src:'off'|'user', at}` –
-  **bez** informacji, kto dodał. Reguły: `get` dla każdego; `list` z limitem ≤ 30 (wyszukiwanie po prefiksie `q`);
-  tylko `create` (bez update/delete), id = 8–14 cyfr, walidacja pól i zakresów jak w części 1, `signedIn()`.
-- Wyszukiwarka w `dietAdd` pokazuje też pasujące produkty ze wspólnej bazy (zapytanie po prefiksie, z opóźnieniem po wpisywaniu).
+- Wspólna baza `foods/{ean}`: `{n, brand, u, k, b, w, t, f, pg, po, q:nazwa bez polskich znaków małymi literami, s:słowa do szukania, src:'off'|'user', at}` –
+  **bez** informacji, kto dodał. Reguły: `get` dla każdego; `list` z limitem ≤ 30; tworzy tylko urządzenie z kontem (C5; wcześniej każdy `signedIn()`),
+  bez usuwania, zmiana tylko przez konto właściciela (zatwierdzenie zgłoszenia, znacznik `vf`) albo jednorazowe dopisanie `s`; id = 8–14 cyfr, walidacja pól i zakresów jak w części 1.
+- Wyszukiwarka w `dietAdd` pokazuje też pasujące produkty ze wspólnej bazy (po początku nazwy **i po dowolnym słowie** nazwy lub marki, z opóźnieniem po wpisywaniu).
 - Atrybucja: przy produktach z OFF dopisek „Dane: Open Food Facts (ODbL)”; to samo w ustawieniach.
 - Service worker (`build_web.py`): nie zapisuje odpowiedzi z openfoodfacts.org w pamięci podręcznej.
 - Kamery i OFF nie da się sprawdzić z sesji (proxy) – test odczytu na wygenerowanych obrazkach kodów, resztę testuje Kamil na telefonie.
@@ -217,6 +217,9 @@ Sprawdź też, że pozostałe 4 zakładki wyglądają jak przed zmianą.
 - **Niesprawdzone w sesji:** prawdziwy odczyt kodu przez ZXing i kamera na iPhonie (Safari i ekran główny) – test z atrapą ZXing sprawdził tylko resztę przepływu.
 
 ## CZĘŚĆ 2b – weryfikacja danych zeskanowanych produktów (plan z listopada 2026, budowa w osobnym czacie)
+
+> **C5 (grudzień 2026) zastępuje całe głosowanie opisane niżej** (grupy, głosy, próg, liczniki, karty „1 z 3”) zgłoszeniami sprawdzanymi
+> przez właściciela – aktualny stan jest w sekcji „C5 – stan” na końcu tej części, a plan (wersja 2) w `zrodla/plany/C5-wspolna-baza.md`.
 
 ### Problem
 Dane produktu z Open Food Facts (OFF) i ze wspólnej bazy `foods/` czasem różnią się od etykiety (nazwa, drobne różnice w wartościach).
@@ -249,10 +252,10 @@ Aplikacja działa w całości w przeglądarce (bez serwera), więc źródło mus
 - **C. Druga baza jako źródło kontrolne** – odrzucone (patrz wyżej: brak polskich danych, klucz jawny w stronie, potrzebny serwer).
 
 ### Zasady (wariant B + A)
-- Dwa rodzaje poprawki, głosowane osobno: **`w`** – wartości (`u, k, b, w, t, f, pg, po`) i **`n`** – nazwa z marką (`n, brand`).
-- Jedno urządzenie (anonimowy `uid`) = jeden głos na rodzaj na produkt; głosu nie można zmienić ani cofnąć (świadome uproszczenie).
-- Próg awansu `FIX_MIN = 3` (stała w `app.html` i w `firestore.rules` – zmieniać razem). Awans tylko, gdy grupa ma ≥ 3 głosy **i** więcej głosów
-  niż wersja obecna (`cw`/`cn` w `foods/{ean}`, domyślnie 1 – pierwszy dodający).
+- Dwa rodzaje poprawki, głosowane osobno: **`w`** – wartości odżywcze (`u, k, b, w, t, f`; porcja jest osobista, C5) i **`n`** – nazwa z marką (`n, brand`).
+- Jeden głos na rodzaj na produkt z urządzenia (anonimowy `uid`) **i** z konta; głosu nie można zmienić ani cofnąć (świadome uproszczenie).
+- Próg awansu `FIX_MIN = 2` (stała w `app.html` i w `firestore.rules` – zmieniać razem). Awans tylko, gdy grupa ma ≥ 2 głosy **i** więcej głosów
+  niż wersja obecna (`cw`/`cn` w `foods/{ean}`, domyślnie 1 – pierwszy dodający; awanse sprzed C5 też liczą się jak 1).
 - Nikt nie widzi, kto głosował: głosy są nieczytelne dla innych (tylko własny `get`, bez `list`), grupy i produkt mają tylko liczniki.
 - Nie ma głosów „przeciw” – „Ukryj” chowa zgłoszenie tylko na tym urządzeniu.
 - Poprawki nie są wysyłane do OFF. Produkt z OFF po awansie ma dopisek „Dane: Open Food Facts (ODbL), poprawione przez użytkowników”.
@@ -351,6 +354,31 @@ Aplikacja działa w całości w przeglądarce (bez serwera), więc źródło mus
 - **Kody sklepowe** (`storeEan`: EAN-13 na „2”, EAN-8 na „0” lub „2”): bez odczytu, zapisu, wyszukiwania i głosowania we wspólnej bazie; produkt tylko
   w „Moich”, komunikat „Kod sklepowy”. Open Food Facts jest nadal pytane.
 - **Jednostka z OFF:** gdy opis opakowania ma gramy i mililitry, liczy się pierwsza.
+
+#### C5 – stan (grudzień 2026, uszczelnienie wspólnej bazy; plan `zrodla/plany/C5-wspolna-baza.md`, wersja 2)
+- **Decyzja Kamila (4.12.2026):** poprawka produktu działa od razu tylko u autora; do wspólnej bazy idzie dopiero po zatwierdzeniu przez konto
+  właściciela. Głosowania nie ma (wersja 1 planu z głosami od 2 kont nie została wdrożona).
+- **Konto przy zapisie:** do `foods/` i `reports/` pisze tylko urządzenie z kontem. Przed zapisem aplikacja wysyła `users/{uid} = {fid}`
+  (`sharedUser`, pamiętane w localStorage `dz.userFid`), reguły sprawdzają członkostwo (`member()`). Logowania i PIN-u to nie zmienia.
+- **Zgłoszenia:** `reports/{kod}_{w|n}_{konto}` – `w`: `{ean, kind, u, k, b, w, t, f, at}` (bez porcji), `n`: `{ean, kind, n, brand, at}`. Jedno zgłoszenie
+  danego rodzaju z konta na produkt, ponowne nadpisuje. W formularzu „Edytuj produkt” pole „Zgłoś poprawkę do wspólnej bazy” jest **domyślnie
+  odznaczone** (`s.rep === true`); po zapisie z zaznaczeniem `fixAuto` → `fixSend` dla rodzajów różnych od bazy. W oknie ilości karta
+  „Twoja poprawka czeka na sprawdzenie” z „Wycofaj” (`fixWithdraw`); własne zgłoszenia czyta tylko urządzenie, które ma już wpis `users`
+  (`userReady`), więc samo otwarcie produktu niczego nie zapisuje. Karta „Twoje dane różnią się…” z „Użyj wspólnych” i „Zgłoś moje” zostaje.
+- **Właściciel:** stała `OWNER_FID` (app.html) = `ownerFid()` (firestore.rules) – konto „Admin”. W Ustawieniach tego konta sekcja „Zgłoszenia
+  poprawek” → arkusz `reports` (`repLoad`: do 50 najstarszych + obecne dane produktów, różnice pogrubione). „Zatwierdź” (`repApprove`) =
+  transakcja: zmiana `foods/{ean}` (wartości albo nazwa z `q`, `s`) ze znacznikiem `vf` i usunięcie zgłoszenia; „Odrzuć” usuwa zgłoszenie.
+  Porcja, `src` i dawne `fw/fn/cw/cn` zostają. Produkt z `vf` ma opis „Wspólna baza – sprawdzone” i nie dostaje karty „Open Food Facts podaje inne”.
+- **Wyszukiwanie po słowie:** pole `s` (całe słowa i ich początki, do 100 pozycji; `searchWords`). Dwa zapytania (po początku `q` i `array-contains`),
+  a o tym, co się pokaże, decyduje faktyczna nazwa i marka (filtr listy w `fillDietList`). Produktom sprzed C5 `s` dopisuje `sharedBackfill`
+  (raz na urządzenie, przy pierwszym szukaniu; znacznik `dz.sBack` dopiero, gdy nic nie przepadło).
+- **Reguły:** w `foods/{ean}` dwie osobne `allow update` (dopisanie `s` przez członka, `ownerEdit` właściciela); `reports/{id}`: zapis przez członka
+  pod własnym kontem, odczyt i usunięcie – autor albo właściciel, lista – tylko właściciel (limit 50). Stare `fix`/`v` są tylko do odczytu i nieużywane.
+  Testy emulatora: `testy-regul/regul.test.js`.
+- **Wdrożenie:** najpierw strona (scalenie), po zielonym „Strona siłownia” dopiero zatwierdzenie reguł w środowisku „produkcja”. Nowa strona na starych
+  regułach: nowy produkt idzie bez `s`, zgłoszenie i ekran „Zgłoszenia” odmawiają z komunikatem. Stara strona na nowych regułach: skan, szukanie
+  i dziennik działają, nowe produkty i stare głosowanie nie zapisują się we wspólnej bazie do odświeżenia strony.
+- **Niesprawdzone w sesji:** prawdziwa baza (zgłoszenie z jednego konta i zatwierdzenie na koncie „Admin”), `sharedBackfill` na prawdziwych danych.
 
 ## CZĘŚĆ 3 – dodatki do diety (plan ustalony z Kamilem 9.11.2026, budowa w osobnych czatach)
 Pięć etapów, **w tej kolejności, każdy osobno**: zbudować → przetestować → wdrożyć → dopisać „Stan etapu 3.x (zbudowane)” pod jego planem.

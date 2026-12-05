@@ -5,6 +5,7 @@ const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const {
   initializeTestEnvironment,
   assertSucceeds,
@@ -12,7 +13,7 @@ const {
 } = require('@firebase/rules-unit-testing');
 const {
   doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, limit, writeBatch,
-  serverTimestamp, Timestamp, runTransaction,
+  serverTimestamp, Timestamp, runTransaction, where, orderBy,
 } = require('firebase/firestore');
 
 const FID = 'f1';            // folder, w którym UID_CZLONEK jest członkiem
@@ -630,7 +631,69 @@ describe('shares/{code}', () => {
   });
 });
 
+// --- wspólna baza produktów (C5) ---------------------------------------------------------------
+const wart = (extra = {}) => ({ u: 'g', k: 160, b: 12.5, w: 60.1, t: 6, f: 0.3, ...extra });
+const nazwa = (extra = {}) => ({ n: 'Skyr „naturalny”', brand: 'Piątnica', ...extra });
+const produktS = (extra = {}) => produkt({ s: ['ja', 'jaj', 'jajk', 'jajko'], ...extra });
+const STARY_W = 'w_' + 'a'.repeat(12);
+// Konto właściciela (konto „Admin”) – ta sama wartość co ownerFid() w firestore.rules i OWNER_FID w app.html.
+const OWNER = 'vt7bnb1nme6mtfywhsknme6m';
+
+// Konta i urządzenia: u1 → konto f1, u2 → konto f2, u3 → drugie urządzenie konta f1, u1 ma też dostęp do konta f3,
+// adm → konto właściciela.
+async function seedKonta() {
+  await seed(async (db) => {
+    await seedFolder(db, 'f1', { czlonekUid: 'u1' });
+    await seedFolder(db, 'f2', { czlonekUid: 'u2' });
+    await seedFolder(db, 'f3', { czlonekUid: 'u1' });
+    await seedFolder(db, OWNER, { czlonekUid: 'adm' });
+    await setDoc(doc(db, 'folders', 'f1', 'members', 'u3'), { hash: HASH, at: 1 });
+    await setDoc(doc(db, 'users', 'u1'), { fid: 'f1' });
+    await setDoc(doc(db, 'users', 'u2'), { fid: 'f2' });
+    await setDoc(doc(db, 'users', 'u3'), { fid: 'f1' });
+    await setDoc(doc(db, 'users', 'adm'), { fid: OWNER });
+  });
+}
+const u1 = () => jako('u1');
+const u2 = () => jako('u2');
+const u3 = () => jako('u3');
+const adm = () => jako('adm');
+const food = (db, ean = EAN) => doc(db, 'foods', ean);
+const seedFood = (extra = {}) => seed((db) => setDoc(food(db), produktS(extra)));
+const rep = (db, kind, fid, ean = EAN) => doc(db, 'reports', `${ean}_${kind}_${fid}`);
+const zglW = (extra = {}) => ({ ean: EAN, kind: 'w', ...wart(), at: 1, ...extra });
+const zglN = (extra = {}) => ({ ean: EAN, kind: 'n', ...nazwa(), at: 1, ...extra });
+
+describe('users/{uid} (konto urządzenia dla wspólnej bazy)', () => {
+  beforeEach(seedKonta);
+  it('własny wpis na konto, do którego mam dostęp – tak (nowy i przełączenie konta)', async () => {
+    await seed((db) => deleteDoc(doc(db, 'users', 'u1')));
+    await assertSucceeds(setDoc(doc(u1(), 'users', 'u1'), { fid: 'f1' }));
+    await assertSucceeds(setDoc(doc(u1(), 'users', 'u1'), { fid: 'f3' }));
+    await assertSucceeds(deleteDoc(doc(u1(), 'users', 'u1')));
+  });
+  it('cudzy uid, cudze konto, brak konta, dodatkowe pole, ukośnik w id, bez logowania – nie', async () => {
+    await assertFails(setDoc(doc(u2(), 'users', 'u1'), { fid: 'f2' }));
+    await assertFails(setDoc(doc(u2(), 'users', 'u2'), { fid: 'f1' }));
+    await assertFails(setDoc(doc(obcy(), 'users', UID_OBCY), { fid: 'nie-ma' }));
+    await assertFails(setDoc(doc(u1(), 'users', 'u1'), { fid: 'f1', x: 1 }));
+    await assertFails(setDoc(doc(u1(), 'users', 'u1'), { fid: 'f1/members/u1' }));
+    await assertFails(setDoc(doc(anon(), 'users', 'u1'), { fid: 'f1' }));
+  });
+  it('odczyt tylko własny, bez listy', async () => {
+    await assertSucceeds(getDoc(doc(u1(), 'users', 'u1')));
+    await assertFails(getDoc(doc(u2(), 'users', 'u1')));
+    await assertFails(getDocs(query(collection(u1(), 'users'), limit(1))));
+  });
+  it('po zmianie PIN-u (nowa generacja) stary dostęp nie pisze do wspólnej bazy', async () => {
+    await seed((db) => updateDoc(doc(db, 'folders', 'f1'), { gen: 1 }));
+    await assertFails(setDoc(doc(u1(), 'users', 'u1'), { fid: 'f1' }));
+    await assertFails(setDoc(food(u1()), produktS()));
+  });
+});
+
 describe('foods/{ean}', () => {
+  beforeEach(seedKonta);
   it('get dla ean 8–14 cyfr – tak, bez logowania; zły ean – nie', async () => {
     await assertSucceeds(getDoc(doc(anon(), 'foods', EAN)));
     await assertSucceeds(getDoc(doc(anon(), 'foods', '12345678')));
@@ -641,128 +704,178 @@ describe('foods/{ean}', () => {
     await assertSucceeds(getDocs(query(collection(anon(), 'foods'), limit(30))));
     await assertFails(getDocs(query(collection(anon(), 'foods'), limit(31))));
   });
-  it('utworzenie poprawnego produktu (src „off” lub „user”) – tak', async () => {
-    await assertSucceeds(setDoc(doc(obcy(), 'foods', EAN), produkt({ src: 'user' })));
-    await assertSucceeds(setDoc(doc(obcy(), 'foods', '12345678'), produkt({ src: 'off' })));
+  it('E4-15: szukanie po słowie (array-contains) i po początku nazwy z limitem 30 – tak, 31 – nie', async () => {
+    await seedFood();
+    const r = await assertSucceeds(getDocs(query(collection(anon(), 'foods'), where('s', 'array-contains', 'jajk'), limit(30))));
+    assert.strictEqual(r.size, 1);
+    await assertFails(getDocs(query(collection(anon(), 'foods'), where('s', 'array-contains', 'jajk'), limit(31))));
+    await assertSucceeds(getDocs(query(collection(anon(), 'foods'), orderBy('at'), limit(30))));
   });
-  it('utworzenie: bez logowania – nie', async () => {
-    await assertFails(setDoc(doc(anon(), 'foods', EAN), produkt()));
+  it('członek konta tworzy produkt (src „off” lub „user”) – tak', async () => {
+    await assertSucceeds(setDoc(food(u1()), produktS({ src: 'user' })));
+    await assertSucceeds(setDoc(food(u2(), '12345678'), produktS({ src: 'off' })));
+  });
+  it('urządzenie bez konta, z wpisem na nie swoje konto i bez logowania – nie tworzy', async () => {
+    await assertFails(setDoc(food(obcy()), produktS()));
+    await seed((db) => setDoc(doc(db, 'users', UID_OBCY), { fid: 'f1' }));   // wpis bez dostępu do konta
+    await assertFails(setDoc(food(obcy()), produktS()));
+    await assertFails(setDoc(food(anon()), produktS()));
+  });
+  it('utworzenie: bez „s”, z fw/cw, src spoza listy, za długie „s” – nie', async () => {
+    await assertFails(setDoc(food(u1()), produkt()));
+    await assertFails(setDoc(food(u1()), produktS({ fw: 'w_' + 'b'.repeat(64), cw: 2 })));
+    await assertFails(setDoc(food(u1()), produktS({ src: 'x' })));
+    await assertFails(setDoc(food(u1()), produktS({ s: Array.from({ length: 101 }, (_, i) => 'a' + i) })));
+    await assertFails(setDoc(food(u1()), produktS({ s: ['x'.repeat(1501)] })));
+    await assertFails(setDoc(food(u1()), produktS({ s: 'jajko' })));
+    await assertSucceeds(setDoc(food(u1()), produktS({ s: Array.from({ length: 100 }, () => 'abcdefghijklmno') })));
   });
   it('utworzenie: b+w+t+f > 105 oraz k > 900 – nie (granice 105 i 900 – tak)', async () => {
-    await assertFails(setDoc(doc(obcy(), 'foods', EAN), produkt({ b: 50, w: 50, t: 5, f: 5 })));
-    await assertSucceeds(setDoc(doc(obcy(), 'foods', EAN), produkt({ b: 50, w: 50, t: 5, f: 0 })));
-    await assertFails(setDoc(doc(obcy(), 'foods', '12345678'), produkt({ k: 901 })));
-    await assertSucceeds(setDoc(doc(obcy(), 'foods', '12345679'), produkt({ k: 900 })));
+    await assertFails(setDoc(food(u1()), produktS({ b: 50, w: 50, t: 5, f: 5 })));
+    await assertSucceeds(setDoc(food(u1()), produktS({ b: 50, w: 50, t: 5, f: 0 })));
+    await assertFails(setDoc(food(u1(), '12345678'), produktS({ k: 901 })));
+    await assertSucceeds(setDoc(food(u1(), '12345679'), produktS({ k: 900 })));
   });
-  it('utworzenie: z polem fw/cw przy tworzeniu – nie', async () => {
-    await assertFails(setDoc(doc(obcy(), 'foods', EAN), produkt({ fw: GRUPA_W, cw: 3 })));
+  it('zwykła zmiana i usunięcie – nikt', async () => {
+    await seedFood();
+    await assertFails(updateDoc(food(u1()), { k: 10, at: 2 }));
+    await assertFails(deleteDoc(food(u1())));
+    await assertFails(deleteDoc(food(anon())));
   });
-  it('utworzenie: src spoza „off”/„user” – nie', async () => {
-    await assertFails(setDoc(doc(obcy(), 'foods', EAN), produkt({ src: 'x' })));
-  });
-  it('usunięcie – nikt', async () => {
-    await seed((db) => setDoc(doc(db, 'foods', EAN), produkt()));
-    await assertFails(deleteDoc(doc(obcy(), 'foods', EAN)));
-    await assertFails(deleteDoc(doc(anon(), 'foods', EAN)));
+  it('uzupełnienie „s” w starym produkcie: członek – tak, raz; z innym polem, zmiana istniejącego, nie-członek – nie', async () => {
+    await seed((db) => setDoc(food(db), produkt()));
+    await assertFails(updateDoc(food(obcy()), { s: ['ja'] }));
+    await assertFails(updateDoc(food(u1()), { s: ['ja'], k: 10 }));
+    await assertSucceeds(updateDoc(food(u1()), { s: ['ja'] }));
+    await assertFails(updateDoc(food(u1()), { s: ['xx'] }));
   });
 });
 
-describe('foods/{ean}/v/{vid} (głosy)', () => {
+describe('foods/{ean}/v i fix (stare, zamrożone)', () => {
   beforeEach(async () => {
+    await seedKonta();
     await seed(async (db) => {
-      await setDoc(doc(db, 'foods', EAN), produkt());
-      await setDoc(doc(db, 'foods', EAN, 'v', 'w_u1'), { g: GRUPA_W });
+      await setDoc(food(db), produkt());
+      await setDoc(doc(db, 'foods', EAN, 'v', 'w_u1'), { g: STARY_W });
+      await setDoc(doc(db, 'foods', EAN, 'fix', STARY_W), grupaFix({ c: 2 }));
     });
   });
-
-  it('własny głos „w_”+uid odczytać – tak; cudzy – nie', async () => {
-    await assertSucceeds(getDoc(doc(jako('u1'), 'foods', EAN, 'v', 'w_u1')));
-    await assertFails(getDoc(doc(jako('u2'), 'foods', EAN, 'v', 'w_u1')));
-    await assertFails(getDoc(doc(anon(), 'foods', EAN, 'v', 'w_u1')));
+  it('odczyt: grupa dla każdego, głos tylko własny', async () => {
+    await assertSucceeds(getDocs(query(collection(anon(), 'foods', EAN, 'fix'), limit(10))));
+    await assertSucceeds(getDoc(doc(u1(), 'foods', EAN, 'v', 'w_u1')));
+    await assertFails(getDoc(doc(u2(), 'foods', EAN, 'v', 'w_u1')));
   });
-  it('zmiana i usunięcie głosu – nie (także własnego)', async () => {
-    await assertFails(updateDoc(doc(jako('u1'), 'foods', EAN, 'v', 'w_u1'), { g: 'w_' + 'b'.repeat(12) }));
-    await assertFails(deleteDoc(doc(jako('u1'), 'foods', EAN, 'v', 'w_u1')));
+  it('zapis starą drogą – nie, nawet dla członka', async () => {
+    const db = u2(), b = writeBatch(db);
+    b.update(doc(db, 'foods', EAN, 'fix', STARY_W), { c: 3, at: 2 });
+    b.set(doc(db, 'foods', EAN, 'v', 'w_u2'), { g: STARY_W });
+    await assertFails(b.commit());
+    await assertFails(setDoc(doc(u2(), 'foods', EAN, 'v', 'n_u2'), { g: 'n_' + 'a'.repeat(12) }));
+    await assertFails(updateDoc(food(u1()), { k: 160, b: 10, w: 2, t: 8, f: 1, u: 'g', fw: STARY_W, cw: 2, at: 2 }));
+    await assertFails(deleteDoc(doc(u1(), 'foods', EAN, 'fix', STARY_W)));
   });
 });
 
-describe('foods/{ean}/fix/{key} (grupy poprawek)', () => {
-  const GRUPA_B = 'w_' + 'b'.repeat(12);
-
-  beforeEach(async () => {
-    await seed((db) => setDoc(doc(db, 'foods', EAN), produkt()));
+describe('reports/{id} (zgłoszenia poprawek, C5)', () => {
+  beforeEach(async () => { await seedKonta(); await seedFood(); });
+  it('członek zgłasza wartości i nazwę pod swoim kontem – tak; ponowne zgłoszenie nadpisuje – tak', async () => {
+    await assertSucceeds(setDoc(rep(u1(), 'w', 'f1'), zglW()));
+    await assertSucceeds(setDoc(rep(u1(), 'n', 'f1'), zglN()));
+    await assertSucceeds(setDoc(rep(u3(), 'w', 'f1'), zglW({ k: 150, at: 2 })));   // drugie urządzenie tego konta
   });
-
-  it('nowa grupa z c == 1 razem z własnym głosem w jednym batchu – tak', async () => {
-    const db = jako('u1');
-    const b = writeBatch(db);
-    b.set(doc(db, 'foods', EAN, 'fix', GRUPA_W), grupaFix());
-    b.set(doc(db, 'foods', EAN, 'v', 'w_u1'), { g: GRUPA_W });
-    await assertSucceeds(b.commit());
+  it('zgłoszenie pod cudzym kontem, bez konta, bez logowania – nie', async () => {
+    await assertFails(setDoc(rep(u2(), 'w', 'f1'), zglW()));
+    await assertFails(setDoc(rep(obcy(), 'w', 'f1'), zglW()));
+    await assertFails(setDoc(rep(anon(), 'w', 'f1'), zglW()));
+    await seed((db) => setDoc(doc(db, 'users', UID_OBCY), { fid: 'f1' }));          // wpis bez dostępu do konta
+    await assertFails(setDoc(rep(obcy(), 'w', 'f1'), zglW()));
   });
-  it('nowa grupa bez głosu – nie', async () => {
-    await assertFails(setDoc(doc(jako('u1'), 'foods', EAN, 'fix', GRUPA_W), grupaFix()));
+  it('zgłoszenie: zły rodzaj, kod niezgodny z id, porcja, dodatkowe pole, wartości poza zakresem, brak produktu – nie', async () => {
+    await assertFails(setDoc(doc(u1(), 'reports', `${EAN}_x_f1`), zglW({ kind: 'x' })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ ean: '12345678' })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglN({ kind: 'w' })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ pg: 50 })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ po: '1 szt.' })));
+    await assertFails(setDoc(rep(u1(), 'n', 'f1'), zglN({ x: 1 })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ k: 901 })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ b: 50, w: 50, t: 5, f: 5 })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ u: 'kg' })));
+    await assertFails(setDoc(rep(u1(), 'n', 'f1'), zglN({ n: '' })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1', '12345678'), zglW({ ean: '12345678' })));
+    await assertFails(setDoc(rep(u1(), 'w', 'f1'), zglW({ at: 'teraz' })));
   });
-  it('nowa grupa z c != 1 – nie', async () => {
-    const db = jako('u1');
-    const b = writeBatch(db);
-    b.set(doc(db, 'foods', EAN, 'fix', GRUPA_W), grupaFix({ c: 2 }));
-    b.set(doc(db, 'foods', EAN, 'v', 'w_u1'), { g: GRUPA_W });
-    await assertFails(b.commit());
+  it('odczyt: autor (także nieistniejącego) i właściciel – tak; inne konto – nie', async () => {
+    await assertSucceeds(getDoc(rep(u1(), 'w', 'f1')));                              // jeszcze nie ma – aplikacja sprawdza, czy czeka
+    await seed((db) => setDoc(rep(db, 'w', 'f1'), zglW()));
+    await assertSucceeds(getDoc(rep(u1(), 'w', 'f1')));
+    await assertSucceeds(getDoc(rep(u3(), 'w', 'f1')));
+    await assertSucceeds(getDoc(rep(adm(), 'w', 'f1')));
+    await assertFails(getDoc(rep(u2(), 'w', 'f1')));
+    await assertFails(getDoc(rep(anon(), 'w', 'f1')));
   });
-  it('drugi głos tego samego urządzenia – nie', async () => {
-    await seed((db) => setDoc(doc(db, 'foods', EAN, 'v', 'w_u1'), { g: GRUPA_W }));
-    const db = jako('u1');
-    const b = writeBatch(db);
-    b.set(doc(db, 'foods', EAN, 'fix', GRUPA_B), grupaFix());
-    b.set(doc(db, 'foods', EAN, 'v', 'w_u1'), { g: GRUPA_B });
-    await assertFails(b.commit());
+  it('lista: tylko właściciel, limit 50 – tak; 51 i inne konto – nie', async () => {
+    await assertSucceeds(getDocs(query(collection(adm(), 'reports'), orderBy('at'), limit(50))));
+    await assertFails(getDocs(query(collection(adm(), 'reports'), limit(51))));
+    await assertFails(getDocs(query(collection(u1(), 'reports'), limit(10))));
+    await assertFails(getDocs(query(collection(anon(), 'reports'), limit(10))));
   });
-  it('zwiększenie licznika c o 1 z nowym głosem – tak; o 2 – nie', async () => {
-    await seed((db) => setDoc(doc(db, 'foods', EAN, 'fix', GRUPA_W), grupaFix({ c: 1 })));
-    const db = jako('u2');
-    const zle = writeBatch(db);
-    zle.update(doc(db, 'foods', EAN, 'fix', GRUPA_W), { c: 3, at: 2 });
-    zle.set(doc(db, 'foods', EAN, 'v', 'w_u2'), { g: GRUPA_W });
-    await assertFails(zle.commit());
-    const dobrze = writeBatch(db);
-    dobrze.update(doc(db, 'foods', EAN, 'fix', GRUPA_W), { c: 2, at: 2 });
-    dobrze.set(doc(db, 'foods', EAN, 'v', 'w_u2'), { g: GRUPA_W });
-    await assertSucceeds(dobrze.commit());
+  it('usunięcie: autor (wycofanie) i właściciel – tak; inne konto – nie', async () => {
+    await seed(async (db) => { await setDoc(rep(db, 'w', 'f1'), zglW()); await setDoc(rep(db, 'n', 'f1'), zglN()); });
+    await assertFails(deleteDoc(rep(u2(), 'w', 'f1')));
+    await assertSucceeds(deleteDoc(rep(u1(), 'w', 'f1')));
+    await assertSucceeds(deleteDoc(rep(adm(), 'n', 'f1')));
   });
-  it('zwiększenie licznika bez nowego głosu – nie', async () => {
-    await seed((db) => setDoc(doc(db, 'foods', EAN, 'fix', GRUPA_W), grupaFix({ c: 1 })));
-    await assertFails(updateDoc(doc(jako('u2'), 'foods', EAN, 'fix', GRUPA_W), { c: 2, at: 2 }));
-  });
-
-  describe('awans poprawki (update foods/{ean} z fw/cw)', () => {
-    const awans = (g) => ({ k: g.k, b: g.b, w: g.w, t: g.t, f: g.f, u: g.u, pg: g.pg, po: g.po, fw: GRUPA_W, cw: g.c, at: 2 });
-
-    it('grupa z c >= 3 i wartości identyczne z grupą – tak', async () => {
-      const g = grupaFix({ c: 3 });
-      await seed((db) => setDoc(doc(db, 'foods', EAN, 'fix', GRUPA_W), g));
-      await assertSucceeds(updateDoc(doc(jako('u1'), 'foods', EAN), awans(g)));
-    });
-    it('grupa z c = 2 – nie', async () => {
-      const g = grupaFix({ c: 2 });
-      await seed((db) => setDoc(doc(db, 'foods', EAN, 'fix', GRUPA_W), g));
-      await assertFails(updateDoc(doc(jako('u1'), 'foods', EAN), awans(g)));
-    });
-    it('wartości różne od grupy – nie', async () => {
-      const g = grupaFix({ c: 3 });
-      await seed((db) => setDoc(doc(db, 'foods', EAN, 'fix', GRUPA_W), g));
-      await assertFails(updateDoc(doc(jako('u1'), 'foods', EAN), { ...awans(g), k: g.k + 10 }));
-    });
-    it('awans bez logowania – nie', async () => {
-      const g = grupaFix({ c: 3 });
-      await seed((db) => setDoc(doc(db, 'foods', EAN, 'fix', GRUPA_W), g));
-      await assertFails(updateDoc(doc(anon(), 'foods', EAN), awans(g)));
-    });
+  it('właściciel po zmianie PIN-u (stara generacja) nie czyta listy', async () => {
+    await seed((db) => updateDoc(doc(db, 'folders', OWNER), { gen: 1 }));
+    await assertFails(getDocs(query(collection(adm(), 'reports'), limit(10))));
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// E1-01 i E1-02 zostały naprawione w zleceniu A3 – odwrócone testy są w blokach „members”, „secret/pin” i „E1-02” powyżej.
+describe('zatwierdzenie zgłoszenia (zmiana produktu przez właściciela)', () => {
+  beforeEach(async () => { await seedKonta(); await seedFood(); await seed((db) => setDoc(rep(db, 'w', 'f1'), zglW())); });
+  it('właściciel zmienia wartości albo nazwę (z q i s) ze znacznikiem vf – tak', async () => {
+    await assertSucceeds(updateDoc(food(adm()), { ...wart(), vf: 5, at: 5 }));
+    await assertSucceeds(updateDoc(food(adm()), { ...nazwa(), q: 'skyr naturalny', s: ['sk', 'sky', 'skyr'], vf: 6, at: 6 }));
+  });
+  it('pełna transakcja jak w aplikacji: odczyt, zmiana produktu, usunięcie zgłoszenia – tak', async () => {
+    const db = adm();
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      const f = await tx.get(food(db)), r = await tx.get(rep(db, 'w', 'f1'));
+      if (!f.exists() || !r.exists()) throw new Error('brak');
+      const d = r.data();
+      tx.update(food(db), { u: d.u, k: d.k, b: d.b, w: d.w, t: d.t, f: d.f, vf: 7, at: 7 });
+      tx.delete(rep(db, 'w', 'f1'));
+    }));
+  });
+  it('właściciel: bez vf, ze zmianą porcji, źródła albo dawnego klucza – nie', async () => {
+    await assertFails(updateDoc(food(adm()), { ...wart(), at: 5 }));
+    await assertFails(updateDoc(food(adm()), { ...wart(), pg: 30, vf: 5, at: 5 }));
+    await assertFails(updateDoc(food(adm()), { po: '1 kubek', vf: 5, at: 5 }));
+    await assertFails(updateDoc(food(adm()), { src: 'off', vf: 5, at: 5 }));
+    await assertFails(updateDoc(food(adm()), { fw: 'w_' + 'b'.repeat(64), vf: 5, at: 5 }));
+    await assertFails(updateDoc(food(adm()), { ...wart({ k: 901 }), vf: 5, at: 5 }));
+    await assertFails(deleteDoc(food(adm())));
+  });
+  it('członek innego konta, autor zgłoszenia, bez konta – nie zmienia produktu', async () => {
+    await assertFails(updateDoc(food(u1()), { ...wart(), vf: 5, at: 5 }));
+    await assertFails(updateDoc(food(u2()), { ...wart(), vf: 5, at: 5 }));
+    await assertFails(updateDoc(food(obcy()), { ...wart(), vf: 5, at: 5 }));
+  });
+  it('właściciel po zmianie PIN-u (stara generacja) – nie', async () => {
+    await seed((db) => updateDoc(doc(db, 'folders', OWNER), { gen: 1 }));
+    await assertFails(updateDoc(food(adm()), { ...wart(), vf: 5, at: 5 }));
+  });
+  it('nowy produkt nie może od razu mieć vf', async () => {
+    await assertFails(setDoc(food(adm(), '12345678'), produktS({ vf: 1 })));
+    await assertFails(setDoc(food(u1(), '12345678'), produktS({ vf: 1 })));
+  });
+  it('zgłoszenia w dawnym układzie głosowania (fix2, v2, acc2) – brak dostępu', async () => {
+    await assertFails(setDoc(doc(u1(), 'foods', EAN, 'fix2', 'w_' + 'a'.repeat(64)), { ...wart(), c: 1, at: 1 }));
+    await assertFails(setDoc(doc(u1(), 'foods', EAN, 'v2', 'w_u1'), { g: 'w_' + 'a'.repeat(64) }));
+    await assertFails(getDoc(doc(anon(), 'foods', EAN, 'fix2', 'w_' + 'a'.repeat(64))));
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 const anonimowe = (uid) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
 
@@ -786,11 +899,9 @@ describe('E1-02 (naprawione): przejęcie konta przez obce urządzenie', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// Poniżej zostaje to, czego A3 nie obejmuje: opisuje OBECNE zachowanie reguł i dziś jest zielone, choć to błąd.
-// ---------------------------------------------------------------------------------------------
-describe('znane dziury poza A3', () => {
-  it('E1-03 [znany błąd do naprawy]: produkt we wspólnej bazie (foods) utworzy każde anonimowe zalogowane urządzenie', async () => {
-    await assertSucceeds(setDoc(doc(anonimowe('anon1'), 'foods', EAN), produkt({ src: 'user' })));
-    await assertSucceeds(setDoc(doc(anonimowe('anon2'), 'foods', '12345678'), produkt({ n: 'Cokolwiek', src: 'user' })));
+describe('E1-03 (naprawione w C5): wspólna baza tylko dla urządzeń z kontem', () => {
+  it('anonimowe zalogowane urządzenie bez konta nie utworzy produktu', async () => {
+    await assertFails(setDoc(doc(anonimowe('anon1'), 'foods', EAN), produkt({ src: 'user', s: ['ja'] })));
+    await assertFails(setDoc(doc(anonimowe('anon2'), 'foods', '12345678'), produkt({ n: 'Cokolwiek', src: 'user', s: ['co'] })));
   });
 });

@@ -641,6 +641,39 @@ def scenariusz(r):
         page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
     r.krok('Dieta: skaner – czytnik kodów z własnej strony; bez niego aparat gaśnie i zostaje pole na cyfry (C4)', dieta_skaner)
 
+    def dieta_wspolna():
+        # sztuczna wspólna baza: produkt znajdowany po marce, moje zgłoszenie czekające na sprawdzenie i ekran „Zgłoszenia” właściciela (C5);
+        # stan znika po przeładowaniu w kroku przywracania
+        page.evaluate("""() => { const e = '5900000000015', g = fixData('w', {u:'g', k:64, b:12.5, w:4.1, t:0.2, f:0});
+            if (!FOLDER) FOLDER = {id:'t1', name:'Test'};
+            const food = {n:'Skyr naturalny wysokobiałkowy', brand:'Sztuczna Piątnica', u:'g', k:60, b:12, w:4, t:0, f:0, pg:150, po:'1 kubek', q:'skyr naturalny wysokobialkowy', src:'user', at:1, s:['piatnica']};
+            const zgl = {ean:e, kind:'w', ...g, at:1};
+            const meta = {fromCache:false, hasPendingWrites:false}, snap = (id, d) => ({id, exists:() => !!d, data:() => d, metadata:meta});
+            Object.assign(FB, {db:{fake:true}, uid:'u1', doc:(db, ...p) => ({path:p.join('/')}), collection:(db, ...p) => ({path:p.join('/')}), query:(c, ...a) => ({path:c.path, a}),
+              where:() => 'slowo', orderBy:() => 0, limit:() => 0, startAt:() => 0, endAt:() => 0,
+              getDoc:async r => snap(r.path.split('/').pop(), r.path === 'foods/' + e ? food : r.path === 'reports/' + e + '_w_' + FOLDER.id ? zgl : null),
+              getDocs:async q => ({metadata:meta, docs:q.path === 'reports' ? [snap(e + '_w_t2', zgl)] : q.a.includes('slowo') ? [snap(e, food)] : []})});
+            localStorage.setItem('dz.userFid', JSON.stringify('u1:' + FOLDER.id)); }""")
+        zakladka('dieta'); r.klik('#view .dt-meal [data-act="dietAdd"]')
+        page.fill('#dt-q', 'piątnica')
+        expect(page.locator('#dt-list')).to_contain_text('Baza wspólna')
+        r.klik('#dt-list [data-act="dietPick"][data-id="5900000000015"]')
+        expect(page.locator('#sheet .fixcard')).to_contain_text('czeka na sprawdzenie')
+        r.zrzut('dieta-poprawka-wspolna')
+        r.klik('#sheet [data-act="dqEditProd"]')
+        expect(page.locator('#sheet')).to_contain_text('Sprawdzi ją właściciel')
+        page.locator('#sheet #dp-rep').scroll_into_view_if_needed()
+        widoczne('#sheet #dp-rep')
+        assert not page.locator('#sheet #dp-rep').is_checked(), 'pole „Zgłoś poprawkę” domyślnie odznaczone'
+        r.zrzut('dieta-poprawka-formularz')
+        page.evaluate("() => { sheets.length = 0; FOLDER = {id:OWNER_FID, name:'Admin'}; localStorage.setItem('dz.userFid', JSON.stringify('u1:' + OWNER_FID)); openSheet({type:'settings'}); }")
+        r.klik('#sheet [data-act="repOpen"]')
+        expect(page.locator('#sheet')).to_contain_text('Zatwierdź')
+        expect(page.locator('#sheet')).to_contain_text('kcal: 60 → 64')
+        r.zrzut('dieta-zgloszenia')
+        page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
+    r.krok('Dieta: wspólna baza – szukanie po marce, zgłoszenie czekające na sprawdzenie, formularz i ekran „Zgłoszenia” (C5)', dieta_wspolna)
+
     def dieta_przywroc():
         page.evaluate('(j) => { localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(j))) localStorage.setItem(k, v); }', stan_diety['ls'])
         page.reload(wait_until='load')
