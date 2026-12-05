@@ -68,8 +68,9 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   Gotowe programy (`TEMPLATES`) przy treningach = liczbie dni muszą mieć odznakę, zero braków, zero zmian kolejności i dzień ≤ 25 serii (test B7-2;
   przegląd liczb: `testy/ocena/analiza_szablonow.py`). Kolejność: zgłaszamy tylko wyraźne zamiany (`ordBefore`).
 - Test logiki Postępów i podsumowania (D1): `python3 testy/postepy/test_postepy.py` po `build.py` (Chromium, sztuczne dane); rusza w `test.yml`.
-  Zmiana w `sessEx`, `repStats`, `progress`, `progTempo`, `lastFor`/`occView`, `newRecords`, `cmpLast` albo liczbach w Postępach i podsumowaniu = przypadek tam.
-  Zasady: ćwiczenie wpisane w treningu kilka razy liczy się razem (`sessEx`; przy dwóch pozycjach w planie karta bierze swoje wystąpienie – `occView`);
+  Zmiana w `sessEx`, `repStats`, `progress`, `progTempo`, `lastFor`/`matchView`, `newRecords`, `cmpLast` albo liczbach w Postępach i podsumowaniu = przypadek tam.
+  Zasady: ćwiczenie wpisane w treningu kilka razy liczy się razem (`sessEx`); karta treningu bierze z ostatniego razu jeden dopasowany zestaw serii (`matchView`:
+  po liczbie serii i celu powtórzeń, kolejność tylko między identycznymi pozycjami, niepewne = pierwsze wystąpienie) i z niego liczy ciężary startowe, „ost.” i radę (`cardPick`, `itemPick`);
   szacowane maksimum tylko z serii do `E1_MAX_REPS` powtórzeń (1 powt. = ciężar); sprzęt „Masa ciała” bez szacunku i objętości (kg = dodatkowe obciążenie, masy ciała nie doliczamy);
   serie na powtórzenia i na czas osobno (rodzaj z ostatniego treningu); zastój po `STALL_N` treningach i `STALL_DAYS` dniach bez poprawy; podsumowanie porównuje tą samą miarą co Postępy,
   a rekord ciężaru i rekord powtórzeń przy ciężarze są osobne.

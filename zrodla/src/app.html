@@ -1657,18 +1657,38 @@ function lastFor(exId, excludeId, mode, before){
   }
   return null;
 }
-// To samo ćwiczenie dwa razy w planie: każda karta porównuje się ze swoim wystąpieniem z tamtego treningu (occ = które to wystąpienie).
-function occView(e, occ){
-  if (occ == null || !e || !e.parts || e.parts.length < 2) return e;
-  const q = e.parts[Math.min(occ, e.parts.length - 1)];
-  return {...e, sets:q.sets, note:q.note || '', n:q.n};
+// To samo ćwiczenie kilka razy w jednym treningu (E3-24): karta treningu bierze z niego jeden dopasowany zestaw serii i z niego liczy ciężary
+// startowe, kolumnę „ost.” i radę progresji (także jej historię). Dopasowanie po liczbie serii i celu powtórzeń (czasu), nie po kolejności
+// w zapisie, bo ta zależy od tego, co zrobiono najpierw. Przy jednej pozycji kandydatem są też wszystkie serie razem. Kolejność rozstrzyga
+// tylko między identycznymi pozycjami planu. Gdy dopasowanie jest niepewne, bierzemy pierwsze wystąpienie z zapisu.
+// e = ćwiczenie z sessEx albo lastFor; spec = {mode, n: liczba serii, want: cele}; sibs = specyfikacje wszystkich pozycji tego ćwiczenia, k = która to.
+const MATCH_TOL = 3;   // wystąpienia różniące się od celów o najwyżej tyle powtórzeń (sekund) więcej niż najlepsze są nie do rozróżnienia
+function matchView(e, spec, sibs = [spec], k = 0){
+  if (!e || !e.parts || e.parts.length < 2) return e;
+  const f = e.mode === 'time' ? 'sec' : 'reps', count = q => q.n ?? q.sets.length;
+  const dist = (q, sp) => {   // średnia różnica od celów; 0, gdy nie ma czego porównać
+    const d = sp.mode !== e.mode ? [] : sp.want.map((w, j) => w == null || q.sets[j]?.[f] == null ? null : Math.abs(q.sets[j][f] - w)).filter(v => v != null);
+    return d.length ? d.reduce((a, v) => a + v, 0) / d.length : 0;
+  };
+  const view = q => ({...e, sets:q.sets, n:q.n, note:q.note || ''});
+  const cands = sibs.length > 1 ? e.parts : [...e.parts, {sets:e.sets, n:e.n, note:e.note}];
+  const best = Math.min(...cands.map(q => dist(q, spec))), key = JSON.stringify(spec);
+  // wystąpienie z właściwą liczbą serii, którego żadna inna pozycja nie pasuje wyraźnie lepiej
+  const own = q => count(q) === spec.n && !sibs.some(o => JSON.stringify(o) !== key && count(q) === o.n && dist(q, o) < dist(q, spec) - 1e-9);
+  const same = sibs.map((o, i) => JSON.stringify(o) === key ? i : -1).filter(i => i >= 0);
+  if (same.length > 1){ const mine = e.parts.filter(own); if (mine.length === same.length) return view(mine[same.indexOf(k)]); }
+  const fit = cands.filter(q => own(q) && dist(q, spec) <= best + MATCH_TOL);
+  return view(fit.length === 1 ? fit[0] : e.parts[0]);
 }
-function itemOcc(plan, exId, itemId){
-  const same = plan && itemId ? plan.items.filter(q => q.exId === exId) : [];
-  const k = same.length > 1 ? same.findIndex(q => q.id === itemId) : -1;
-  return k < 0 ? null : k;
+const itemSpec = it => ({mode:it.mode === 'time' ? 'time' : 'reps', n:it.sets.length, want:it.sets.map(q => (it.mode === 'time' ? q.sec : q.bReps ?? q.reps) ?? null)});
+function itemPick(plan, it){ const same = plan.items.filter(q => q.exId === it.exId), sibs = same.map(itemSpec), k = same.indexOf(it); return e => matchView(e, sibs[k], sibs, k); }
+// karta w treningu: według pozycji planu; dodana albo zamieniona w treningu – według własnych serii i celów
+function cardPick(x){
+  const plan = ACTIVE && planById(ACTIVE.planId), it = plan && x.itemId ? plan.items.find(q => q.id === x.itemId && q.exId === x.exId) : null;
+  if (it) return itemPick(plan, it);
+  const n = x.pn ?? x.sets.length, spec = {mode:x.mode, n, want:x.sets.slice(0, n).map(q => (x.mode === 'time' ? q.tSec : q.tBase ?? q.tReps) ?? null)};
+  return e => matchView(e, spec);
 }
-const cardOcc = x => itemOcc(planById(ACTIVE && ACTIVE.planId), x.exId, x.itemId);
 function lastDone(planId){ return SESS.find(s => s.planId === planId || s.dayId === planId); }
 // B5 (E5-12): plan „na dziś” = ten po planie z ostatniego zapisanego treningu (kolejność listy planów, po ostatnim wraca pierwszy).
 // Ostatni trening bez planu albo z usuniętym planem: plan trenowany najdawniej (nietrenowany = najdawniej, remis = kolejność listy). Bez historii: pierwszy.
@@ -3174,10 +3194,10 @@ function progHit(tgt, sets, planned){
   if (Number.isInteger(planned) && sets.length < Math.min(planned, tgt.length)) return false;
   return n > 0 && tgt.slice(0, n).every((t, j) => (sets[j].reps ?? 0) >= (t ?? t0));
 }
-// Wszystkie zapisane występy ćwiczenia (na powtórzenia), od najnowszego; occ jak w occView.
-function exHistory(exId, occ){
+// Wszystkie zapisane występy ćwiczenia (na powtórzenia), od najnowszego; pick (cardPick) wybiera serie pasujące do karty.
+function exHistory(exId, pick = e => e){
   const out = [];
-  for (const s of SESS){ const e = sessEx(s).find(q => q.exId === exId && q.mode === 'reps'); if (e) out.push(occView(e, occ)); }
+  for (const s of SESS){ const e = sessEx(s).find(q => q.exId === exId && q.mode === 'reps'); if (e) out.push(pick(e)); }
   return out;
 }
 // ile ostatnich treningów z rzędu było bez kompletu; wcześniejsze z większym ciężarem niż następny (ktoś już zszedł z ciężarem) kończą liczenie
@@ -3222,7 +3242,7 @@ function progSuggest(x, last, hist){
 }
 function progHint(x, i, last){
   if (x.fromPlan) return '';   // ciężar wpisano w planie po ostatnim treningu (kgAt): rada liczona od ostatniego razu cofałaby świadomą zmianę
-  const p = progSuggest(x, last, exHistory(x.exId, cardOcc(x))); if (!p) return '';
+  const p = progSuggest(x, last, exHistory(x.exId, cardPick(x))); if (!p) return '';
   const at = `${fmtN(p.kg)} kg`;
   // „Ustaw” wpisuje ciężary `list` (seria po serii) i jest tylko wtedy, gdy któraś niezrobiona seria ma inny ciężar
   const btn = (list = p.sets) => x.sets.some((s, j) => !s.done && list[j] != null && Math.abs((s.kg || 0) - list[j]) > 1e-9)
@@ -3268,7 +3288,7 @@ function rirBarHTML(){
 }
 function wCard(x, i, cur, curR){
   const ex = getEx(x.exId); const doneN = x.sets.filter(s => s.done).length; const all = x.sets.length && doneN === x.sets.length;
-  const last = occView(lastFor(x.exId), cardOcc(x)); const t = x.mode === 'time';
+  const whole = lastFor(x.exId), last = cardPick(x)(whole); const t = x.mode === 'time';
   const W = ACTIVE.timer && ACTIVE.timer.kind === 'work' && !ACTIVE.timer.fired ? ACTIVE.timer : null;
   const sp = ssPos(ACTIVE.ex, i);
   // rozwinięte jest tylko bieżące ćwiczenie (cała bieżąca superseria) i otwarte ręcznie („Pokaż”); ćwiczenie z wszystkimi seriami odhaczonymi zwija się od razu,
@@ -3290,7 +3310,7 @@ function wCard(x, i, cur, curR){
   if (ui.wMenu === x.key) h += `<div class="row"><button class="btn sm" data-act="wMove" data-i="${i}" data-wk="${x.key}" data-dir="-1" ${!canMoveBlock(ACTIVE.ex, i, -1) ? 'disabled' : ''}>${svg('up','i s')}Wyżej</button><button class="btn sm" data-act="wMove" data-i="${i}" data-wk="${x.key}" data-dir="1" ${!canMoveBlock(ACTIVE.ex, i, 1) ? 'disabled' : ''}>${svg('down','i s')}Niżej</button><button class="btn sm" data-act="wSwap" data-i="${i}" data-wk="${x.key}">Zamień</button><button class="btn sm" data-act="wNoteOpen" data-i="${i}" data-wk="${x.key}">Notatka</button>${!all ? `<button class="btn sm" data-act="wSkip" data-i="${i}" data-wk="${x.key}">Pomiń</button>` : ''}${i < ACTIVE.ex.length - 1 ? `<button class="btn sm" data-act="wSS" data-i="${i}" data-wk="${x.key}">${x.ssNext ? 'Rozłącz superserię' : 'Superseria z następnym'}</button>` : ''}<span class="spacer"></span><button class="btn sm danger" data-act="wDelEx" data-i="${i}" data-wk="${x.key}">${svg('trash','i s')}Usuń</button></div>`;
   if (x.wnote != null && (ui.wNote === x.key || x.wnote)) h += `<textarea class="input wnote" maxlength="300" rows="2" data-bind="wnote" data-i="${i}" data-wk="${x.key}" placeholder="Notatka do tego ćwiczenia, np. ustawienie siedziska 4" aria-label="Notatka do ćwiczenia">${esc(x.wnote)}</textarea>`;
   const rec = last ? recordFor(x.exId, x.mode) : null;
-  if (last) h += `<div class="last">Ostatni trening: ${fmtDate(last.date)}${rec ? ` · rekord: <b>${esc(recText(rec, x.mode, isBW(x.exId)))}</b>` : ''}${last.note ? ` · <i>„${esc(last.note)}”</i>` : ''}</div>`;
+  if (last) h += `<div class="last">Ostatni trening: ${fmtDate(last.date)}${rec ? ` · rekord: <b>${esc(recText(rec, x.mode, isBW(x.exId)))}</b>` : ''}${last.sets.length < whole.sets.length ? ` · wszystkie serie: ${esc(whole.sets.map(q => setShort(q, whole.mode, isBW(x.exId))).join(', '))}` : ''}${whole.note ? ` · <i>„${esc(whole.note)}”</i>` : ''}</div>`;
   h += progHint(x, i, last);
   h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
   x.sets.forEach((s, j) => {
@@ -3480,13 +3500,13 @@ function startKg(it, j, last){
 function startWorkoutFrom(p){
   const name = p.name || 'Trening';
   ACTIVE = {id:uid(), folder:FOLDER ? FOLDER.id : null, planId:p.id, dayId:p.id, planName:name, dayName:name, startedAt:Date.now(), timer:null,
-    ex:p.items.map(it => { const last = occView(lastFor(it.exId), itemOcc(p, it.exId, it.id)), fromPlan = !!last && it.kgAt > Date.parse(last.date) && it.sets.some(s => s.kg != null);
+    ex:p.items.map(it => { const last = itemPick(p, it)(lastFor(it.exId)), fromPlan = !!last && it.kgAt > Date.parse(last.date) && it.sets.some(s => s.kg != null);
       return {key:uid(), itemId:it.id, exId:it.exId, mode:it.mode, ssNext:!!it.ssNext, ...(fromPlan ? {fromPlan} : {}), rest:it.rest ?? S.settings.restSet, restAfter:it.restAfter ?? S.settings.restEx, note:it.note || '', pn:it.sets.length,
       sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, ...(Number.isFinite(s.bReps) ? {tBase:s.bReps} : {}), tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:startKg(it, j, last), done:false}))}; })};
   saveActive(); ui.showWorkout = true; ui.wMenu = null; audioUnlock(); requestWake(); render(); renderWorkout();
 }
 function newWorkoutEx(exId){
-  const ex = getEx(exId); const t = ex.mode === 'time'; const last = lastFor(exId);
+  const ex = getEx(exId); const t = ex.mode === 'time'; const last = matchView(lastFor(exId), {mode:t ? 'time' : 'reps', n:3, want:[]});
   return {key:uid(), itemId:null, exId, mode:t ? 'time' : 'reps', rest:defRest(exId), restAfter:S.settings.restEx, note:'',
     sets:Array.from({length:3}, (_, j) => ({tReps:null, tKg:null, tSec:null, reps:t ? null : (last && last.sets[j] ? last.sets[j].reps ?? 10 : 10), sec:t ? 30 : null, kg:last && last.sets[j] ? last.sets[j].kg ?? null : null, done:false}))};
 }
@@ -4040,7 +4060,8 @@ const ACT = {
     if (s.ctx === 'w'){
       const x = ACTIVE.ex.find(q => q.key === s.key); if (!x) return;
       const T = ACTIVE.timer; if (T && T.kind === 'work' && ACTIVE.ex[T.i] === x) ACTIVE.timer = null;   // odliczanie serii starego ćwiczenia nie może odhaczyć serii zamiennika
-      const last = lastFor(id); x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null; delete x.fromPlan;
+      x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null; delete x.fromPlan;
+      const last = cardPick(x)(lastFor(id));
       x.sets.forEach((q, j) => { if (q.done) return; q.kg = last && last.sets[j] ? last.sets[j].kg ?? null : null; if (t){ q.sec = q.sec ?? q.tSec ?? 30; } else { q.reps = q.reps ?? q.tReps ?? 10; } });
       saveActive(); sheets.pop(); renderSheet(); renderWorkout();
     } else {

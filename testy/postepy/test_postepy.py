@@ -196,6 +196,61 @@ przypadek('5b (E3-24): ćwiczenie dwa razy w planie: każda karta bierze swoje w
   ok(rada(1).includes('przy 90 kg'), 'rada drugiej karty: ' + rada(1));
 }""")
 
+przypadek('5d (przegląd): jedna pozycja 3×5, a ostatnio 3×10×60 i drugi raz 3×5×90: pola i rada z tych samych serii')(r"""() => {
+  const dzien = (id, d, r) => sess(id, d, E(BENCH, [60, 10], [60, 10], [60, 10]), E(BENCH, ...r.map(n => [90, n])));
+  hist(dzien('s1', 0, [5, 5, 5]));
+  plan(item(BENCH, [[5, null], [5, null], [5, null]])); startWorkoutFrom(S.plans[0]);
+  eq(ACTIVE.ex[0].sets.map(s => s.kg), [90, 90, 90], 'ciężary startowe');
+  ok(rada().includes('przy 90 kg') && rada().includes('92,5 kg') && !rada().includes('62,5'), 'rada: ' + rada());
+  const karta = document.querySelector('#workout .wex');
+  eq([...karta.querySelectorAll('.srow .tgt small')].map(e => e.textContent), ['ost. 90×5', 'ost. 90×5', 'ost. 90×5'], 'kolumna „ost.” z tych samych serii');
+  ok(karta.querySelector('.last').textContent.includes('wszystkie serie: 60×10, 60×10, 60×10, 90×5, 90×5, 90×5'), '„ostatnio” pokazuje oba wystąpienia: ' + karta.querySelector('.last').textContent);
+  eq(lastFor(BENCH).sets.length, 6, 'lastFor'); eq(progress(BENCH)[0].sets.length, 6, 'Postępy');
+  // historia rady (braki z rzędu) też z dopasowanych serii
+  ACTIVE = null; hist(dzien('a', 0, [4, 4, 3]), dzien('b', 7, [4, 4, 3]), dzien('c', 14, [4, 4, 3]));
+  startWorkoutFrom(S.plans[0]); ok(rada().includes('3 treningi z rzędu') && rada().includes('przy 90 kg'), 'braki: ' + rada());
+}""")
+
+przypadek('5e (przegląd): dwie pozycje w planie, drugie wystąpienie zrobione jako pierwsze: dopasowanie po seriach, nie po kolejności')(r"""() => {
+  hist(sess('s1', 0, E(BENCH, [90, 5], [90, 5]), E(BENCH, [60, 8])));
+  plan({...item(BENCH, [[8, null]]), id:'a'}, {...item(BENCH, [[5, null], [5, null]]), id:'b'}); startWorkoutFrom(S.plans[0]);
+  eq(ACTIVE.ex.map(x => x.sets.map(s => s.kg)), [[60], [90, 90]], 'ciężary startowe');
+  ok(rada(0).includes('przy 60 kg'), 'rada pierwszej karty: ' + rada(0));
+  ACT.wOpenCard({dataset:{i:'1', wk:ACTIVE.ex[1].key}});
+  ok(rada(1).includes('przy 90 kg'), 'rada drugiej karty: ' + rada(1));
+}""")
+
+przypadek('5f (przegląd): niepewne dopasowanie = pierwsze wystąpienie z zapisu')(r"""() => {
+  hist(sess('s1', 0, E(BENCH, [60, 10], [60, 10], [60, 10]), E(BENCH, [90, 5], [90, 5], [90, 5])));
+  plan(item(BENCH, [[5, null], [5, null], [5, null], [5, null]])); startWorkoutFrom(S.plans[0]);
+  eq(ACTIVE.ex[0].sets.map(s => s.kg), [60, 60, 60, null], 'jedna pozycja, żadna liczba serii nie pasuje');
+  ok(!rada().includes('90'), 'rada z tych samych serii: ' + rada());
+  ACTIVE = null; hist(sess('s1', 0, E(BENCH, [80, 8], [80, 8], [80, 8]), E(BENCH, [40, 8], [40, 8])));
+  plan({...item(BENCH, [[8, null], [8, null], [8, null], [8, null]]), id:'a'}, {...item(BENCH, [[8, null], [8, null], [8, null], [8, null], [8, null]]), id:'b'}); startWorkoutFrom(S.plans[0]);
+  eq(ACTIVE.ex.map(x => x.sets.map(s => s.kg)), [[80, 80, 80, null], [80, 80, 80, null, null]], 'dwie pozycje, żadna liczba serii nie pasuje');
+  // niedomknięte serie z planu i dorzucone lżejsze z kompletem: różnica powtórzeń do 3 to za mało, żeby wybrać późniejsze
+  ACTIVE = null; hist(sess('s1', 0, E(BENCH, [80, 6], [80, 6], [80, 5]), E(BENCH, [50, 8], [50, 8], [50, 8])));
+  plan(item(BENCH, [[8, null], [8, null], [8, null]])); startWorkoutFrom(S.plans[0]);
+  eq(ACTIVE.ex[0].sets.map(s => s.kg), [80, 80, 80], 'zostaje ciężar z pierwszego wystąpienia');
+  ok(rada().includes('przy 80 kg'), 'rada: ' + rada());
+}""")
+
+przypadek('5g (przegląd): dwie identyczne pozycje: rozstrzyga kolejność, także przy różnicy jednego powtórzenia')(r"""() => {
+  hist(sess('s1', 0, E(BENCH, [80, 8], [80, 8], [80, 8]), E(BENCH, [40, 8], [40, 8], [40, 7])));
+  plan({...item(BENCH, [[8, null], [8, null], [8, null]]), id:'a'}, {...item(BENCH, [[8, null], [8, null], [8, null]]), id:'b'}); startWorkoutFrom(S.plans[0]);
+  eq(ACTIVE.ex.map(x => x.sets.map(s => s.kg)), [[80, 80, 80], [40, 40, 40]], 'ciężary startowe');
+}""")
+
+przypadek('5h (przegląd): ćwiczenie dodane albo zamienione w treningu: pola zgodne z kolumną „ost.”')(r"""() => {
+  hist(sess('s1', 0, E(BENCH, [40, 12], [40, 12]), E(BENCH, [90, 5], [90, 5], [90, 5])));
+  const zgodne = co => { const k = document.querySelectorAll('#workout .wex')[0]; eq([...k.querySelectorAll('.srow .tgt small')].map(e => e.textContent.replace('ost. ', '').split('×')[0]), ACTIVE.ex[0].sets.map(s => String(s.kg)), co); };
+  plan(item(CURL, [[5, null], [5, null], [5, null]])); startWorkoutFrom(S.plans[0]);
+  ACTIVE.ex = [newWorkoutEx(BENCH)]; renderWorkout(); eq(ACTIVE.ex[0].sets.map(s => s.kg), [90, 90, 90], 'dodane: 3 serie'); zgodne('dodane');
+  ACTIVE = null; startWorkoutFrom(S.plans[0]);
+  openSheet({type:'swap', ctx:'w', key:ACTIVE.ex[0].key, exId:CURL}); ACT.swapDo({dataset:{id:BENCH}});
+  eq(ACTIVE.ex[0].sets.map(s => s.kg), [90, 90, 90], 'zamienione: cel 3×5'); zgodne('zamienione');
+}""")
+
 przypadek('5c: przerwany trening (1 z 3 serii) nie daje rady „spróbuj więcej” (lastFor oddaje n)')(r"""() => {
   hist(sess('s1', 0, {...E(BAR, [60, 10]), n:3}));
   plan(item(BAR, [[10, null], [10, null], [10, null]])); startWorkoutFrom(S.plans[0]);
