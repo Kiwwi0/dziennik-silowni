@@ -81,10 +81,12 @@ window.chmura = (docs = {}) => {
     }
     return {docs:list, empty:!list.length, metadata:meta};
   };
+  FB.deleteDoc = ref => __odmowa(ref.path, null) ? odm() : (__pisane.push({typ:'delete', path:ref.path}), delete __db[ref.path], Promise.resolve());
   FB.runTransaction = async (db, fn) => {
-    const pend = []; const r = await fn({get:async ref => snap(ref.path), set:(ref, d) => pend.push(['set', ref.path, d]), update:(ref, d) => pend.push(['update', ref.path, d])});
+    const pend = []; const r = await fn({get:async ref => snap(ref.path), set:(ref, d) => pend.push(['set', ref.path, d]), update:(ref, d) => pend.push(['update', ref.path, d]),
+      delete:ref => pend.push(['delete', ref.path, null])});
     if (pend.some(x => __odmowa(x[1], x[2]))) await odm();
-    pend.forEach(x => pisz(...x)); return r;
+    pend.forEach(x => { if (x[0] === 'delete'){ __pisane.push({typ:'delete', path:x[1]}); delete __db[x[1]]; } else pisz(...x); }); return r;
   };
 };
 window.jedzenie = (n, brand, o) => ({n, brand, u:'g', k:100, b:10, w:5, t:1, f:0, pg:150, po:'1 kubek', q:phraseKey(n), src:'user', at:1, ...o});
@@ -361,13 +363,11 @@ przypadek('E4-17: jednostka z opisu opakowania – liczy się pierwsza')(r"""() 
 }""")
 
 
-# ---- C5: wspólna baza i głosowanie ----
-przypadek('C5: klucze grup liczą się jak w regułach (te same wektory w testy-regul/regul.test.js)')(r'''async () => {
-  eq(await fixKey('w', {u:'g', k:150, b:12.5, w:60.1, t:6, f:0.3}), 'w_da190e86cbcc13202be307880530f51336ca7758195f7203c03e2bc20f4358d9', 'wartości w g');
-  eq(await fixKey('w', {u:'ml', k:42, b:0, w:10.6, t:0, f:0}), 'w_0a7f17d5cf2cecf3644b8f36274b733e8c75a9162bb5d581767a05ba33136344', 'wartości w ml');
-  eq(await fixKey('n', {n:'Skyr „naturalny”', brand:'Piątnica'}), 'n_b774a2c1411c0a5aa507ab11d4f0b2e89119c972bd266f39bfe570d51b0bc111', 'nazwa i marka');
-  eq(await fixKey('n', {n:'Jajko', brand:''}), 'n_e90b97aae5410f5136837437798ab2531157d96ebcb63acc621a10c8ddd299e2', 'bez marki');
+# ---- C5: wspólna baza i zgłoszenia poprawek ----
+przypadek('C5: zgłoszenie zawiera wartości zaokrąglone, bez porcji')(r'''() => {
   eq(fixData('w', {u:'g', k:150.4, b:12.54, w:'60.1', t:6, pg:50, po:'x'}), {u:'g', k:150, b:12.5, w:60.1, t:6, f:0}, 'zaokrąglone, bez porcji');
+  eq(fixData('n', {n:'  Skyr ', brand:'Piątnica ', k:1}), {n:'Skyr', brand:'Piątnica'}, 'nazwa i marka');
+  eq(repId('5900000000008', 'w', 't1'), '5900000000008_w_t1', 'id zgłoszenia jak w regułach');
 }''')
 
 przypadek('E4-16: sama porcja nie jest różnicą; wartości i nazwa – tak')(r'''() => {
@@ -400,46 +400,56 @@ przypadek('C5 baza: nowy produkt idzie z wpisem users i słowami; bez konta nic;
   sharedPut({...p, ean:'5900000000022'}, 'off'); await sleep(30);
   eq(__pisane.map(x => [x.path, 's' in x.data]), [['foods/5900000000022', false]], 'stare reguły');
   __pisane.length = 0; __odmowa = () => false; FOLDER = null; sharedPut({...p, ean:'5900000000039'}, 'off'); await sleep(30);
-  eq([__pisane.length, (await fixVote('5900000000008', 'w', p)).st], [0, 'err'], 'bez konta');
+  eq([__pisane.length, (await fixSend('5900000000008', 'w', p)).st], [0, 'err'], 'bez konta');
 }''')
 
-przypadek('C5 baza: głos urządzenia i konta, awans przy 2 bez zmiany porcji; drugi raz – odmowa', baza=True)(r'''async () => {
+przypadek('C5 baza: poprawka zgłasza się tylko po zaznaczeniu; zgłoszenie bez porcji nie zmienia produktu', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E, R = 'reports/' + E + '_w_t1'; chmura({[F]:jedzenie('Skyr', 'P')});
+  prod(E, {ean:E, n:'Skyr', brand:'P', k:100, b:10, w:5, t:1, pg:150, po:'1 kubek', src:'scan'});
+  openDietQty({meal:'sn', pid:E, day:dietToday()}); ACT.dqEditProd();
+  const cb = document.querySelector('#dp-rep'); ok(cb && !cb.checked, 'pole domyślnie odznaczone'); ok(okno().includes('Sprawdzi ją właściciel'), 'opis');
+  Object.assign(topSheet().f, {k:'110'}); ACT.dpSave(); await sleep(60);
+  eq(__pisane.filter(x => x.path.startsWith('reports/')).length, 0, 'bez zaznaczenia nic nie idzie'); eq(DIET.mine.find(p => p.id === E).k, 110, 'u mnie od razu');
+  openDietQty({meal:'sn', pid:E, day:dietToday()}); ACT.dqEditProd(); Object.assign(topSheet().f, {k:'120', pg:'999', po:'moje'}); topSheet().rep = true; ACT.dpSave(); await sleep(80);
+  ok(R in __db, 'zgłoszenie: ' + Object.keys(__db)); eq(Object.keys(__db[R]).sort(), ['at', 'b', 'ean', 'f', 'k', 'kind', 't', 'u', 'w'], 'bez porcji'); eq(__db[R].k, 120, 'moja wartość');
+  eq([__db[F].k, __db[F].pg], [100, 150], 'wspólna baza bez zmian'); ok(__pisane.some(x => x.path === 'users/u1'), 'wpis konta przed zgłoszeniem');
+}''')
+
+przypadek('C5 baza: karta „czeka na sprawdzenie”, bez ponownego zgłaszania tego samego; wycofanie', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E, R = 'reports/' + E + '_w_t1';
+  chmura({[F]:jedzenie('Skyr', 'P'), [R]:{ean:E, kind:'w', u:'g', k:110, b:10, w:5, t:1, f:0, at:1}}); LS.set('dz.userFid', 'u1:t1');
+  prod(E, {ean:E, n:'Skyr', brand:'P', k:110, b:10, w:5, t:1, src:'scan'});
+  openDietQty({meal:'sn', pid:E, day:dietToday()}); await fixLoad(E, true); fixPaint();
+  ok(okno().includes('Twoja poprawka czeka na sprawdzenie'), 'karta: ' + okno()); ok(!document.querySelector('#sheet [data-act="fixMine"]'), 'to samo czeka – bez „Zgłoś moje”');
+  ACT.fixWithdraw({dataset:{kind:'w'}}); await sleep(60);
+  ok(!(R in __db), 'wycofane'); ok(!okno().includes('czeka na sprawdzenie'), 'karta znika'); ok(document.querySelector('#sheet [data-act="fixMine"]'), 'można zgłosić ponownie');
+  LS.del('dz.userFid'); await fixLoad(E, true); ok(!__pisane.some(x => x.path === 'users/u1'), 'samo otwarcie produktu nie zapisuje konta');
+}''')
+
+przypadek('C5 baza: ekran „Zgłoszenia” tylko dla konta właściciela; zatwierdzenie zmienia produkt i usuwa zgłoszenie', baza=True)(r'''async () => {
+  const E = '5900000000008', F = 'foods/' + E, RW = E + '_w_t1', RN = E + '_n_t2';
+  chmura({[F]:jedzenie('Skyr', 'P'), ['reports/' + RW]:{ean:E, kind:'w', u:'g', k:120, b:10, w:5, t:1, f:0, at:1}, ['reports/' + RN]:{ean:E, kind:'n', n:'Skyr Naturalny', brand:'Piątnica', at:2}});
+  sheets.length = 0; openSheet({type:'settings'}); ok(!document.querySelector('#sheet [data-act="repOpen"]'), 'zwykłe konto bez przycisku');
+  ACT.repOpen(); ok(topSheet().type !== 'reports', 'zwykłe konto nie otwiera');
+  FOLDER = {id:OWNER_FID, name:'Admin'}; sheets.length = 0; openSheet({type:'settings'}); ok(document.querySelector('#sheet [data-act="repOpen"]'), 'właściciel ma przycisk');
+  ACT.repOpen(); await sleep(80);
+  ok(okno().includes('kcal: 100 → 120') && okno().includes('Skyr Naturalny'), 'lista: ' + okno());
+  ok(__zapytania.some(q => q.path === 'reports' && q.a.some(x => x.order === 'at') && q.a.some(x => x.limit === 50)), 'najstarsze, do 50');
+  __pisane.length = 0; eq(await repApprove(RW), true, 'zatwierdzone');
+  eq([__db[F].k, __db[F].pg, __db[F].po, __db[F].src], [120, 150, '1 kubek', 'user'], 'wartości z zgłoszenia, porcja i źródło bez zmian'); ok(__db[F].vf > 0, 'znacznik sprawdzenia');
+  ok(!(('reports/' + RW) in __db), 'zgłoszenie usunięte');
+  eq(Object.keys(__pisane.find(x => x.typ === 'update' && x.path === F).data).sort(), ['at', 'b', 'f', 'k', 't', 'u', 'vf', 'w'], 'tylko pola dozwolone w regułach');
+  eq(await repApprove(RN), true, 'nazwa'); eq([__db[F].n, __db[F].brand, __db[F].q], ['Skyr Naturalny', 'Piątnica', 'skyr naturalny'], 'nazwa z q'); ok(__db[F].s.includes('piatnica'), 'słowa');
+  sheets.length = 0; ok(srcLabel(fromShared(E, __db[F])) === 'Wspólna baza – sprawdzone', 'opis po zatwierdzeniu: ' + srcLabel(fromShared(E, __db[F])));
+  __db['reports/x_w_t1'] = {ean:'5900000000015', kind:'w', u:'g', k:1, b:0, w:0, t:0, f:0, at:3}; REP.items = [{id:'x_w_t1', ean:'5900000000015', kind:'w', food:null}];
+  eq(await repApprove('x_w_t1'), false, 'produktu nie ma – bez zmian');
+}''')
+
+przypadek('E4-16 baza: „Użyj wspólnych” nie rusza mojej porcji', baza=True)(r'''async () => {
   const E = '5900000000008', F = 'foods/' + E; chmura({[F]:jedzenie('Skyr', 'P')});
-  const moje = {...jedzenie('Skyr', 'P'), k:110, pg:999, po:'moje'};
-  eq(await fixVote(E, 'w', moje), {st:'voted', c:1}, 'pierwszy');
-  const klucz = await fixKey('w', fixData('w', moje));
-  eq(__pisane.map(x => x.path), ['users/u1', F + '/v2/w_u1', F + '/acc2/w_t1', F + '/fix2/' + klucz], 'zapisy');
-  eq(Object.keys(__db[F + '/fix2/' + klucz]).sort(), ['at', 'b', 'c', 'f', 'k', 't', 'u', 'w'], 'grupa bez porcji');
-  eq((await fixVote(E, 'w', moje)).st, 'dup', 'to urządzenie');
-  FB.uid = 'u2'; eq((await fixVote(E, 'w', moje)).st, 'dup', 'to konto na innym urządzeniu');
-  FOLDER = {id:'t2', name:'B'}; __pisane.length = 0; eq(await fixVote(E, 'w', moje), {st:'promoted', c:2}, 'drugie konto');
-  eq([__db[F].k, __db[F].pg, __db[F].po, __db[F].fw, __db[F].cw], [110, 150, '1 kubek', klucz, 2], 'awans, porcja bez zmian');
-  const u = __pisane.find(x => x.typ === 'update' && x.path === F); eq(Object.keys(u.data).sort(), ['at', 'b', 'cw', 'f', 'fw', 'k', 't', 'u', 'w'], 'tylko pola dozwolone w regułach');
-}''')
-
-przypadek('C5 baza: awans nazwy przelicza słowa; głos na istniejące zgłoszenie różniące się tylko wielkością liter', baza=True)(r'''async () => {
-  const E = '5900000000008', F = 'foods/' + E, g = {n:'Skyr Naturalny', brand:'Piątnica'}, k = await fixKey('n', g);
-  chmura({[F]:jedzenie('Skyr', 'P'), [F + '/fix2/' + k]:{...g, c:1, at:1}});
-  await fixLoad(E, true); eq(await fixVote(E, 'n', {n:'skyr naturalny', brand:'piatnica'}), {st:'promoted', c:2}, 'głos na istniejącą grupę');
-  eq([__db[F].n, __db[F].fn, __db[F].q], ['Skyr Naturalny', k, 'skyr naturalny'], 'nazwa z grupy'); ok(__db[F].s.includes('piatnica'), 'słowa');
-}''')
-
-przypadek('E4-03 baza: grupa z kluczem niezgodnym z treścią nie pokazuje się i nie dostaje głosu; kolejność po liczbie głosów', baza=True)(r'''async () => {
-  const E = '5900000000008', F = 'foods/' + E, dobra = fixData('w', {u:'g', k:120, b:10, w:5, t:1}), k = await fixKey('w', dobra);
-  const zla = await fixKey('w', fixData('w', {u:'g', k:130, b:10, w:5, t:1}));
-  chmura({[F]:jedzenie('Skyr', 'P'), [F + '/fix2/' + k]:{...dobra, c:1, at:1}, [F + '/fix2/' + zla]:{...dobra, k:999, c:7, at:1}});
-  const c = await fixLoad(E, true); eq(c.groups.map(g => g.key), [k], 'tylko zgodna grupa');
-  ok(__zapytania.some(q => q.path.endsWith('/fix2') && q.a.some(x => x.order === 'c' && x.dir === 'desc')), 'po liczbie głosów');
-  eq((await fixVote(E, 'w', fixData('w', {u:'g', k:130, b:10, w:5, t:1}))).st, 'bad', 'głos na podmienioną grupę');
-  eq(__pisane.filter(x => x.path.startsWith(F)).length, 0, 'bez zapisu');
-}''')
-
-przypadek('E4-16 baza: „Użyj wspólnych” nie rusza mojej porcji; karta pokazuje „1 z 2 potwierdzeń”', baza=True)(r'''async () => {
-  const E = '5900000000008', F = 'foods/' + E, g = fixData('w', {u:'g', k:120, b:10, w:5, t:1}), k = await fixKey('w', g);
-  chmura({[F]:jedzenie('Skyr', 'P'), [F + '/fix2/' + k]:{...g, c:1, at:1}});
   prod(E, {ean:E, n:'Skyr', brand:'P', k:90, b:10, w:5, t:1, pg:77, po:'moja łyżka', src:'scan'});
   openDietQty({meal:'sn', pid:E, day:dietToday()}); await fixLoad(E, true); fixPaint();
-  ok(okno().includes('1 z 2 potwierdzeń'), 'licznik: ' + okno());
+  ok(okno().includes('różnią się od wspólnej bazy'), 'karta różnic: ' + okno());
   ACT.fixUse(); const m = DIET.mine.find(p => p.id === E); eq([m.k, m.pg, m.po], [100, 77, 'moja łyżka'], 'wartości wspólne, porcja moja');
 }''')
 

@@ -2912,7 +2912,8 @@ const SHEETS = {
       <h3 class="h3">Zapis danych</h3>
       <p class="note">${store.mode === 'fire' ? `Plany i historia folderu „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się tylko w tej przeglądarce. Zrób kopię zapasową poniżej.'}</p>
       <h3 class="h3">Dane produktów</h3>
-      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie).</p>
+      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie). Twoja poprawka produktu działa od razu u ciebie, a zgłoszona do wspólnej bazy – po sprawdzeniu przez właściciela aplikacji.</p>
+      ${isOwnerAcc() ? '<h3 class="h3">Zgłoszenia poprawek</h3><p class="note">Poprawki wspólnej bazy zgłoszone przez użytkowników czekają na Twoje sprawdzenie.</p><div class="row"><button class="btn sm" data-act="repOpen">Pokaż zgłoszenia</button></div>' : ''}
       <h3 class="h3">Kopia zapasowa</h3>
       <div id="bk-box" class="stack">${backupBox(s)}</div>
       <div class="field"><label class="lbl" for="imp">Przywróć z kopii</label><textarea class="input" id="imp" placeholder="Wklej tutaj skopiowane dane"></textarea></div>
@@ -4780,11 +4781,19 @@ SHEETS.dietProd = s => {
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start">${fld('pg', 'Porcja (g/ml)', 'opcjonalnie')}<div class="field" style="flex:1.6;min-width:0"><label class="lbl" for="dp-po">Opis porcji</label><input class="input" id="dp-po" maxlength="40" data-bind="dp" data-f="po" value="${esc(f.po)}" placeholder="np. 1 jajko M" autocomplete="off"></div></div>
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start">${fld('pk', 'Opakowanie (g/ml)', 'opcjonalnie')}<p class="note" style="flex:1.6;min-width:0;margin:22px 0 0">Z etykiety; po skanie wpisuje się sama z Open Food Facts. Daje przycisk „Całe opakowanie”.</p></div>
     <p class="small" id="dp-warn" role="status" style="margin:0;color:var(--warn);font-weight:600"></p>
-    ${s.fixEan && sharedOn() ? `<label class="toggle"><input type="checkbox" id="dp-rep" data-bind="dpRep" ${s.rep !== false ? 'checked' : ''}>Zgłoś poprawkę do wspólnej bazy (anonimowo)</label>
-    <p class="muted small" style="margin:0">Zmieni wspólną bazę, gdy tę samą poprawkę potwierdzi drugie konto. Porcja zostaje tylko u Ciebie.</p>` : ''}
+    ${s.fixEan && sharedOn() && FOLDER ? `<label class="toggle"><input type="checkbox" id="dp-rep" data-bind="dpRep" ${s.rep === true ? 'checked' : ''}>Zgłoś poprawkę do wspólnej bazy</label>
+    <p class="muted small" style="margin:0">Sprawdzi ją właściciel aplikacji. Do tego czasu poprawka działa tylko u Ciebie. Porcja zostaje tylko u Ciebie.</p>` : ''}
     ${s.err ? `<p role="alert" style="margin:0;color:var(--bad);font-weight:600">${esc(s.err)}</p>` : ''}
     ${s.id && inMine(s.id) ? '<div class="row"><button class="btn danger sm" data-act="dpDelete">Usuń z moich produktów</button></div>' : ''}
     <div class="sheet-f"><button class="btn primary" data-act="dpSave">Zapisz produkt</button></div>`;
+};
+SHEETS.reports = () => {
+  let h = sheetHead('Zgłoszenia poprawek');
+  if (REP.busy) return h + '<p class="muted">Wczytuję…</p>';
+  if (REP.err) return h + `<p role="alert" style="color:var(--bad);font-weight:600">${esc(REP.err)}</p><div class="row"><button class="btn sm" data-act="repReload">Spróbuj ponownie</button></div>`;
+  if (!REP.items.length) return h + '<p class="muted">Brak zgłoszeń do sprawdzenia.</p>';
+  return h + `<p class="note">Pogrubione wartości różnią się od wspólnej bazy. „Zatwierdź” zmienia produkt dla wszystkich (porcja zostaje bez zmian).</p>`
+    + REP.items.map(repCard).join('') + (REP.items.length >= 50 ? '<p class="note">Pokazano 50 najstarszych – po ich sprawdzeniu pojawią się kolejne.</p>' : '');
 };
 SHEETS.dietMeals = s => {
   const n = DIET.meals.length;
@@ -4847,13 +4856,13 @@ var SCAN = null, scanSeq = 0;    // var: renderSheet woła scanStop() zanim ten 
 let sharedT = null, zxP = null;
 const sharedOn = () => !!FB.db;
 const ZX_URL = './lib/zxing-0.21.3.min.js';   // czytnik kodów z własnej strony (web/lib, plik z npm @zxing/library 0.21.3, licencja obok); numer wersji w nazwie
-const SHARED_META = new Map();   // ean → {typed, confirmed}: produkt wzięty ze wspólnej bazy; typed = wartości wpisane ręcznie przez jedną osobę, confirmed = awansowane głosami
+const SHARED_META = new Map();   // ean → {typed, confirmed, verified}: produkt wzięty ze wspólnej bazy; typed = wpisany ręcznie przez jedną osobę, confirmed = sprawdzony przez właściciela (vf) albo dawniej awansowany głosami, verified = vf
 const OFF_ALT = new Map();       // ean → wartości z Open Food Facts różne od niepotwierdzonych we wspólnej bazie (karta „Użyj tych”, E4-02)
 const OFF_PICKED = new Set();    // ean, dla którego wybrano „Użyj tych”: odczyt wspólnej bazy w tle nie nadpisuje już tych wartości
 // Pola src z bazy nie przenosimy na produkt: może je wpisać każdy (E4-04). „off” dostaje tylko to, co pobrało z Open Food Facts to urządzenie.
 function fromShared(ean, d){
   const p = cleanProd({id:ean, n:d.n, brand:d.brand, u:d.u, k:d.k, b:d.b, w:d.w, t:d.t, f:d.f, pg:d.pg, po:d.po, src:'scan', ean, fx:!!(d.fw || d.fn)});
-  if (p) SHARED_META.set(p.id, {typed:d.src === 'user' && !d.fw, confirmed:!!d.fw});
+  if (p) SHARED_META.set(p.id, {typed:d.src === 'user' && !d.fw && !d.vf, confirmed:!!(d.fw || d.vf), verified:!!d.vf});
   return p;
 }
 // kody nadawane w sklepie (towar na wagę, wypieki, marki własne): ten sam kod gdzie indziej to inny towar, więc nie szukamy go i nie zapisujemy we wspólnej bazie (E4-05)
@@ -4864,6 +4873,7 @@ function srcLabel(p){
   const fx = p.fx ? ', poprawione przez użytkowników' : '';
   if (p.off) return 'Dane: Open Food Facts (ODbL)' + fx;
   const m = inMine(p.id) ? null : SHARED_META.get(p.id);
+  if (m && m.verified) return 'Wspólna baza – sprawdzone';
   if (m && m.typed) return 'Wspólna baza – dodane przez użytkownika, niepotwierdzone';
   return m || p.fx ? 'Wspólna baza' + fx : '';
 }
@@ -4959,11 +4969,13 @@ function sharedSearch(){   // po początku nazwy (`q`, cała fraza) i po słowie
     if (SH.key === key){ SH.busy = false; const t = topSheet(); if (t && t.type === 'dietAdd') fillDietList(); }
   }, 350);
 }
-/* ---------- weryfikacja danych zeskanowanych produktów (część 2b) ---------- */
-// Poprawka wspólnej bazy foods/{ean}: dwa rodzaje, głosowane osobno – „w” (wartości odżywcze, bez porcji) i „n” (nazwa z marką). Jeden głos
-// na rodzaj na produkt z urządzenia (uid) i z konta (C5). Gdy tę samą wersję potwierdzą FIX_MIN głosy (więcej niż ma obecna), zastępuje dane w foods/{ean}.
-const FIX_MIN = 2;   // próg awansu – zmieniać razem z `g.c >= 2` w firestore.rules (promoW, promoN)
-const FIXC = new Map();   // ean → {shared: dokument foods/{ean} | false, groups:[{key, kind, c, …dane}], voted:{w, n}}
+/* ---------- zgłoszenia poprawek wspólnej bazy (C5) ---------- */
+// Poprawka w „Edytuj produkt” działa od razu tylko u autora (kopia w „Moich produktach”). Do wspólnej bazy idzie jako zgłoszenie
+// reports/{kod}_{w|n}_{konto} – „w” wartości odżywcze bez porcji, „n” nazwa z marką – i zmienia foods/{ean} dopiero po zatwierdzeniu
+// przez konto właściciela (ekran „Zgłoszenia”, SHEETS.reports). Jedno zgłoszenie danego rodzaju z konta na produkt; ponowne nadpisuje.
+const OWNER_FID = 'vt7bnb1nme6mtfywhsknme6m';   // konto „Admin” – zmieniać razem z ownerFid() w firestore.rules
+const isOwnerAcc = () => !!FOLDER && FOLDER.id === OWNER_FID && sharedOn();
+const FIXC = new Map();   // ean → {shared: dokument foods/{ean} | false, pending:{w, n}: moje zgłoszenie (dane) | null}
 const FIX_KINDS = ['w', 'n'];
 const FIX_LBL = {k:'kcal', b:'B', w:'W', t:'T', f:'błonnik', u:'jednostka'};
 const FIX_VALS = ['u', 'k', 'b', 'w', 't', 'f'];
@@ -4972,23 +4984,14 @@ function fixVal(k, o){   // wartość pola po zaokrągleniu porównawczym: kcal 
   if (k === 'u') return o.u === 'ml' ? 'ml' : 'g';
   return fixRound(o[k], k === 'k' ? 1 : 10);
 }
-function fixCanon(kind, p){   // „czy to ta sama wersja” po stronie aplikacji (nazwa bez wielkości liter i polskich znaków)
+function fixCanon(kind, p){   // „czy to ta sama wersja” (nazwa bez wielkości liter i polskich znaków)
   if (kind === 'n') return phraseKey(p.n) + '|' + phraseKey(p.brand);
   return JSON.stringify(FIX_VALS.map(k => fixVal(k, p)));
-}
-async function sha256hex(x){
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-// klucz grupy wynika z dokładnej treści – tak samo liczą go reguły (wKey, nKey w firestore.rules); wektory wzorcowe w obu testach
-async function fixKey(kind, d){
-  if (kind === 'n') return 'n_' + await sha256hex(await sha256hex(String(d.n || '')) + await sha256hex(String(d.brand || '')));
-  return 'w_' + await sha256hex([d.u, ...[d.k, d.b * 10, d.w * 10, d.t * 10, d.f * 10].map(x => String(Math.round(x)))].join('|'));
 }
 const fixData = (kind, p) => kind === 'n' ? {n:String(p.n || '').trim().slice(0, 80), brand:String(p.brand || '').trim().slice(0, 60)}
   : {u:p.u === 'ml' ? 'ml' : 'g', k:fixRound(p.k, 1), b:fixRound(p.b, 10), w:fixRound(p.w, 10), t:fixRound(p.t, 10), f:fixRound(p.f, 10)};
 const fixName = o => String(o.n || '') + (o.brand ? ' · ' + o.brand : '');
-function fixDiff(a, b){   // różnice mojej kopii (a) ze wspólną bazą (b): [{kind, field, mine, shared}]
+function fixDiff(a, b){   // różnice mojej kopii (a) ze wspólną bazą (b): [{kind, field, mine, shared}]; porcja jest osobista – nie liczy się
   const out = [];
   if (fixCanon('w', a) !== fixCanon('w', b))
     for (const k of ['k', 'b', 'w', 't', 'f', 'u']){ const x = fixVal(k, a), y = fixVal(k, b); if (x !== y) out.push({kind:'w', field:k, mine:x, shared:y}); }
@@ -4997,104 +5000,110 @@ function fixDiff(a, b){   // różnice mojej kopii (a) ze wspólną bazą (b): [
 }
 const fixShow = (k, v) => v == null || v === '' ? '–' : k === 'u' ? String(v) : fmtN(v);
 const fixLine = d => d.kind === 'n' ? `nazwa: „${d.mine}” · wspólna „${d.shared}”` : `${FIX_LBL[d.field]} ${fixShow(d.field, d.mine)} · wspólna ${fixShow(d.field, d.shared)}`;
-const fixBrief = (kind, g) => kind === 'n' ? 'nazwa: „' + fixName(g) + '”' : `${fmtN(g.k)} kcal · B ${fmtN(g.b)} · W ${fmtN(g.w)} · T ${fmtN(g.t)} · błonnik ${fmtN(g.f)} (na\u00a0100\u00a0${g.u})`;
-const fixHideKey = () => lsKey('fixHide');
-const fixHidden = () => { const k = fixHideKey(); const a = k ? LS.get(k, []) : []; return new Set(Array.isArray(a) ? a : []); };
-async function fixLoad(ean, force){   // stan poprawek produktu; null = nie wiadomo (brak sieci, brak logowania, tryb lokalny)
+const fixBrief = (kind, g) => kind === 'n' ? 'nazwa: „' + fixName(g) + '”' : `${fmtN(g.k)} kcal · B ${fmtN(g.b)} · W ${fmtN(g.w)} · T ${fmtN(g.t)} · błonnik ${fmtN(g.f)} (na 100 ${g.u})`;
+const repId = (ean, kind, fid) => `${ean}_${kind}_${fid}`;
+const userReady = () => !!(FB.uid && FOLDER) && LS.get(USER_KEY, '') === FB.uid + ':' + FOLDER.id;   // to urządzenie ma już wpis users/{uid}
+async function fixLoad(ean, force){   // stan wspólnej bazy i moich zgłoszeń; null = nie wiadomo (brak sieci, brak logowania, tryb lokalny)
   if (!sharedOn() || !FB.uid || !/^[0-9]{8,14}$/.test(ean || '') || storeEan(ean)) return null;
   if (!force && FIXC.has(ean)) return FIXC.get(ean);
   let r = null;
   try {
-    const [sn, gs, vw, vn] = await Promise.all([
-      FB.getDoc(FB.doc(FB.db, 'foods', ean)),
-      FB.getDocs(FB.query(FB.collection(FB.db, 'foods', ean, 'fix2'), FB.orderBy('c', 'desc'), FB.limit(10))),   // najpierw najczęściej potwierdzane (E4-04)
-      FB.getDoc(FB.doc(FB.db, 'foods', ean, 'v2', 'w_' + FB.uid)),
-      FB.getDoc(FB.doc(FB.db, 'foods', ean, 'v2', 'n_' + FB.uid))]);
-    if (!sn.metadata.fromCache && !gs.metadata.fromCache){   // odpowiedź z pamięci podręcznej (offline) nie mówi, jak jest naprawdę
-      // grupę, której klucz nie wynika z jej treści, pomijamy (E4-03)
-      const groups = await Promise.all(gs.docs.map(async d => { const g = {...d.data(), key:d.id, kind:d.id[0]}; return await fixKey(g.kind, g) === g.key ? g : null; }));
-      r = {shared:sn.exists() ? sn.data() : false, groups:groups.filter(Boolean), voted:{w:vw.exists(), n:vn.exists()}};
+    const sn = await FB.getDoc(FB.doc(FB.db, 'foods', ean));
+    if (!sn.metadata.fromCache){   // odpowiedź z pamięci podręcznej (offline) nie mówi, jak jest naprawdę
+      const pending = {w:null, n:null};
+      if (FOLDER && userReady()){   // moje zgłoszenia czyta tylko urządzenie z kontem; odmowa = nie wiadomo, karta bez nich
+        const rs = await Promise.allSettled(FIX_KINDS.map(k => FB.getDoc(FB.doc(FB.db, 'reports', repId(ean, k, FOLDER.id)))));
+        rs.forEach((x, i) => { if (x.status === 'fulfilled' && x.value.exists()) pending[FIX_KINDS[i]] = x.value.data(); });
+      }
+      r = {shared:sn.exists() ? sn.data() : false, pending};
     }
   } catch {}
   if (r){ FIXC.set(ean, r); if (r.shared && SCAN_CACHE.has(ean) && !OFF_PICKED.has(ean)){ const old = SCAN_CACHE.get(ean), nw = fromShared(ean, r.shared); if (nw && old && old.pk > 0) nw.pk = old.pk; SCAN_CACHE.set(ean, nw); } }
   else FIXC.delete(ean);
   return r;
 }
-async function fixVote(ean, kind, p, key0){   // → {st:'promoted'|'voted'|'dup'|'nofood'|'bad'|'err', c}
-  if (!sharedOn() || !FB.uid || !FOLDER || !FB.runTransaction) return {st:'err'};
-  const data = fixData(kind, p), at = Date.now(), fid = FOLDER.id;
-  let key = key0;
-  if (!key){   // jest już zgłoszenie tej samej wersji (np. nazwa różniąca się wielkością liter) – głos idzie na nie
-    const c = FIXC.get(ean), same = c && c.groups.find(g => g.kind === kind && fixCanon(kind, g) === fixCanon(kind, data));
-    key = same ? same.key : await fixKey(kind, data);
-  }
-  const foodRef = FB.doc(FB.db, 'foods', ean), fixRef = FB.doc(FB.db, 'foods', ean, 'fix2', key),
-    vRef = FB.doc(FB.db, 'foods', ean, 'v2', kind + '_' + FB.uid), aRef = FB.doc(FB.db, 'foods', ean, 'acc2', kind + '_' + fid);
-  const vote = async () => {
-    await withTimeout(sharedUser());
-    return FB.runTransaction(FB.db, async tx => {
-      const fs = await tx.get(foodRef), xs = await tx.get(fixRef), vs = await tx.get(vRef), as = await tx.get(aRef);
-      if (!fs.exists()) return {st:'nofood'};
-      if (vs.exists() || as.exists()) return {st:'dup'};
-      const food = fs.data(), g = xs.exists() ? xs.data() : data, c = (xs.exists() ? (g.c || 0) : 0) + 1;
-      if (await fixKey(kind, g) !== key) return {st:'bad'};   // treść grupy nie zgadza się z kluczem – nie dokładamy głosu (E4-03)
-      tx.set(vRef, {g:key}); tx.set(aRef, {g:key});
-      if (xs.exists()) tx.update(fixRef, {c, at}); else tx.set(fixRef, {...data, c, at});
-      const cur = String(food[kind === 'w' ? 'fw' : 'fn'] || '').length === 66 ? food[kind === 'w' ? 'cw' : 'cn'] : 1;   // dawne (anonimowe) awanse liczą się jak 1
-      if (c >= FIX_MIN && c > cur && fixCanon(kind, g) !== fixCanon(kind, food)){
-        tx.update(foodRef, kind === 'w'
-          ? {u:g.u, k:g.k, b:g.b, w:g.w, t:g.t, f:g.f, fw:key, cw:c, at}   // porcja jest osobista – awans jej nie zmienia
-          : {n:g.n, brand:g.brand, q:phraseKey(g.n).slice(0, 80), s:searchWords(g.n, g.brand), fn:key, cn:c, at});
-        return {st:'promoted', c};
-      }
-      return {st:'voted', c};
-    });
-  };
-  let r;
+async function fixSend(ean, kind, p){   // → {st:'sent'|'err'}
+  if (!sharedOn() || !FB.uid || !FOLDER) return {st:'err'};
+  const ref = FB.doc(FB.db, 'reports', repId(ean, kind, FOLDER.id)), data = {ean, kind, ...fixData(kind, p), at:Date.now()};
+  const send = async () => { await withTimeout(sharedUser()); await withTimeout(FB.setDoc(ref, data)); };
   try {
-    try { r = await vote(); }
-    catch (e){ if (!(e && e.code === 'permission-denied')) throw e; LS.del(USER_KEY); r = await vote(); }   // np. wpis users/{uid} zniknął z bazy
+    try { await send(); }
+    catch (e){ if (!(e && e.code === 'permission-denied')) throw e; LS.del(USER_KEY); await send(); }   // np. wpis users/{uid} zniknął z bazy
   } catch { return {st:'err'}; }
-  if (r.st !== 'nofood'){ sharedCache.clear(); await fixLoad(ean, true); }
-  return r;
+  return {st:'sent'};
 }
 function fixToast(res){
-  const r = ['promoted', 'voted', 'dup', 'bad', 'err'].map(st => res.find(x => x.st === st)).find(Boolean); if (!r) return;
-  toast(r.st === 'promoted' ? 'Wspólna baza poprawiona' : r.st === 'voted' ? (r.c < FIX_MIN ? `Zgłoszono anonimowo (${r.c} z ${FIX_MIN})` : 'Zgłoszono anonimowo')
-    : r.st === 'dup' ? 'Poprawka tego produktu była już zgłoszona z tego konta albo urządzenia'
-    : r.st === 'bad' ? 'To zgłoszenie jest uszkodzone – pominięto.' : 'Nie udało się zgłosić poprawki. Spróbuj później.');
+  if (!res.length) return;
+  toast(res.some(r => r.st === 'err') ? 'Nie udało się zgłosić poprawki. Spróbuj później.' : 'Zgłoszono – poprawka czeka na sprawdzenie.');
 }
 async function fixReport(ean, p, kinds){
-  const res = []; for (const k of kinds) res.push(await fixVote(ean, k, p));
-  fixToast(res); fixPaint();
+  const res = []; for (const k of kinds) res.push(await fixSend(ean, k, p));
+  fixToast(res); await fixLoad(ean, true); fixPaint();
 }
-async function fixAuto(rec){   // po zapisie osobistej poprawki: zgłoś rodzaje, które różnią się od wspólnej bazy
-  const c = await fixLoad(rec.ean); if (!c || !c.shared) return;
-  const kinds = [...new Set(fixDiff(rec, c.shared).map(d => d.kind))]; if (!kinds.length) return;
-  const todo = kinds.filter(k => !c.voted[k]);
-  if (todo.length) await fixReport(rec.ean, rec, todo); else fixToast([{st:'dup'}]);
+// zgłaszamy tylko rodzaje, które różnią się od wspólnej bazy i nie czekają już w tej samej postaci
+const fixTodo = (p, c) => [...new Set(fixDiff(p, c.shared).map(d => d.kind))].filter(k => !(c.pending[k] && fixCanon(k, c.pending[k]) === fixCanon(k, p)));
+async function fixAuto(rec){   // po zapisie osobistej poprawki z zaznaczonym „Zgłoś poprawkę”
+  const c = await fixLoad(rec.ean, true); if (!c || !c.shared) return;
+  const kinds = fixTodo(rec, c); if (kinds.length) await fixReport(rec.ean, rec, kinds);
 }
 function fixCardHTML(s){
   const p = s.pid && prodOf(s.pid); if (!p || !/^[0-9]{8,14}$/.test(p.ean || '') || !sharedOn()) return '';
   const c = FIXC.get(p.ean); if (!c || !c.shared) return '';
-  const hide = fixHidden(), diffs = inMine(p.id) ? fixDiff(p, c.shared) : [];
-  const grp = {};   // najwyżej jedna grupa na rodzaj: z największą liczbą głosów, różna od obecnej, nieukryta, bez mojego głosu
-  for (const k of FIX_KINDS)
-    grp[k] = c.voted[k] ? null : c.groups.filter(g => g.kind === k && fixCanon(k, g) !== fixCanon(k, c.shared) && !hide.has(p.ean + ':' + g.key)).sort((a, b) => b.c - a.c)[0] || null;
+  const diffs = inMine(p.id) ? fixDiff(p, c.shared) : [];
   let out = '';
   if (diffs.length){
-    const mineKinds = [...new Set(diffs.map(d => d.kind))];
-    const rep = mineKinds.filter(k => !c.voted[k] && !(grp[k] && fixCanon(k, grp[k]) === fixCanon(k, p)));   // zgłoszenie takie jak moje pokazuje karta niżej
+    const rep = fixTodo(p, c).length && FOLDER;
     out += `<div class="card fixcard"><p class="fx-l">Wspólna baza</p><p class="fx-h">Twoje dane różnią się od wspólnej bazy</p>
       <div>${diffs.slice(0, 5).map(d => `<p class="fx-v num">${esc(fixLine(d))}</p>`).join('')}${diffs.length > 5 ? `<p class="fx-v">…i ${diffs.length - 5} więcej</p>` : ''}</div>
-      <div class="row"><button class="btn sm" data-act="fixUse">Użyj wspólnych</button>${rep.length ? '<button class="btn sm" data-act="fixMine">Zgłoś moje</button>' : ''}</div></div>`;
+      <div class="row"><button class="btn sm" data-act="fixUse">Użyj wspólnych</button>${rep ? '<button class="btn sm" data-act="fixMine">Zgłoś moje</button>' : ''}</div></div>`;
   }
   for (const k of FIX_KINDS){
-    const g = grp[k]; if (!g) continue;
-    out += `<div class="card fixcard"><p class="fx-l">Wspólna baza</p><p class="fx-h">Zgłoszona poprawka · ${g.c} z ${FIX_MIN} potwierdzeń</p><p class="fx-v num">${esc(fixBrief(k, g))}</p>
-      <div class="row"><button class="btn sm" data-act="fixConfirm" data-kind="${k}" data-key="${esc(g.key)}">Zgodne z moją etykietą</button><button class="btn sm" data-act="fixHide" data-key="${esc(g.key)}">Ukryj</button></div></div>`;
+    const g = c.pending[k]; if (!g) continue;
+    out += `<div class="card fixcard"><p class="fx-l">Wspólna baza</p><p class="fx-h">Twoja poprawka czeka na sprawdzenie</p><p class="fx-v num">${esc(fixBrief(k, g))}</p>
+      <div class="row"><button class="btn sm" data-act="fixWithdraw" data-kind="${k}">Wycofaj</button></div></div>`;
   }
   return out;
+}
+// Ekran „Zgłoszenia” (tylko konto właściciela): lista do 50 zgłoszeń, najstarsze pierwsze, z obecnymi danymi produktu.
+const REP = {busy:false, err:'', items:[]};
+async function repLoad(){
+  if (!isOwnerAcc()) return;
+  REP.busy = true; REP.err = ''; renderSheet();
+  try {
+    await withTimeout(sharedUser());
+    const qs = await withTimeout(FB.getDocs(FB.query(FB.collection(FB.db, 'reports'), FB.orderBy('at'), FB.limit(50))));
+    const eans = [...new Set(qs.docs.map(d => d.data().ean))], foods = new Map();
+    await Promise.all(eans.map(async e => { const f = await FB.getDoc(FB.doc(FB.db, 'foods', e)); foods.set(e, f.exists() ? f.data() : null); }));
+    REP.items = qs.docs.map(d => ({id:d.id, ...d.data(), food:foods.get(d.data().ean)}));
+  } catch { REP.err = 'Nie udało się wczytać zgłoszeń. Sprawdź internet i spróbuj ponownie.'; }
+  REP.busy = false; renderSheet();
+}
+function repCard(x){
+  const f = x.food;
+  const head = `<p class="fx-l num">${esc(x.ean)}</p><p class="fx-h">${esc(f ? fixName(f) : 'Produktu nie ma już w bazie')}</p>`;
+  let body = '';
+  if (f && x.kind === 'n') body = `<p class="fx-v">Nazwa: „${esc(fixName(f))}” → „${esc(fixName(x))}”</p>`;
+  else if (f) body = ['k', 'b', 'w', 't', 'f', 'u'].map(k => { const a = fixVal(k, f), b = fixVal(k, x);
+    return `<p class="fx-v num"${a !== b ? ' style="font-weight:700"' : ''}>${FIX_LBL[k]}: ${esc(fixShow(k, a))} → ${esc(fixShow(k, b))}</p>`; }).join('');
+  return `<div class="card fixcard">${head}${body}<div class="row">${f ? `<button class="btn sm primary" data-act="repOk" data-id="${esc(x.id)}">Zatwierdź</button>` : ''}<button class="btn sm" data-act="repNo" data-id="${esc(x.id)}">Odrzuć</button></div></div>`;
+}
+async function repApprove(id){   // → true / false; zmiana produktu i usunięcie zgłoszenia w jednej transakcji
+  const x = REP.items.find(i => i.id === id); if (!x || !isOwnerAcc()) return false;
+  const fRef = FB.doc(FB.db, 'foods', x.ean), rRef = FB.doc(FB.db, 'reports', id), at = Date.now();
+  try {
+    await withTimeout(sharedUser());
+    await withTimeout(FB.runTransaction(FB.db, async tx => {
+      const fs = await tx.get(fRef), rs = await tx.get(rRef);
+      if (!fs.exists() || !rs.exists()) throw new Error('brak');
+      const d = rs.data();
+      tx.update(fRef, d.kind === 'n'
+        ? {n:d.n, brand:d.brand, q:phraseKey(d.n).slice(0, 80), s:searchWords(d.n, d.brand), vf:at, at}
+        : {u:d.u, k:d.k, b:d.b, w:d.w, t:d.t, f:d.f, vf:at, at});   // porcja, źródło i kod zostają
+      tx.delete(rRef);
+    }));
+  } catch { return false; }
+  sharedCache.clear(); FIXC.delete(x.ean); SCAN_CACHE.delete(x.ean);
+  return true;
 }
 // Open Food Facts a produkt ze wspólnej bazy (tylko niepotwierdzony głosami): porównujemy kalorie i makro (błonnik, gdy OFF go podaje)
 function offAlt(c, o){
@@ -5353,7 +5362,7 @@ Object.assign(ACT, {
   },
   dqEditProd(){
     const s = topSheet(), p = prodOf(s.pid); if (!p) return;
-    openSheet({type:'dietProd', id:p.id, scan:p.src === 'scan', off:!!p.off, fx:!!p.fx, fixEan:/^[0-9]{8,14}$/.test(p.ean || '') && !storeEan(p.ean) ? p.ean : '', rep:true, f:{n:p.n, brand:p.brand, u:p.u, k:fmtN(p.k), b:fmtN(p.b), w:fmtN(p.w), t:fmtN(p.t), f:fmtN(p.f), pg:p.pg ? fmtN(p.pg) : '', po:p.po, pk:p.pk ? fmtN(p.pk) : ''}});
+    openSheet({type:'dietProd', id:p.id, scan:p.src === 'scan', off:!!p.off, fx:!!p.fx, fixEan:/^[0-9]{8,14}$/.test(p.ean || '') && !storeEan(p.ean) ? p.ean : '', rep:false, f:{n:p.n, brand:p.brand, u:p.u, k:fmtN(p.k), b:fmtN(p.b), w:fmtN(p.w), t:fmtN(p.t), f:fmtN(p.f), pg:p.pg ? fmtN(p.pg) : '', po:p.po, pk:p.pk ? fmtN(p.pk) : ''}});
   },
   dqSave(){
     const s = topSheet(), g = s.g, key = sDay(s), qm = s.mode === 'q' && !!s.base.pg;
@@ -5420,22 +5429,36 @@ Object.assign(ACT, {
     const sh = c.shared, d = fixDiff(m, sh);
     if (d.some(x => x.kind === 'w')){ Object.assign(m, {u:sh.u === 'ml' ? 'ml' : 'g', k:r1(sh.k), b:r1(sh.b), w:r1(sh.w), t:r1(sh.t), f:r1(sh.f || 0)}); delete m.off; }   // porcja zostaje moja
     if (d.some(x => x.kind === 'n')) Object.assign(m, {n:String(sh.n), brand:String(sh.brand || '')});
-    if (sh.fw || sh.fn) m.fx = true; else delete m.fx;
+    if (sh.fw || sh.fn) m.fx = true; else delete m.fx;   // dawny ślad awansu głosami
     persistDiet({put:[m.id]}); renderSheet(); toast('Użyto wartości ze wspólnej bazy.');
   },
   fixMine(){
     const s = topSheet(), p = prodOf(s.pid), c = p && FIXC.get(p.ean); if (!p || !c || !c.shared || !inMine(p.id)) return;
-    const kinds = [...new Set(fixDiff(p, c.shared).map(d => d.kind))].filter(k => !c.voted[k]);
+    const kinds = fixTodo(p, c);
     if (kinds.length) fixReport(p.ean, p, kinds);
   },
-  fixConfirm(el){
-    const s = topSheet(), p = prodOf(s.pid), c = p && FIXC.get(p.ean), kind = el.dataset.kind, g = c && c.groups.find(x => x.key === el.dataset.key);
-    if (!g || !FIX_KINDS.includes(kind)) return;
-    fixVote(p.ean, kind, g, g.key).then(r => { fixToast([r]); fixPaint(); });
+  fixWithdraw(el){
+    const s = topSheet(), p = prodOf(s.pid), kind = el.dataset.kind; if (!p || !FOLDER || !FIX_KINDS.includes(kind)) return;
+    withTimeout(FB.deleteDoc(FB.doc(FB.db, 'reports', repId(p.ean, kind, FOLDER.id))))
+      .then(() => { toast('Zgłoszenie wycofane.'); return fixLoad(p.ean, true); }, () => toast('Nie udało się wycofać zgłoszenia. Spróbuj później.'))
+      .then(() => fixPaint());
   },
-  fixHide(el){
-    const s = topSheet(), p = prodOf(s.pid), k = fixHideKey(); if (!p || !k) return;
-    const h = fixHidden(); h.add(p.ean + ':' + el.dataset.key); LS.set(k, [...h].slice(-200)); fixPaint();
+  repOpen(){ if (!isOwnerAcc()) return; REP.items = []; openSheet({type:'reports'}); repLoad(); },
+  repReload(){ repLoad(); },
+  repOk(el){
+    const id = el.dataset.id; el.disabled = true;
+    repApprove(id).then(ok => {
+      if (ok){ REP.items = REP.items.filter(i => i.id !== id); toast('Wspólna baza poprawiona.'); renderSheet(); }
+      else { toast('Nie udało się zatwierdzić. Lista zostanie odświeżona.'); repLoad(); }
+    });
+  },
+  repNo(el){
+    const id = el.dataset.id, x = REP.items.find(i => i.id === id); if (!x) return;
+    confirmBox('Odrzucić zgłoszenie?', 'Zgłoszenie zniknie, a wspólna baza zostanie bez zmian.', 'Odrzuć', () => {
+      withTimeout(sharedUser()).then(() => withTimeout(FB.deleteDoc(FB.doc(FB.db, 'reports', id))))
+        .then(() => { REP.items = REP.items.filter(i => i.id !== id); toast('Zgłoszenie odrzucone.'); renderSheet(); },
+          () => { toast('Nie udało się odrzucić. Spróbuj ponownie.'); repLoad(); });
+    });
   },
   dpUnit(el){ const s = topSheet(); s.f.u = el.dataset.u; $$('[data-act="dpUnit"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.u === s.f.u))); },
   dpSave(){
@@ -5460,7 +5483,7 @@ Object.assign(ACT, {
     const i = DIET.mine.findIndex(x => x.id === rec.id);
     if (i >= 0) DIET.mine[i] = rec; else DIET.mine.push(rec);
     persistDiet({put:[rec.id]});
-    if (s.fixEan && s.rep !== false && sharedOn() && rec.ean === s.fixEan) fixAuto(rec);   // osobista poprawka + anonimowe zgłoszenie do wspólnej bazy
+    if (s.fixEan && s.rep === true && sharedOn() && rec.ean === s.fixEan) fixAuto(rec);   // osobista poprawka + (po zaznaczeniu) zgłoszenie do sprawdzenia przez właściciela
     if ((s.meal || s.toTpl) && !s.id){ sheets.pop(); openDietQty({meal:s.meal, pid:rec.id, day:sDay(s), toTpl:!!s.toTpl, viaScan:!!s.viaScan}); toast('Zapisano produkt.'); }
     else { sheets.pop(); renderSheet(); render(); toast('Zapisano produkt.'); }
   },

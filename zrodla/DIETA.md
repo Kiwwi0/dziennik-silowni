@@ -16,7 +16,7 @@ Po każdej części: build_web, test (jasny i ciemny, 390 px), commit, push, kr�
      ★ na górze, potem najczęściej / ostatnio używane.
 - Poprawki produktu (wartości, nazwa) są osobiste: zapisują się w „Moich produktach” i mają pierwszeństwo
   przed bazą ogólną. Bazy ogólnej użytkownik nie edytuje (wyjątek: zeskanowane produkty w `foods/` – poprawka wartości odżywczych
-  albo nazwy trafia tam dopiero po potwierdzeniu z 2 różnych kont i urządzeń, patrz część 2b i „C5 – stan”; porcja jest osobista).
+  albo nazwy trafia tam dopiero po zatwierdzeniu zgłoszenia przez konto właściciela, patrz „C5 – stan”; porcja jest osobista).
 - Wartości produktów zawsze **na 100 g** (płyny: na 100 ml), węglowodany **bez błonnika** (jak na polskich etykietach).
 - Wpis w dzienniku zapisuje **kopię** nazwy i wyliczonych makro (kcal, B, W, T) – późniejsza zmiana produktu
   nie zmienia historii.
@@ -196,7 +196,7 @@ Sprawdź też, że pozostałe 4 zakładki wyglądają jak przed zmianą.
 - Znaleziony produkt → `dietQty`; po dodaniu trafia do `mine` (`src:'scan'`, `ean`) i – jeśli nie ma go we wspólnej bazie – do `foods/{ean}`.
 - Wspólna baza `foods/{ean}`: `{n, brand, u, k, b, w, t, f, pg, po, q:nazwa bez polskich znaków małymi literami, s:słowa do szukania, src:'off'|'user', at}` –
   **bez** informacji, kto dodał. Reguły: `get` dla każdego; `list` z limitem ≤ 30; tworzy tylko urządzenie z kontem (C5; wcześniej każdy `signedIn()`),
-  bez usuwania, zmiana tylko jako awans poprawki albo jednorazowe dopisanie `s`; id = 8–14 cyfr, walidacja pól i zakresów jak w części 1.
+  bez usuwania, zmiana tylko przez konto właściciela (zatwierdzenie zgłoszenia, znacznik `vf`) albo jednorazowe dopisanie `s`; id = 8–14 cyfr, walidacja pól i zakresów jak w części 1.
 - Wyszukiwarka w `dietAdd` pokazuje też pasujące produkty ze wspólnej bazy (po początku nazwy **i po dowolnym słowie** nazwy lub marki, z opóźnieniem po wpisywaniu).
 - Atrybucja: przy produktach z OFF dopisek „Dane: Open Food Facts (ODbL)”; to samo w ustawieniach.
 - Service worker (`build_web.py`): nie zapisuje odpowiedzi z openfoodfacts.org w pamięci podręcznej.
@@ -218,8 +218,8 @@ Sprawdź też, że pozostałe 4 zakładki wyglądają jak przed zmianą.
 
 ## CZĘŚĆ 2b – weryfikacja danych zeskanowanych produktów (plan z listopada 2026, budowa w osobnym czacie)
 
-> **C5 (grudzień 2026) zastępuje** opisane niżej „Zmiany w danych”, „Reguły”, próg i liczniki („3 osoby”, „1 z 3”) – aktualny stan jest w sekcji
-> „C5 – stan” na końcu tej części, a plan w `zrodla/plany/C5-wspolna-baza.md`.
+> **C5 (grudzień 2026) zastępuje całe głosowanie opisane niżej** (grupy, głosy, próg, liczniki, karty „1 z 3”) zgłoszeniami sprawdzanymi
+> przez właściciela – aktualny stan jest w sekcji „C5 – stan” na końcu tej części, a plan (wersja 2) w `zrodla/plany/C5-wspolna-baza.md`.
 
 ### Problem
 Dane produktu z Open Food Facts (OFF) i ze wspólnej bazy `foods/` czasem różnią się od etykiety (nazwa, drobne różnice w wartościach).
@@ -355,21 +355,30 @@ Aplikacja działa w całości w przeglądarce (bez serwera), więc źródło mus
   w „Moich”, komunikat „Kod sklepowy”. Open Food Facts jest nadal pytane.
 - **Jednostka z OFF:** gdy opis opakowania ma gramy i mililitry, liczy się pierwsza.
 
-#### C5 – stan (grudzień 2026, uszczelnienie wspólnej bazy; plan `zrodla/plany/C5-wspolna-baza.md`)
-- **Konto przy zapisie:** do `foods/` i głosowania pisze tylko urządzenie z kontem. Przed zapisem aplikacja wysyła `users/{uid} = {fid}`
+#### C5 – stan (grudzień 2026, uszczelnienie wspólnej bazy; plan `zrodla/plany/C5-wspolna-baza.md`, wersja 2)
+- **Decyzja Kamila (4.12.2026):** poprawka produktu działa od razu tylko u autora; do wspólnej bazy idzie dopiero po zatwierdzeniu przez konto
+  właściciela. Głosowania nie ma (wersja 1 planu z głosami od 2 kont nie została wdrożona).
+- **Konto przy zapisie:** do `foods/` i `reports/` pisze tylko urządzenie z kontem. Przed zapisem aplikacja wysyła `users/{uid} = {fid}`
   (`sharedUser`, pamiętane w localStorage `dz.userFid`), reguły sprawdzają członkostwo (`member()`). Logowania i PIN-u to nie zmienia.
-  Konto nadal może założyć każdy – to podnosi próg, ale nie zatrzyma kogoś, kto założy dwa konta na dwóch urządzeniach.
-- **Głosowanie:** `foods/{ean}/fix2/{klucz}` (grupa), `v2/{rodzaj_uid}` i `acc2/{rodzaj_fid}` (głos urządzenia i konta, oba w jednej transakcji).
-  Klucz grupy wynika z treści (`fixKey` w aplikacji = `wKey`/`nKey` w regułach, wspólne wektory w obu testach); grupa z niezgodnym kluczem
-  jest pomijana. Próg 2. Porcja nie jest głosowana, awans i „Użyj wspólnych” jej nie ruszają. Stare `fix`/`v` są tylko do odczytu i nieużywane.
+- **Zgłoszenia:** `reports/{kod}_{w|n}_{konto}` – `w`: `{ean, kind, u, k, b, w, t, f, at}` (bez porcji), `n`: `{ean, kind, n, brand, at}`. Jedno zgłoszenie
+  danego rodzaju z konta na produkt, ponowne nadpisuje. W formularzu „Edytuj produkt” pole „Zgłoś poprawkę do wspólnej bazy” jest **domyślnie
+  odznaczone** (`s.rep === true`); po zapisie z zaznaczeniem `fixAuto` → `fixSend` dla rodzajów różnych od bazy. W oknie ilości karta
+  „Twoja poprawka czeka na sprawdzenie” z „Wycofaj” (`fixWithdraw`); własne zgłoszenia czyta tylko urządzenie, które ma już wpis `users`
+  (`userReady`), więc samo otwarcie produktu niczego nie zapisuje. Karta „Twoje dane różnią się…” z „Użyj wspólnych” i „Zgłoś moje” zostaje.
+- **Właściciel:** stała `OWNER_FID` (app.html) = `ownerFid()` (firestore.rules) – konto „Admin”. W Ustawieniach tego konta sekcja „Zgłoszenia
+  poprawek” → arkusz `reports` (`repLoad`: do 50 najstarszych + obecne dane produktów, różnice pogrubione). „Zatwierdź” (`repApprove`) =
+  transakcja: zmiana `foods/{ean}` (wartości albo nazwa z `q`, `s`) ze znacznikiem `vf` i usunięcie zgłoszenia; „Odrzuć” usuwa zgłoszenie.
+  Porcja, `src` i dawne `fw/fn/cw/cn` zostają. Produkt z `vf` ma opis „Wspólna baza – sprawdzone” i nie dostaje karty „Open Food Facts podaje inne”.
 - **Wyszukiwanie po słowie:** pole `s` (całe słowa i ich początki, do 100 pozycji; `searchWords`). Dwa zapytania (po początku `q` i `array-contains`),
-  a o tym, co się pokaże, decyduje faktyczna nazwa i marka (filtr listy w `fillDietList`; osobnej funkcji `matchWords` z planu nie ma).
-  Produktom sprzed C5 `s` dopisuje `sharedBackfill` (raz na urządzenie, przy pierwszym szukaniu; znacznik `dz.sBack` dopiero, gdy nic nie przepadło).
-- **Reguły:** trzy osobne `allow update` w `foods/{ean}` (dopisanie `s`, awans wartości, awans nazwy). Testy emulatora: `testy-regul/regul.test.js`.
+  a o tym, co się pokaże, decyduje faktyczna nazwa i marka (filtr listy w `fillDietList`). Produktom sprzed C5 `s` dopisuje `sharedBackfill`
+  (raz na urządzenie, przy pierwszym szukaniu; znacznik `dz.sBack` dopiero, gdy nic nie przepadło).
+- **Reguły:** w `foods/{ean}` dwie osobne `allow update` (dopisanie `s` przez członka, `ownerEdit` właściciela); `reports/{id}`: zapis przez członka
+  pod własnym kontem, odczyt i usunięcie – autor albo właściciel, lista – tylko właściciel (limit 50). Stare `fix`/`v` są tylko do odczytu i nieużywane.
+  Testy emulatora: `testy-regul/regul.test.js`.
 - **Wdrożenie:** najpierw strona (scalenie), po zielonym „Strona siłownia” dopiero zatwierdzenie reguł w środowisku „produkcja”. Nowa strona na starych
-  regułach: nowy produkt idzie bez `s`, głosowanie odmawia z komunikatem. Stara strona na nowych regułach: skan, szukanie i dziennik działają,
-  nowe produkty i zgłoszenia nie trafiają do wspólnej bazy do odświeżenia strony.
-- **Niesprawdzone w sesji:** prawdziwa baza i dwa prawdziwe konta na dwóch urządzeniach, `sharedBackfill` na prawdziwych danych.
+  regułach: nowy produkt idzie bez `s`, zgłoszenie i ekran „Zgłoszenia” odmawiają z komunikatem. Stara strona na nowych regułach: skan, szukanie
+  i dziennik działają, nowe produkty i stare głosowanie nie zapisują się we wspólnej bazie do odświeżenia strony.
+- **Niesprawdzone w sesji:** prawdziwa baza (zgłoszenie z jednego konta i zatwierdzenie na koncie „Admin”), `sharedBackfill` na prawdziwych danych.
 
 ## CZĘŚĆ 3 – dodatki do diety (plan ustalony z Kamilem 9.11.2026, budowa w osobnych czatach)
 Pięć etapów, **w tej kolejności, każdy osobno**: zbudować → przetestować → wdrożyć → dopisać „Stan etapu 3.x (zbudowane)” pod jego planem.
