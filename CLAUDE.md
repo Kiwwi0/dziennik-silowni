@@ -67,6 +67,12 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   Cele (B7): `wkGoal` (`WK_TARGET`, ok. 10 serii tygodniowo; części klatki i barków po połowie `WK_PART`); partie z `f < 1` tylko informacyjnie (`wkExtra`).
   Gotowe programy (`TEMPLATES`) przy treningach = liczbie dni muszą mieć odznakę, zero braków, zero zmian kolejności i dzień ≤ 25 serii (test B7-2;
   przegląd liczb: `testy/ocena/analiza_szablonow.py`). Kolejność: zgłaszamy tylko wyraźne zamiany (`ordBefore`).
+- Test logiki Postępów i podsumowania (D1): `python3 testy/postepy/test_postepy.py` po `build.py` (Chromium, sztuczne dane); rusza w `test.yml`.
+  Zmiana w `sessEx`, `repStats`, `progress`, `progTempo`, `lastFor`/`occView`, `newRecords`, `cmpLast` albo liczbach w Postępach i podsumowaniu = przypadek tam.
+  Zasady: ćwiczenie wpisane w treningu kilka razy liczy się razem (`sessEx`; przy dwóch pozycjach w planie karta bierze swoje wystąpienie – `occView`);
+  szacowane maksimum tylko z serii do `E1_MAX_REPS` powtórzeń (1 powt. = ciężar); sprzęt „Masa ciała” bez szacunku i objętości (kg = dodatkowe obciążenie, masy ciała nie doliczamy);
+  serie na powtórzenia i na czas osobno (rodzaj z ostatniego treningu); zastój po `STALL_N` treningach i `STALL_DAYS` dniach bez poprawy; podsumowanie porównuje tą samą miarą co Postępy,
+  a rekord ciężaru i rekord powtórzeń przy ciężarze są osobne.
 - Test logiki diety (C1): `python3 testy/dieta/test_dieta.py` po `build.py` (Chromium, sztuczne dane; przypadki „baza” na sztucznym Firebase
   z testu dymnego); rusza w `test.yml`. Zmiana w przeliczaniu wpisów (`qtyMacro`, `p100`), celach dnia (`goalsFor`, `stampGoal`, `restampGoals`),
   zapisie i błędach diety (`flushDiet`, `dietClose`, nasłuchy), ekranie dodawania i tygodniu albo skanerze i wspólnej bazie (`scanResolve`,
@@ -116,7 +122,7 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 3. **Biblioteka ćwiczeń** – `EX`/`EXMAP` (z `dist/exercises.json`; `build_data.py` buduje go z `content/*.txt`, wymaga free-exercise-db),
    `allEx`, `filterEx`, `vExercises`, `fillExList`, `SHEETS.ex/custom`, filmy YouTube (`YT_SRC`, `YTV`, `ytMount`, `ytFigure`…),
    zapasowe animacje (`src/anim.js`, `src/anim_ex.js`, `animMount`…); ACT `exOpen`, `exInfo`, `custom*`, `yt*`.
-4. **Historia i analiza** – `vHistory`, `sessRow`, `progress`, wykresy (`CHARTS`, `chartCard`, `drawChart`), `calendarCard`, `weekStreak`,
+4. **Historia i analiza** – `vHistory`, `sessRow`, `sessEx`, `repStats`, `progress`, `progTempo`, `newRecords`, `cmpLast`, wykresy (`CHARTS`, `chartCard`, `drawChart`), `calendarCard`, `weekStreak`,
    mapa tygodnia (`WK_GROUPS`, `WK_TARGET`, `perWeek`, `freqSeg`, `weekStats`, `wkHeat`, `wkSuggest`, `weekCard`, `vWeek`),
    `SHEETS.session`; ACT `hist`, `calNav`, `sessOpen`, `sessDel`, `wkMore`, `setFreq`.
 5. **Ustawienia i dane** – `applyTheme` (skrypt na początku), `SHEETS.settings/folders`, ACT `setTheme`, `setStep`, `folder*`,
