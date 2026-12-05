@@ -5914,6 +5914,7 @@ function syncMeals(){ MEALS.length = 0; DIET.meals.forEach(m => MEALS.push([m.id
 const DLIM = {k:900, mac:100, sum:105, qty:5000, gk:10000, gmac:1000};
 const DIET_WINDOW = 60;   // tyle ostatnich dni wczytujemy z bazy (nie cofamy się dalej, żeby nie nadpisać nie wczytanego dnia)
 const r1 = v => Math.round(v * 10) / 10;
+const r3 = v => Math.round(v * 1000) / 1000;   // musi być przed `let DAYS = normalizeDays(...)` – cleanEntry woła je przy starcie strony
 const clampN = (v, lo, hi) => { v = +v; return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo; };
 const dayKeyOk = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
 const keyToDate = k => new Date(k + 'T12:00:00');
@@ -6299,7 +6300,6 @@ function ensureMine(p){
   return m;
 }
 const macroFor = (p, g) => ({k:r1(p.k * g / 100), b:r1(p.b * g / 100), w:r1(p.w * g / 100), t:r1(p.t * g / 100)});
-const r3 = v => Math.round(v * 1000) / 1000;
 const per100 = p => ({k:r3(p.k), b:r3(p.b), w:r3(p.w), t:r3(p.t)});   // kopia wartości produktu trzymana we wpisie (E4-07)
 const mineSort = (a, b) => (b.star - a.star) || (b.uses - a.uses) || (b.last - a.last) || a.n.localeCompare(b.n, 'pl');
 const sumOf = list => list.reduce((a, e) => ({k:a.k + e.k, b:a.b + e.b, w:a.w + e.w, t:a.t + e.t}), {k:0, b:0, w:0, t:0});

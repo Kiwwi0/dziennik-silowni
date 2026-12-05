@@ -443,7 +443,13 @@ def scenariusz(r):
     r.krok('Dieta: szybki wpis', dieta_wpis, 'dieta-po-wpisie')
 
     def dieta_trwalosc():
+        # wczorajszy dzień z wpisem na wagę (p100) i zapisanym celem – takie dane czyta się już przy starcie strony (cleanEntry, cleanCel);
+        # brak tego przypadku przepuścił czarny ekran po C1 (r3 zdefiniowane za `let DAYS = …`)
+        page.evaluate("""() => { const k = shiftKey(dietToday(), -1), d = DAYS[k] || (DAYS[k] = normalizeDay(null));
+            (d.meals.ob ||= []).push({id:'p100test', pid:null, n:'Ryż test', g:100, k:130, b:2.7, w:28, t:0.3, p100:{k:130, b:2.7, w:28, t:0.3}, o:9});
+            d.cel = {g:{k:2000, b:150, w:null, t:null}, gt:{k:null, b:null, w:null, t:null}}; LS.set(lsKey('dietDays'), DAYS); }""")
         page.reload(wait_until='load')
+        assert page.evaluate("() => { const d = DAYS[shiftKey(dietToday(), -1)]; return !!(d && d.cel && d.meals.ob.some(e => e.p100 && e.p100.k === 130)); }"), 'wpis z p100 i cel dnia po odświeżeniu'
         expect(page.locator('#tabbar a.tab')).to_have_count(5)
         zakladka('dieta')
         expect(page.locator('.dt-meal').first).to_contain_text('Test dymny')
