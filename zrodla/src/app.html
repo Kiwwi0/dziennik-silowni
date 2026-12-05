@@ -124,7 +124,8 @@ svg.i.s{width:18px;height:18px}
 .dt-meal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .dt-meal-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:12px 14px 8px}
 .dt-meal-h h2{margin:0;font-family:var(--f-display);font-weight:800;font-size:21px;line-height:1;text-transform:uppercase;letter-spacing:.02em}
-.dt-meal-h .s{font-size:13px;color:var(--muted);text-align:right;margin-left:auto}
+.dt-meal-h .s{font-size:13px;color:var(--muted);text-align:right;margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.35}
+.dt-meal-h .s span{white-space:nowrap}
 .dt-meal-h .dt-more{flex:none;align-self:center;width:44px;height:44px;margin:-12px -12px -10px 0;border:0;background:none;color:var(--muted);font-size:22px;font-weight:800;line-height:1;border-radius:8px}
 .dt-meal-h .dt-more:focus-visible{outline:2px solid var(--accent)}
 .tp-seg{display:flex}.tp-seg button{flex:1}
@@ -4612,7 +4613,7 @@ function vDiet(){
   const prev = shiftKey(key, -1), dm = dayOf(key).meals, orphan = Object.keys(dm).filter(m => dm[m].length && !MEALS.some(x => x[0] === m)).map(m => [m, 'Inny posiłek']);
   for (const [m, nm] of [...MEALS, ...orphan]){
     const list = dm[m] || [], s = sumOf(list), known = MEALS.some(x => x[0] === m);
-    h += `<section class="dt-meal" aria-label="${esc(nm)}"><div class="dt-meal-h"><h2>${esc(nm)}</h2><span class="s num">${list.length ? fmtG(s.k) + ' kcal · B ' + fmtG(s.b) + ' g' : ''}</span>${list.length ? `<button class="dt-more" data-act="dietMealMenu" data-meal="${m}" aria-label="Menu posiłku: ${esc(nm)}">⋯</button>` : ''}</div>
+    h += `<section class="dt-meal" aria-label="${esc(nm)}"><div class="dt-meal-h"><h2>${esc(nm)}</h2><span class="s num">${list.length ? `<span>${fmtG(s.k)} kcal</span> <span>B ${fmtG(s.b)} · W ${fmtG(s.w)} · T ${fmtG(s.t)}</span>` : ''}</span>${list.length ? `<button class="dt-more" data-act="dietMealMenu" data-meal="${m}" aria-label="Menu posiłku: ${esc(nm)}">⋯</button>` : ''}</div>
       ${list.map(e => `<div class="sw"><button class="sw-del" data-act="dietEntDel" data-meal="${m}" data-id="${esc(e.id)}" tabindex="-1" aria-hidden="true">${svg('trash','i s')}Usuń</button><button class="dt-ent sw-in" data-act="dietEntry" data-meal="${m}" data-id="${esc(e.id)}"><span><span class="n">${esc(e.n)}</span><span class="m num" style="display:block">${entryQty(e) ? esc(entryQty(e)) + ' · ' : ''}B ${fmtG(e.b)} · W ${fmtG(e.w)} · T ${fmtG(e.t)}</span></span><span class="k num">${fmtG(e.k)} kcal</span></button></div>`).join('')}
       ${!known ? '' : !list.length && prev >= dietMinKey() && (dayOf(prev).meals[m] || []).length
         ? `<div class="dt-add-r"><button class="dt-add" data-act="dietAdd" data-meal="${m}">${svg('plus', 'i s')}Dodaj</button><button class="dt-add" data-act="dietPrev" data-meal="${m}">${key === today ? 'Skopiuj z wczoraj' : 'Skopiuj z ' + shortDate(prev)}</button></div>`

@@ -151,6 +151,13 @@ przypadek('E4-07: p100 z kopii – niepełne albo nieliczbowe jest pomijane, za 
 }""")
 
 # ---- E4-08: cel zapisany z dniem ----
+przypadek('Nagłówek posiłku pokazuje kcal i całe makro (B, W, T), nie tylko białko')(r"""() => {
+  prod('owsiane', {k:370, b:13, w:60, t:7}); prod('chia', {k:490, b:17, w:8, t:31});
+  dodaj('owsiane', 60); dodaj('chia', 10); ui.tab = 'dieta'; render();
+  const h = [...document.querySelectorAll('#view .dt-meal')].find(x => x.querySelector('h2').textContent === 'Śniadanie').querySelector('.dt-meal-h .s').textContent;
+  eq(h, '271 kcal B 10 · W 37 · T 7', 'nagłówek');
+}""")
+
 przypadek('E4-08: tydzień z celem 2500, potem zmiana na 2000 – minione dni zachowują oznaczenia i średni cel')(r"""() => {
   cele(2500); const pn = pnTydzienTemu();
   szybki(pn, 2500); szybki(shiftKey(pn, 1), 2400); szybki(shiftKey(pn, 2), 3000);
