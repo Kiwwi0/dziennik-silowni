@@ -44,6 +44,8 @@ window.poz = (exId, n) => ({...newItem(exId), sets:Array.from({length:n}, () => 
 window.arkusz = () => document.querySelector('#sheet');
 window.napis = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim();
 window.BENCH = 'Barbell_Bench_Press_-_Medium_Grip';
+window.zamienniki = (id, n) => swapCandidates(id, n).map(e => e.id);
+window.wlasne = (id, group, wiecej = {}) => { const c = {id, name:'Moje ' + id, group, equipment:'Maszyna', mode:'reps', steps:[], tips:[], primary:[], secondary:[], custom:true, level:'', ...wiecej}; S.custom.push(c); return c; };
 window.E = (exId, mode, ...sets) => ({exId, name:exId, mode, sets:sets.map(q => mode === 'time' ? {sec:q, kg:null} : {kg:q[0], reps:q[1]})});
 // treningi co tydzień, podane od najstarszego (w aplikacji SESS jest od najnowszego)
 window.historia = (...list) => { SESS = list.map((ex, i) => ({id:'s' + i, date:new Date(Date.UTC(2026, 0, 5 + 7 * i, 17)).toISOString(), dur:600, dayName:'T', ex:Array.isArray(ex) ? ex : [ex]})).reverse(); };
@@ -212,6 +214,48 @@ przypadek('E7-02-4: wykres w karcie przetrwa odświeżenie widoku pod spodem; dy
   ok(h.querySelector('svg'), 'brak wykresu'); h.innerHTML = ''; render(); drawCharts(); ok(h.querySelector('svg'), 'wykres po render() i zmianie rozmiaru');
   const r = h.getBoundingClientRect(); h.dispatchEvent(new PointerEvent('pointerdown', {clientX:r.right - 20, clientY:r.top + 40, bubbles:true}));
   ok(napis(h.querySelector('.ctip')).includes('45 kg'), 'dymek: ' + napis(h.querySelector('.ctip')));
+}""")
+
+
+# ---------- E3-22: zamienniki ----------
+przypadek('E3-22-1: martwy ciąg klasyczny proponuje sumo (i sumo klasyczny)')(r"""() => {
+  const z = zamienniki('Barbell_Deadlift'); ok(z.includes('Sumo_Deadlift'), 'klasyczny: ' + z);
+  ok(zamienniki('Sumo_Deadlift').includes('Barbell_Deadlift'), 'sumo: ' + zamienniki('Sumo_Deadlift'));
+}""")
+
+przypadek('E3-22-2: wyciskania nad głowę nie proponują „Lin bojowych”; są inne wyciskania i unoszenia z tej samej partii')(r"""() => {
+  for (const id of ['Standing_Military_Press', 'Seated_Dumbbell_Press', 'Arnold_Dumbbell_Press', 'Machine_Shoulder_Military_Press']){
+    const z = zamienniki(id); ok(!z.includes('Battling_Ropes'), id + ': ' + z); ok(z.length === 6, id + ': ' + z);
+    eq(z.filter(x => getEx(x).group !== 'Barki'), [], id + ': spoza barków');
+  }
+  ok(zamienniki('Standing_Military_Press').includes('Side_Lateral_Raise'), 'dopasowanie przez mięsień pomocniczy w tej samej partii');
+}""")
+
+przypadek('E3-22-3: bez wspólnego mięśnia głównego kandydat tylko z tej samej partii i przez mięsień pomocniczy; cardio tylko za cardio')(r"""() => {
+  wlasne('c_bieg', 'Cardio'); wlasne('c_sila', 'Barki');
+  for (const o of allEx()){
+    const P0 = new Set(swapKeys(exMuscles(o).p));
+    for (const e of swapCandidates(o.id, 200)){
+      ok(e.id !== o.id, 'sam siebie: ' + o.id);
+      ok((e.group === 'Cardio') === (o.group === 'Cardio'), `cardio/siła: ${o.id} -> ${e.id}`);
+      const m = exMuscles(e);
+      if (!swapKeys(m.p).some(k => P0.has(k))) ok(e.group === o.group && (swapKeys(m.s).some(k => P0.has(k)) || (e.custom && !m.p.length)), `bez związku: ${o.id} -> ${e.id}`);
+    }
+  }
+}""")
+
+przypadek('E3-22-4: własne ćwiczenie jest zamiennikiem w swojej partii (bez wybranych mięśni też), nie w cudzej')(r"""() => {
+  wlasne('c_plecy', 'Plecy'); wlasne('c_barki', 'Barki'); wlasne('c_biceps', 'Biceps'); wlasne('c_cale', 'Całe ciało'); wlasne('c_bieg', 'Cardio');
+  for (const id of ['Bent_Over_Barbell_Row', 'Pullups', 'Seated_Cable_Rows']) ok(zamienniki(id).includes('c_plecy'), id + ': ' + zamienniki(id));
+  ok(zamienniki('Standing_Military_Press').includes('c_barki'), 'OHP: ' + zamienniki('Standing_Military_Press'));
+  ok(zamienniki('Barbell_Curl').includes('c_biceps'), 'uginanie');
+  for (const id of ['c_plecy', 'c_biceps', 'c_cale', 'c_bieg']) ok(!zamienniki('Standing_Military_Press').includes(id), 'cudza partia: ' + id);
+  ok(zamienniki('One-Arm_Kettlebell_Swings').includes('c_cale'), 'całe ciało');
+  ok(zamienniki('Running_Treadmill').includes('c_bieg'), 'cardio');
+  ok(zamienniki('c_plecy').length > 0 && !zamienniki('c_plecy').includes('c_plecy'), 'zamiennik własnego');
+  openSheet({type:'swap', ctx:'w', key:'x', exId:'Barbell_Curl'});
+  const w = arkusz().querySelector('.exlist .exrow[data-id="c_biceps"]'); ok(w && napis(w).includes('własne'), 'wiersz w arkuszu');
+  eq(arkusz().querySelectorAll('.exrow[data-id="c_biceps"]').length, 1, 'bez powtórzenia na liście „Wszystkie”');
 }""")
 
 

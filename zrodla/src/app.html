@@ -2554,18 +2554,36 @@ function vWeek(){
     <div class="wk-list">${rows}</div>`;
 }
 
-/* ---------- zamiennik ćwiczenia: te same mięśnie główne ---------- */
+/* ---------- zamiennik ćwiczenia: te same mięśnie ----------
+   E3-22: punkty = wspólne mięśnie główne (3) i pomocnicze (0,5), minus mięśnie główne kandydata, których oryginał w ogóle nie rusza (1),
+   plus premia za tę samą partię i ten sam poziom z ORDER_TIERS. W tej samej partii wystarczy, że kandydat rusza mięsień główny oryginału
+   pomocniczo. Kandydatami są też własne ćwiczenia (bez żadnych mięśni, np. w „Całe ciało”: w swojej partii). Cardio tylko za cardio. */
+const SWAP_GROUP = 3, SWAP_TIER = 3;
+// głowy czworogłowego i mięśni tyłu uda liczą się tu jako jeden mięsień – inaczej „czworogłowe” ważyłyby 3 razy więcej niż np. pośladki
+const SWAP_FAM = {quadRF:'quads', quadVL:'quads', quadVM:'quads', hamLat:'hams', hamMed:'hams'};
+const swapKeys = list => [...new Set(wkExpand(list).map(k => SWAP_FAM[k] || k))];
+const SWAP_COND = 3;   // tyle punktów traci ćwiczenie kondycyjne (poziom 60, np. liny bojowe) jako zamiennik siłowego
+const SWAP_OWN = 2;    // tyle najlepszych własnych ćwiczeń z tej samej partii ma zawsze miejsce na liście
 function swapCandidates(exId, n = 6){
-  const m0 = exMuscles(getEx(exId)), P0 = new Set(wkExpand(m0.p)), S0 = new Set(wkExpand(m0.s)), g0 = getEx(exId).group, cardio = g0 === 'Cardio';
+  const ex0 = getEx(exId), m0 = exMuscles(ex0), P0 = new Set(swapKeys(m0.p)), S0 = new Set(swapKeys(m0.s)), g0 = ex0.group, cardio = g0 === 'Cardio', t0 = exOrd(ex0);
   const out = [];
-  for (const e of EX){
+  for (const e of allEx()){
     if (e.id === exId || (e.group === 'Cardio') !== cardio) continue;
-    const m = exMuscles(e), P = wkExpand(m.p), Q = wkExpand(m.s);
-    const hit = P.filter(k => P0.has(k)).length; if (!hit) continue;
-    const score = hit * 3 + Q.filter(k => P0.has(k) || S0.has(k)).length * .5 - P.filter(k => !P0.has(k)).length + (e.group === g0 ? 1 : 0);
+    const m = exMuscles(e), P = swapKeys(m.p), Q = swapKeys(m.s), same = e.group === g0, t = exOrd(e);
+    const hit = P.filter(k => P0.has(k)).length;
+    if (!hit && !(same && (Q.some(k => P0.has(k)) || (e.custom && !P.length)))) continue;
+    const score = hit * 3 + Q.filter(k => P0.has(k) || S0.has(k)).length * .5 - P.filter(k => !P0.has(k) && !S0.has(k)).length
+      + (same ? SWAP_GROUP : 0) + (t === t0 ? SWAP_TIER : 0) - (t === 60 && t0 < 60 ? SWAP_COND : 0);
     out.push({e, score});
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, n).map(o => o.e);
+  out.sort((a, b) => b.score - a.score);
+  const top = out.slice(0, n), own = q => !!q.e.custom && q.e.group === g0;
+  for (const o of out.filter(own).slice(0, SWAP_OWN)){
+    if (top.includes(o)) continue;
+    const i = top.map(own).lastIndexOf(false);
+    if (i >= 0) top.splice(i, 1, o);
+  }
+  return top.sort((a, b) => b.score - a.score).map(o => o.e);
 }
 
 /* ---------- pokrycie programu: wszystkie plany razem (każdy plan raz w tygodniu) ---------- */
@@ -3183,7 +3201,7 @@ const SHEETS = {
     const cur = getEx(s.exId), list = swapCandidates(s.exId), seen = new Set([s.exId, ...list.map(e => e.id)]);
     // najpierw podobne (te same mięśnie), potem wszystkie pozostałe z tej samej partii, alfabetycznie
     const rest = allEx().filter(e => e.group === cur.group && !seen.has(e.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-    const row = e => `<button class="exrow" data-act="swapDo" data-id="${esc(e.id)}">${thumb(e.id)}<span><span class="nm">${esc(e.name)}</span><span class="meta" style="display:block">${esc(e.equipment || '')}${exMuscles(e).p.length ? ' · ' + esc(exMuscles(e).p.map(muscleName).join(', ')) : ''}</span></span>${svg('chev','i s chev')}</button>`;
+    const row = e => `<button class="exrow" data-act="swapDo" data-id="${esc(e.id)}">${thumb(e.id)}<span><span class="nm">${esc(e.name)}</span><span class="meta" style="display:block">${e.custom ? 'własne · ' : ''}${esc(e.equipment || '')}${exMuscles(e).p.length ? ' · ' + esc(exMuscles(e).p.map(muscleName).join(', ')) : ''}</span></span>${svg('chev','i s chev')}</button>`;
     let h = sheetHead('Zamiennik') + `<p class="muted" style="margin:0">Zamiast <b>${esc(cur.name)}</b>:</p>`;
     h += `<h3 class="h3">Podobne ćwiczenia</h3><div class="exlist">` + (list.map(row).join('') || '<p class="muted">Brak podobnych ćwiczeń w bazie.</p>') + `</div>`;
     if (rest.length) h += `<h3 class="h3">Wszystkie: ${esc(cur.group)}</h3><div class="exlist">` + rest.map(row).join('') + `</div>`;
