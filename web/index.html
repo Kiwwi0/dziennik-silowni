@@ -736,6 +736,12 @@ main{padding-block:2px 28px}
     <ul><li>Z ikony trzeba raz podać PIN.</li><li>Link z kodem planu otwiera się w Safari, nie w ikonie.</li></ul></div>
   <button class="iconbtn sm plain" data-act="a2hsClose" aria-label="Zamknij podpowiedź"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div></div></aside>
+<aside class="a2hs" id="bkrem" hidden aria-label="Przypomnienie o kopii"><div class="wrap"><div class="box">
+  <div class="txt"><strong>Czas na kopię zapasową</strong>
+    <p>Minął miesiąc od ostatniej kopii do pliku. Zapisz ją w Ustawieniach i odłóż np. na Dysk Google.</p>
+    <button class="btn sm" data-act="bkRemOpen">Zrób kopię</button></div>
+  <button class="iconbtn sm plain" data-act="bkRemClose" aria-label="Zamknij przypomnienie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div></div></aside>
 <main id="view"></main>
 <nav class="tabbar" aria-label="Zakładki"><div class="wrap" id="tabbar"></div></nav>
 <div class="wo" id="workout" hidden></div>
@@ -2800,6 +2806,7 @@ function saveActive(){ if (ACTIVE){ ACTIVE.updatedAt = Date.now(); LS.set('dz.ac
    Dokument nie ma pola `date`, więc nie trafia do historii (zapytanie sortuje po dacie); dodatkowo jest odfiltrowany.
    Każde urządzenie z tym folderem widzi trening w toku i może go dokończyć; wygrywa nowsza zmiana (updatedAt). */
 const ACTIVE_DOC = '_active';
+const SESS_LIMIT = 1000;   // E6-04: tyle najnowszych treningów wczytuje nasłuch; kopia i eksport pobierają wszystkie osobnym zapytaniem (bkSessions)
 let unsubActive = null, activeT = null, activePending = null;
 const fireOn = () => store.mode === 'fire' && FOLDER && FB.db;
 const activeRef = fid => FB.doc(FB.db, 'folders', fid, 'sessions', ACTIVE_DOC);
@@ -2898,6 +2905,54 @@ async function saveSession(s){
     catch (e){ toast(e && e.code === 'quota_exceeded' ? 'Brak miejsca na koncie na kolejne treningi.' : 'Trening zapisany tylko w tej przeglądarce.'); }
   }
 }
+/* Przywracanie z kopii (E6-06): lista treningów dopisana do pamięci JEDEN raz (saveSession przy każdym treningu zapisywał całą listę: 1000 treningów = kilkanaście sekund
+   bez znaku życia), do bazy idą paczki po SESS_BATCH w jednym zapisie, a postęp trafia do funkcji `progress`. Niewysłane id są na liście niewysłanych (jednym zapisem),
+   więc to, czego paczka nie zdążyła, wyśle sessResend (jak przy pojedynczym zapisie). Zwraca liczbę treningów, które baza potwierdziła, albo null poza trybem „fire”. */
+const SESS_BATCH = 100, SESS_BATCH_MS = 30000;
+const sessUnmarkMany = (fid, ids) => { const l = sessUnsent(fid), out = l.filter(x => !ids.includes(x)); if (out.length !== l.length) LS.set(sessKey(fid), out); };
+async function saveSessions(list, progress){
+  if (!list.length) return null;
+  const ids = new Set(list.map(s => s.id));
+  SESS = sortSess([...list, ...SESS.filter(x => !ids.has(x.id))]);
+  const k = lsKey('sessions'); if (k) LS.set(k, SESS);
+  const total = list.length; let done = 0;
+  if (progress) progress(0, total);
+  if (store.mode === 'fire' && FOLDER){
+    const fid = FOLDER.id;
+    LS.set(sessKey(fid), [...new Set([...sessUnsent(fid), ...ids])]);   // na liście niewysłanych, dopóki baza nie potwierdzi
+    if (!FB.db) return 0;
+    for (let i = 0; i < total; i += SESS_BATCH){
+      const part = list.slice(i, i + SESS_BATCH);
+      try {
+        const bt = FB.writeBatch(FB.db);
+        for (const s of part) bt.set(FB.doc(FB.db, 'folders', fid, 'sessions', s.id), clone(s));
+        await withTimeout(bt.commit(), SESS_BATCH_MS);
+        sessUnmarkMany(fid, part.map(s => s.id)); done += part.length;
+        if (progress) progress(done, total);
+      } catch {
+        if (!sessWarned){ sessWarned = true; toast('Treningi przywrócone w tej przeglądarce. Wyślę je do bazy, gdy się uda.'); }
+        clearTimeout(sessRetryT); sessRetryT = setTimeout(() => sessResend(fid), ZP.backoff(sessFails++));
+        return done;
+      }
+    }
+    return done;
+  }
+  if (store.mode === 'cloud'){
+    for (const s of list){
+      try { await store.col.doc(s.id).set(s); } catch (e){ toast(e && e.code === 'quota_exceeded' ? 'Brak miejsca na koncie na kolejne treningi.' : 'Trening zapisany tylko w tej przeglądarce.'); break; }
+      done++; if (progress && done % 10 === 0) progress(done, total);
+    }
+  }
+  return null;
+}
+// E6-04: wszystkie treningi konta (kopia i eksport): osobne zapytanie bez limitu 1000, jak dni diety; treningi niewysłane z tego urządzenia dochodzą z pamięci
+async function bkSessions(fid){
+  const snap = await withTimeout(FB.getDocs(FB.collection(FB.db, 'folders', fid, 'sessions')), 90000);
+  const map = new Map();
+  for (const d of snap.docs){ if (d.id === ACTIVE_DOC) continue; const x = d.data(); if (x && typeof x === 'object' && x.date) map.set(d.id, {...x, id:d.id}); }
+  for (const s of SESS) if (s && s.id) map.set(s.id, s);   // wersja z tego urządzenia (niewysłana albo świeżo zmieniona) wygrywa
+  return sortSess([...map.values()]);
+}
 async function deleteSession(id){
   SESS = SESS.filter(x => x.id !== id);
   const k = lsKey('sessions'); if (k) LS.set(k, SESS);
@@ -2986,7 +3041,7 @@ function watchFolders(){
 function closeFolder(){
   if (unsubState) unsubState(); if (unsubSess) unsubSess(); if (unsubActive) unsubActive(); unsubState = unsubSess = unsubActive = null;
   dietClose();
-  FOLDER = null; LS.del('dz.folder'); S = blankState(); SESS = []; ui.planId = null; ui.histN = 0; shareKnown = null; shareSent.clear();
+  FOLDER = null; LS.del('dz.folder'); S = blankState(); SESS = []; ui.planId = null; ui.histN = 0; shareKnown = null; shareSent.clear(); bkHideReminder();
 }
 function openFolder(f){
   if (FOLDER && FOLDER.id !== f.id) dietClose();   // przełączenie konta: czekające zmiany diety idą jeszcze do starego (E4-12)
@@ -3031,7 +3086,7 @@ function openFolder(f){
       LS.del(accKey(fid)); const f = FOLDER; closeFolder(); render(); askPin(f, false, {changed});
     } else toast('Nie udało się wczytać planów z bazy.');
   });
-  unsubSess = FB.onSnapshot(FB.query(FB.collection(FB.db, 'folders', fid, 'sessions'), FB.orderBy('date', 'desc'), FB.limit(1000)), snap => {
+  unsubSess = FB.onSnapshot(FB.query(FB.collection(FB.db, 'folders', fid, 'sessions'), FB.orderBy('date', 'desc'), FB.limit(SESS_LIMIT)), snap => {
     if (!FOLDER || FOLDER.id !== fid) return;
     if (snap.metadata.fromCache && snap.empty && SESS.length) return;
     // lista z bazy + treningi niewysłane (których baza jeszcze nie ma) – nieudany zapis nie znika z historii (E1-10)
@@ -3046,6 +3101,7 @@ function openFolder(f){
   render();
   if (SHARE_PENDING){ const c = SHARE_PENDING; SHARE_PENDING = null; setTimeout(() => openShareImport(c), 300); }
   else setTimeout(a2hsMaybe, 800);
+  bkRemindSoon();
 }
 /* Podpowiedź o ekranie początkowym: tylko iPhone, tylko w karcie Safari (nie z ikony), po wejściu na konto, najwyżej raz na 30 dni. */
 const A2HS_DAYS = 30;
@@ -3292,7 +3348,7 @@ async function initStore(){
   try { [db, user] = await Promise.all([window.claude?.use?.('db') ?? null, window.claude?.use?.('user') ?? null]); } catch {}
   let id = null;
   try { id = user ? await user.id() : null; } catch {}
-  if (!db || !id){ store.mode = 'local'; store.ready = true; render(); return; }
+  if (!db || !id){ store.mode = 'local'; store.ready = true; render(); bkRemindSoon(); return; }
   store.mode = 'cloud'; store.db = db; store.uid = id;
   store.ref = db.doc('data/users/' + id + '/state');
   store.col = store.ref.collection('sessions');
@@ -3313,7 +3369,7 @@ async function initStore(){
     if (JSON.stringify(inc) !== JSON.stringify(S)){ S = inc; LS.set('dz.state', S); render(); }
     else if (first) render();
   }, () => { settle(); store.mode = 'local'; store.ready = true; toast('Synchronizacja niedostępna. Dane zapisują się w tej przeglądarce.'); render(); });
-  store.col.orderBy('date', 'desc').limit(1000).onSnapshot(async snap => {
+  store.col.orderBy('date', 'desc').limit(SESS_LIMIT).onSnapshot(async snap => {
     if (snap.metadata.fromCache && snap.empty) return;
     const cloud = snap.docs.map(d => ({...d.data(), id:d.id}));
     if (!snap.metadata.fromCache && !LS.get('dz.migSess', false)){
@@ -3326,6 +3382,7 @@ async function initStore(){
     SESS = cloud; LS.set('dz.sessions', SESS);
     render();
   }, () => {});
+  bkRemindSoon();
 }
 
 /* ====================== render główny ====================== */
@@ -4586,6 +4643,8 @@ function planReviewCard(p){
     ${r.none.length ? `<p class="small muted" style="margin:0"><b>Nie pracują:</b> ${esc(r.none.join(', ').toLowerCase())}.</p>` : ''}
     <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
 }
+// E6-04: nasłuch wczytuje SESS_LIMIT najnowszych treningów; przy pełnym limicie mówimy, że starsze (jeśli są) są tylko w bazie i w kopii
+const histCapNote = () => SESS.length >= SESS_LIMIT && store.mode !== 'local' ? `<p class="note">Pokazuję ${SESS_LIMIT} najnowszych treningów. Starsze, jeśli są, zostają w bazie i trafiają do kopii zapasowej i eksportu (Ustawienia).</p>` : '';
 const HIST_STEP = 30;   // D3 (E6-03): tyle treningów na liście od razu i po każdym „Pokaż starsze”; kalendarz i Postępy liczą wszystkie
 const manBtn = () => `<button class="btn" data-act="manNew">${svg('plus','i s')}Dodaj trening ręcznie</button>`;
 function vHistory(){
@@ -4608,12 +4667,14 @@ function vHistory(){
     }
     if (list) h += `<div class="exlist">${list}</div>`;
     if (SESS.length > shown) h += `<button class="btn" data-act="histMore">Pokaż starsze (${SESS.length - shown})</button>`;
+    h += histCapNote();
     return `<div class="wrap stack">${h}</div>`;
   }
   const done = [...new Set(SESS.flatMap(s => (s.ex || []).map(x => x.exId)))];
   if (!ui.progEx || !done.includes(ui.progEx)) ui.progEx = done[0];
   const opts = done.map(id => ({id, name:getEx(id).name})).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   h += `<div class="field"><label class="lbl" for="progex">Ćwiczenie</label><select class="input" id="progex" data-bind="progEx">${opts.map(o => `<option value="${esc(o.id)}" ${o.id === ui.progEx ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>`;
+  h += histCapNote();
   const pr = progress(ui.progEx);
   if (!pr.length) return `<div class="wrap stack">${h}</div>`;
   const tile = progTile;
@@ -5061,8 +5122,8 @@ const SHEETS = {
       ${isOwnerAcc() ? '<h3 class="h3">Zgłoszenia poprawek</h3><p class="note">Poprawki wspólnej bazy zgłoszone przez użytkowników czekają na Twoje sprawdzenie.</p><div class="row"><button class="btn sm" data-act="repOpen">Pokaż zgłoszenia</button></div>' : ''}
       <h3 class="h3">Kopia zapasowa</h3>
       <div id="bk-box" class="stack">${backupBox(s)}</div>
-      <div class="field"><label class="lbl" for="imp">Przywróć z kopii</label><textarea class="input" id="imp" placeholder="Wklej tutaj skopiowane dane"></textarea></div>
-      <div class="row"><button class="btn sm" data-act="importAsk">Przywróć dane</button></div>`;
+      <div class="field"><label class="lbl" for="imp">Przywróć z kopii (plik albo wklejony tekst)</label><textarea class="input" id="imp" placeholder="Wklej tutaj skopiowane dane"></textarea></div>
+      <div class="row"><button class="btn sm" data-act="importAsk">Przywróć dane</button><button class="btn sm" data-act="impPick">Wybierz plik kopii</button><input type="file" id="impfile" accept=".json,application/json,text/plain" hidden></div>`;
   },
   summary(s){
     const x = SESS.find(q => q.id === s.id); if (!x) return sheetHead('Podsumowanie') + '<p class="muted">Brak treningu.</p>';
@@ -5538,6 +5599,61 @@ function buildSession(){
 }
 function endWorkout(){ const fid = ACTIVE && (ACTIVE.folder || FOLDER?.id); ACTIVE = null; saveActive(); dropRemoteActive(fid); ui.showWorkout = false; releaseWake(); sheets.length = 0; renderSheet(); render(); }
 
+/* Przywracanie z kopii: tekst z pola albo z wybranego pliku (kopia z pliku może zaczynać się znacznikiem BOM). */
+function importFrom(text){
+  let d; try { d = JSON.parse(String(text || '').replace(/^\ufeff/, '')); } catch { toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
+  if (!d || d.app !== 'dziennik-silowni' || !d.state){ toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
+  if (d.diet && !dietCanEdit()) return;
+  const clean = importSanitize(d.state, d.sessions);   // kopia to dane z zewnątrz: czyścimy ją przed użyciem
+  confirmBox('Przywrócić dane z kopii?', 'Plany, własne ćwiczenia i ustawienia zostaną zastąpione kopią. Treningi, dni diety, „Moje produkty”, gotowe posiłki i pomiary masy ciała z kopii zostaną dodane do obecnych (istniejące zostają). Cele diety (zwykłe i treningowe, także cel wody) oraz profil kalkulatora zostaną zastąpione, jeśli kopia je ma. Woda i odhaczone suplementy w dniach oraz lista suplementów z kopii zostaną dodane (istniejąca woda w dniu zostaje).', 'Przywróć', async () => {
+    if (ui.restoring){ toast('Przywracanie już trwa.'); return; }
+    ui.restoring = true;
+    S = clean.state; S.plans.forEach(p => { delete p.share; }); commit();   // kody udostępnień zostają przy oryginałach
+    const have = new Set(SESS.map(s => s.id));
+    const sessNew = sortSess(clean.sessions.filter(s => !have.has(s.id)));
+    try { await saveSessions(sessNew, (n, total) => { if (total > 1) toast(`Przywracam treningi… ${n} z ${total}`, 60000); }); }   // E6-06: lista raz, do bazy paczkami, ze znakiem życia
+    finally { ui.restoring = false; }
+    // dieta: stare kopie jej nie mają (wtedy zostaje obecna); „Moje produkty” łączymy (obecny produkt o tym samym id wygrywa)
+    if (d.diet){
+      const inc = normalizeDiet(d.diet), have = new Set(DIET.mine.map(p => p.id)), add = [];
+      for (const p of inc.mine) if (!have.has(p.id)){ DIET.mine.push(p); add.push(p.id); }
+      const g = inc.goals, anyGoal = !!(g.k || g.b || g.w || g.t);
+      if (anyGoal) DIET.goals = g;
+      const addM = Array.isArray(d.diet.meals) ? cleanMeals(d.diet.meals).filter(x => !DIET.meals.some(y => y.id === x.id)).slice(0, MEAL_MAX - DIET.meals.length) : [];
+      DIET.meals.push(...addM); syncMeals();
+      const addW = Object.keys(inc.wt).filter(k => !(k in DIET.wt));   // pomiary masy: brakujące dni dochodzą, istniejące zostają
+      for (const k of addW) DIET.wt[k] = inc.wt[k];
+      const tg = inc.goalsT, anyT = !!(tg.k || tg.b || tg.w || tg.t); if (anyT) DIET.goalsT = tg;   // cele treningowe: zastępowane tylko, gdy kopia je ma
+      const profIn = !!inc.prof; if (profIn) DIET.prof = inc.prof;   // profil kalkulatora: zastępowany tylko, gdy kopia go ma
+      const addT = Object.keys(inc.tpl).filter(id => !(id in DIET.tpl)).slice(0, TPL_MAX - Object.keys(DIET.tpl).length);   // gotowe posiłki: brakujące dochodzą, istniejące zostają
+      for (const id of addT) DIET.tpl[id] = inc.tpl[id];
+      const wgIn = inc.wg != null; if (wgIn) DIET.wg = inc.wg;   // cel wody: zastępowany tylko, gdy kopia go ma
+      const addS = Object.keys(inc.sup).filter(id => !(id in DIET.sup)).slice(0, SUP_MAX - Object.keys(DIET.sup).length);   // suplementy: brakujące dochodzą (do 20)
+      for (const id of addS) DIET.sup[id] = inc.sup[id];
+      persistDiet({put:add, goals:anyGoal, meals:addM.length > 0, wtPut:addW, prof:profIn, goalsT:anyT, tplPut:addT, wg:wgIn, supPut:addS});
+    }
+    if (d.dietDays && typeof d.dietDays === 'object'){   // dni scalane po wpisach: brakujące dochodzą, istniejące zostają
+      const inc = normalizeDays(d.dietDays);
+      for (const k of Object.keys(inc)){
+        const day = dayW(k), have = new Set(Object.values(day.meals).flat().map(x => x.id)), add = [];
+        for (const m of Object.keys(inc[k].meals)) for (const x of inc[k].meals[m]) if (!have.has(x.id)){ (day.meals[m] ||= []).push(x); add.push(x.id); }
+        const tr = typeof day.tr !== 'boolean' && typeof inc[k].tr === 'boolean' ? inc[k].tr : undefined;   // ręczny znacznik dnia: dochodzi tylko, gdy obecny dzień go nie ma
+        if (tr !== undefined) day.tr = tr;
+        const x = {};
+        if (!day.wa && inc[k].wa){ day.wa = inc[k].wa; x.wa = day.wa; }   // woda: zostaje obecna wartość, inaczej z kopii
+        if (k < dietToday() && !day.cel && inc[k].cel){ day.cel = inc[k].cel; x.cel = clone(day.cel); }   // cel minionego dnia z kopii
+        const spAdd = Object.keys(inc[k].sp || {}).filter(id => !(day.sp && day.sp[id]));   // suplementy: suma odhaczeń
+        if (spAdd.length){ day.sp = {...(day.sp || {})}; x.sp = {}; for (const id of spAdd){ day.sp[id] = true; x.sp[id] = true; } }
+        if (add.length || tr !== undefined || Object.keys(x).length){ for (const m of Object.keys(day.meals)) day.meals[m].sort((a, b) => a.o - b.o); persistDay(k, add, [], tr, Object.keys(x).length ? x : undefined); }
+      }
+    }
+    if (d.diet || d.dietDays) restampGoals();   // dziś i dni do przodu: cel taki, jaki obowiązuje po przywróceniu
+    sheets.length = 0; renderSheet(); render();
+    toast(clean.skipped ? `Przywrócono dane. Pominięto ${clean.skipped} ${pl(clean.skipped, 'uszkodzoną pozycję', 'uszkodzone pozycje', 'uszkodzonych pozycji')}.` : 'Przywrócono dane.');
+  }, false);
+
+}
+
 /* ====================== akcje ====================== */
 const ACT = {
   openSettings(){ openSheet({type:'settings'}); },
@@ -5701,6 +5817,8 @@ const ACT = {
   },
   closeSheet(){ closeSheet(); },
   a2hsClose(){ $('#a2hs').hidden = true; LS.set('dz.a2hs', Date.now()); },
+  bkRemClose(){ bkHideReminder(); },
+  bkRemOpen(){ bkHideReminder(); openSheet({type:'settings'}); },
   confirmOk(){ const s = topSheet(); sheets.pop(); s.run(); renderSheet(); },
   confirmOk2(){ const s = topSheet(); if (!s || !s.run2) return; sheets.pop(); s.run2(); renderSheet(); },
   /* plany */
@@ -5881,21 +5999,26 @@ const ACT = {
   sessDel(el){ const id = el.dataset.id; confirmBox('Usunąć trening z historii?', 'Tej operacji nie można cofnąć.', 'Usuń', async () => { sheets.length = 0; renderSheet(); await deleteSession(id); render(); }); },
   /* ustawienia */
   setStep(el){ const f = el.dataset.f; S.settings[f] = Math.max(0, Math.min(600, S.settings[f] + +el.dataset.d)); persist(); renderSheet(); },
-  // Kopia w dwóch krokach: „Przygotuj kopię” (tu pobieramy dni diety z bazy), potem „Kopiuj” – schowek na iPhonie działa tylko
-  // zaraz po stuknięciu, więc samo kopiowanie nie może czekać na pobieranie.
+  // Kopia w dwóch krokach: „Przygotuj kopię” (tu pobieramy z bazy wszystkie treningi i dni diety), potem „Zapisz kopię do pliku” / „Kopiuj” –
+  // arkusz udostępniania i schowek na iPhonie działają tylko zaraz po stuknięciu, więc samo zapisywanie nie może czekać na pobieranie.
   async exportPrep(){
     const s = topSheet(); if (!s || s.type !== 'settings' || s.busy) return;
-    s.busy = true; s.exp = ''; bkRefresh(s);
-    const days = clone(DAYS); let warn = '';
+    s.busy = true; s.exp = ''; s.bk = null; bkRefresh(s);
+    const days = clone(DAYS); let warn = '', sess = SESS;
     if (fireOn()){
+      const fid = FOLDER.id;
+      try { sess = await bkSessions(fid); }
+      catch { warn += ` Nie udało się pobrać wszystkich treningów z bazy – w kopii są treningi zapisane na tym urządzeniu (do ${SESS_LIMIT} najnowszych).`; }
       try {
-        const snap = await FB.getDocs(FB.collection(FB.db, 'folders', FOLDER.id, 'diet'));
+        const snap = await FB.getDocs(FB.collection(FB.db, 'folders', fid, 'diet'));
         for (const d of snap.docs) if (dayKeyOk(d.id)){ const inc = normalizeDay(d.data()); days[d.id] = days[d.id] ? mergeDays(days[d.id], inc) : inc; }
-      } catch { warn = ' Nie udało się pobrać wszystkich dni z bazy – w kopii są dni zapisane na tym urządzeniu.'; }
+      } catch { warn += ' Nie udało się pobrać wszystkich dni z bazy – w kopii są dni zapisane na tym urządzeniu.'; }
+      if (!FOLDER || FOLDER.id !== fid){ s.busy = false; bkRefresh(s); return; }   // w trakcie pobierania zmieniono konto: nie podajemy kopii pod złym kontem
     }
     const nd = Object.keys(days).length;
-    s.exp = JSON.stringify({app:'dziennik-silowni', v:1, exported:new Date().toISOString(), state:S, sessions:SESS, diet:DIET, dietDays:days});
-    s.expInfo = `Kopia gotowa: ${SESS.length} ${pl(SESS.length, 'trening', 'treningi', 'treningów')}, ${nd} ${pl(nd, 'dzień', 'dni', 'dni')} diety.${warn}`;
+    s.exp = JSON.stringify({app:'dziennik-silowni', v:1, exported:new Date().toISOString(), state:S, sessions:sess, diet:DIET, dietDays:days});
+    s.bk = {sess, days};
+    s.expInfo = `Kopia gotowa: ${sess.length} ${pl(sess.length, 'trening', 'treningi', 'treningów')}, ${nd} ${pl(nd, 'dzień', 'dni', 'dni')} diety.${warn}`;
     s.busy = false; bkRefresh(s);
   },
   exportCopy(){
@@ -5904,55 +6027,18 @@ const ACT = {
     const fallback = () => { if (ta){ ta.focus(); ta.select(); } toast('Zaznaczyłem dane. Skopiuj je ręcznie.'); };
     try { navigator.clipboard.writeText(s.exp).then(() => toast('Skopiowano dane do schowka.'), fallback); } catch { fallback(); }
   },
-  exportReset(){ const s = topSheet(); if (s){ s.exp = ''; bkRefresh(s); } },
-  importAsk(){
-    let d; try { d = JSON.parse($('#imp').value); } catch { toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
-    if (!d || d.app !== 'dziennik-silowni' || !d.state){ toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
-    if (d.diet && !dietCanEdit()) return;
-    const clean = importSanitize(d.state, d.sessions);   // kopia to dane z zewnątrz: czyścimy ją przed użyciem
-    confirmBox('Przywrócić dane z kopii?', 'Plany, własne ćwiczenia i ustawienia zostaną zastąpione kopią. Treningi, dni diety, „Moje produkty”, gotowe posiłki i pomiary masy ciała z kopii zostaną dodane do obecnych (istniejące zostają). Cele diety (zwykłe i treningowe, także cel wody) oraz profil kalkulatora zostaną zastąpione, jeśli kopia je ma. Woda i odhaczone suplementy w dniach oraz lista suplementów z kopii zostaną dodane (istniejąca woda w dniu zostaje).', 'Przywróć', async () => {
-      S = clean.state; S.plans.forEach(p => { delete p.share; }); commit();   // kody udostępnień zostają przy oryginałach
-      const have = new Set(SESS.map(s => s.id));
-      for (const s of sortSess(clean.sessions.filter(s => !have.has(s.id)))) await saveSession(s);
-      // dieta: stare kopie jej nie mają (wtedy zostaje obecna); „Moje produkty” łączymy (obecny produkt o tym samym id wygrywa)
-      if (d.diet){
-        const inc = normalizeDiet(d.diet), have = new Set(DIET.mine.map(p => p.id)), add = [];
-        for (const p of inc.mine) if (!have.has(p.id)){ DIET.mine.push(p); add.push(p.id); }
-        const g = inc.goals, anyGoal = !!(g.k || g.b || g.w || g.t);
-        if (anyGoal) DIET.goals = g;
-        const addM = Array.isArray(d.diet.meals) ? cleanMeals(d.diet.meals).filter(x => !DIET.meals.some(y => y.id === x.id)).slice(0, MEAL_MAX - DIET.meals.length) : [];
-        DIET.meals.push(...addM); syncMeals();
-        const addW = Object.keys(inc.wt).filter(k => !(k in DIET.wt));   // pomiary masy: brakujące dni dochodzą, istniejące zostają
-        for (const k of addW) DIET.wt[k] = inc.wt[k];
-        const tg = inc.goalsT, anyT = !!(tg.k || tg.b || tg.w || tg.t); if (anyT) DIET.goalsT = tg;   // cele treningowe: zastępowane tylko, gdy kopia je ma
-        const profIn = !!inc.prof; if (profIn) DIET.prof = inc.prof;   // profil kalkulatora: zastępowany tylko, gdy kopia go ma
-        const addT = Object.keys(inc.tpl).filter(id => !(id in DIET.tpl)).slice(0, TPL_MAX - Object.keys(DIET.tpl).length);   // gotowe posiłki: brakujące dochodzą, istniejące zostają
-        for (const id of addT) DIET.tpl[id] = inc.tpl[id];
-        const wgIn = inc.wg != null; if (wgIn) DIET.wg = inc.wg;   // cel wody: zastępowany tylko, gdy kopia go ma
-        const addS = Object.keys(inc.sup).filter(id => !(id in DIET.sup)).slice(0, SUP_MAX - Object.keys(DIET.sup).length);   // suplementy: brakujące dochodzą (do 20)
-        for (const id of addS) DIET.sup[id] = inc.sup[id];
-        persistDiet({put:add, goals:anyGoal, meals:addM.length > 0, wtPut:addW, prof:profIn, goalsT:anyT, tplPut:addT, wg:wgIn, supPut:addS});
-      }
-      if (d.dietDays && typeof d.dietDays === 'object'){   // dni scalane po wpisach: brakujące dochodzą, istniejące zostają
-        const inc = normalizeDays(d.dietDays);
-        for (const k of Object.keys(inc)){
-          const day = dayW(k), have = new Set(Object.values(day.meals).flat().map(x => x.id)), add = [];
-          for (const m of Object.keys(inc[k].meals)) for (const x of inc[k].meals[m]) if (!have.has(x.id)){ (day.meals[m] ||= []).push(x); add.push(x.id); }
-          const tr = typeof day.tr !== 'boolean' && typeof inc[k].tr === 'boolean' ? inc[k].tr : undefined;   // ręczny znacznik dnia: dochodzi tylko, gdy obecny dzień go nie ma
-          if (tr !== undefined) day.tr = tr;
-          const x = {};
-          if (!day.wa && inc[k].wa){ day.wa = inc[k].wa; x.wa = day.wa; }   // woda: zostaje obecna wartość, inaczej z kopii
-          if (k < dietToday() && !day.cel && inc[k].cel){ day.cel = inc[k].cel; x.cel = clone(day.cel); }   // cel minionego dnia z kopii
-          const spAdd = Object.keys(inc[k].sp || {}).filter(id => !(day.sp && day.sp[id]));   // suplementy: suma odhaczeń
-          if (spAdd.length){ day.sp = {...(day.sp || {})}; x.sp = {}; for (const id of spAdd){ day.sp[id] = true; x.sp[id] = true; } }
-          if (add.length || tr !== undefined || Object.keys(x).length){ for (const m of Object.keys(day.meals)) day.meals[m].sort((a, b) => a.o - b.o); persistDay(k, add, [], tr, Object.keys(x).length ? x : undefined); }
-        }
-      }
-      if (d.diet || d.dietDays) restampGoals();   // dziś i dni do przodu: cel taki, jaki obowiązuje po przywróceniu
-      sheets.length = 0; renderSheet(); render();
-      toast(clean.skipped ? `Przywrócono dane. Pominięto ${clean.skipped} ${pl(clean.skipped, 'uszkodzoną pozycję', 'uszkodzone pozycje', 'uszkodzonych pozycji')}.` : 'Przywrócono dane.');
-    }, false);
+  async exportFile(el){
+    const s = topSheet(); if (!s || !s.exp) return;
+    const what = el && el.dataset.what || 'kopia';
+    const text = what === 'treningi' ? csvSessions(s.bk.sess) : what === 'dieta' ? csvDiet(s.bk.days) : s.exp;
+    const r = await fileSave(bkFileName(what), text, what === 'kopia' ? 'application/json' : 'text/csv');
+    if (r === 'cancel') return;
+    if (what === 'kopia'){ const k = lsKey('bkAt'); if (k) LS.set(k, Date.now()); bkHideReminder(); bkRefresh(topSheet() === s ? s : null); }
+    toast(r === 'shared' ? 'Gotowe. Plik trzymaj w bezpiecznym miejscu, np. na Dysku Google.' : 'Pobrano plik. Trzymaj go w bezpiecznym miejscu, np. na Dysku Google.');
   },
+  exportReset(){ const s = topSheet(); if (s){ s.exp = ''; s.bk = null; bkRefresh(s); } },
+  impPick(){ const f = $('#impfile'); if (f) f.click(); },
+  importAsk(){ importFrom($('#imp').value); },
   /* trening */
   startPlan(el){
     const p = planById(el.dataset.plan);
@@ -6237,6 +6323,14 @@ document.addEventListener('click', e => {
 const onBind = e => { const t = e.target; if (t.dataset && t.dataset.bind && BIND[t.dataset.bind]){ if (e.type === 'change' && t.type !== 'checkbox' && t.tagName !== 'SELECT') return; if (e.type === 'input' && (t.type === 'checkbox' || t.tagName === 'SELECT')) return; if (!wResolve(t)) return; BIND[t.dataset.bind](t, e); } };
 document.addEventListener('input', onBind);
 document.addEventListener('change', onBind);
+// plik kopii wybrany w Ustawieniach: czytamy go i przechodzimy do zwykłego potwierdzenia przywracania
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t || t.id !== 'impfile' || !t.files || !t.files[0]) return;
+  const f = t.files[0]; t.value = '';
+  if (f.size > 100e6){ toast('Ten plik jest za duży na kopię danych.'); return; }
+  let text = ''; try { text = await f.text(); } catch { toast('Nie udało się odczytać pliku.'); return; }
+  importFrom(text);
+});
 // pola liczbowe (serie w treningu i w planie): po stuknięciu puste, stara wartość jako szara podpowiedź.
 // iPhone stawia kursor za liczbą, więc cyfry się doklejały. Wyjście bez żadnego naciśnięcia klawisza = wraca stara wartość, bez zdarzenia
 // input (nic się nie zmienia, także w kolejnych seriach). Skasowanie (był klawisz, pole puste) zostawia puste pole = brak ciężaru / powtórzeń.
@@ -6439,15 +6533,87 @@ function mergeDays(a, b){
   const cel = b.cel || a.cel; if (cel) out.cel = cel;   // cel dnia: z bazy (b), inaczej z tego urządzenia
   return out;
 }
+/* ---------- eksport do Excela (CSV, E7-03) i zapis kopii do pliku (E1-15) ----------
+   Układ dla polskiego Excela: średnik, przecinek dziesiętny, UTF-8 ze znacznikiem BOM, tekst w cudzysłowach (cudzysłów w tekście podwojony), linie CRLF.
+   Tekst zaczynający się od = + - @ dostaje z przodu apostrof (Excel nie wykona go jak formuły – nazwy planów mogą przyjść z cudzego kodu). */
+const CSV_SEP = ';';
+const csvNum = v => v == null || v === '' || !Number.isFinite(+v) ? '' : String(Math.round(+v * 1000) / 1000).replace('.', ',');
+function csvTxt(v){
+  let x = String(v ?? '').replace(/\r\n|\r|\n/g, ' ');
+  if (/^[=+\-@\t]/.test(x)) x = "'" + x;
+  return '"' + x.replace(/"/g, '""') + '"';
+}
+const csvFile = (head, rows) => '﻿' + [head.map(csvTxt), ...rows].map(r => r.join(CSV_SEP)).join('\r\n') + '\r\n';
+// treningi: jeden wiersz na serię; od najstarszego; seria na czas ma sekundy, seria na powtórzenia – powtórzenia i zapas
+function csvSessions(list){
+  const rows = [];
+  for (const s of [...(list || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)))){
+    const when = localDT(s.date).replace('T', ' '), plan = s.planName || s.dayName || '';
+    for (const e of sessEx(s)){
+      const g = getEx(e.exId), name = g && !g.missing ? g.name : e.name;
+      e.sets.forEach((q, j) => rows.push([csvTxt(when), csvTxt(plan), csvTxt(name), csvNum(j + 1), csvNum(q.kg), csvNum(q.reps), csvNum(q.sec), csvNum(q.rir)]));
+    }
+  }
+  return csvFile(['data', 'plan', 'ćwiczenie', 'numer serii', 'kg', 'powtórzenia', 'sekundy', 'zapas powtórzeń'], rows);
+}
+// dziennik diety: jeden wiersz na wpis; od najstarszego dnia, posiłki w kolejności z listy; ilość w g albo ml
+function csvDiet(days){
+  const rows = [], names = new Map(MEALS);
+  for (const k of Object.keys(days || {}).filter(dayKeyOk).sort()){
+    const d = days[k], ms = [...MEALS.map(m => m[0]), ...Object.keys(d.meals || {}).filter(m => !names.has(m))];
+    for (const m of ms) for (const e of (d.meals && d.meals[m]) || [])
+      rows.push([csvTxt(k), csvTxt(names.get(m) || m), csvTxt(e.n), csvNum(e.g), csvTxt(e.g > 0 ? (e.u === 'ml' ? 'ml' : 'g') : ''), csvNum(e.k), csvNum(e.b), csvNum(e.w), csvNum(e.t)]);
+  }
+  return csvFile(['data', 'posiłek', 'produkt', 'ilość', 'jednostka', 'kcal', 'białko', 'węglowodany', 'tłuszcz'], rows);
+}
+function bkFileName(what){
+  const acc = FIRE && FOLDER ? '-' + norm(FOLDER.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : '';
+  const kind = what === 'treningi' ? 'treningi' : what === 'dieta' ? 'dieta' : 'kopia';
+  return `dziennik-silowni-${kind}${acc.length > 1 ? acc : ''}-${dayKey(new Date())}.${what === 'kopia' ? 'json' : 'csv'}`;
+}
+// iPhone (ekran dotykowy z obsługą udostępniania plików): arkusz udostępniania z plikiem; komputer: zwykłe pobranie.
+// → 'shared' | 'download' | 'cancel' (zamknięty arkusz = nic nie zapisano)
+async function fileSave(name, text, mime){
+  let file = null; try { file = new File([text], name, {type:mime}); } catch {}
+  if (file && navigator.share && navigator.canShare && matchMedia('(pointer: coarse)').matches){
+    try { if (navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return 'shared'; } }
+    catch (e){ if (e && e.name === 'AbortError') return 'cancel'; }   // inny błąd (np. wygasłe stuknięcie): zwykłe pobranie poniżej
+  }
+  const url = URL.createObjectURL(file || new Blob([text], {type:mime}));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return 'download';
+}
+const bkLast = () => { const k = lsKey('bkAt'), v = k ? LS.get(k, 0) : 0; return v ? `Ostatnia kopia do pliku: ${fmtDate(new Date(v).toISOString(), {day:'numeric', month:'long', year:'numeric'})}.` : 'Kopii do pliku nie zapisano jeszcze z tego urządzenia.'; };
 function backupBox(s){
   if (s.busy) return '<p class="note">Przygotowuję kopię…</p>';
-  if (s.exp) return `<p class="note">${esc(s.expInfo)} Teraz stuknij „Kopiuj” – na iPhonie schowek działa tylko zaraz po stuknięciu.</p>
-    <div class="row"><button class="btn sm primary" data-act="exportCopy">Kopiuj</button><button class="btn sm" data-act="exportReset">Przygotuj od nowa</button></div>
-    <textarea class="input" id="exp" readonly>${esc(s.exp)}</textarea>`;
-  return `<p class="note">Kopia zawiera plany, treningi i całą dietę, także dni, których to urządzenie jeszcze nie wczytało z bazy. Najpierw ją przygotuj, potem skopiuj.</p>
+  if (s.exp) return `<p class="note">${esc(s.expInfo)} Zapisz plik w aplikacji Pliki albo na Dysku Google. ${esc(bkLast())}</p>
+    <div class="row"><button class="btn sm primary" data-act="exportFile" data-what="kopia">Zapisz kopię do pliku</button><button class="btn sm" data-act="exportCopy">Kopiuj tekst</button><button class="btn sm" data-act="exportReset">Przygotuj od nowa</button></div>
+    <h3 class="h3">Eksport do Excela (CSV)</h3>
+    <p class="note">Pliki do otwarcia w Excelu: jeden wiersz na serię albo na wpis diety. To nie jest kopia zapasowa – nie wczytasz ich z powrotem do aplikacji.</p>
+    <div class="row"><button class="btn sm" data-act="exportFile" data-what="treningi">Treningi (CSV)</button><button class="btn sm" data-act="exportFile" data-what="dieta">Dieta (CSV)</button></div>
+    <details><summary class="note">Tekst kopii (do wklejenia)</summary><textarea class="input" id="exp" readonly>${esc(s.exp)}</textarea></details>`;
+  return `<p class="note">Darmowa baza nie robi kopii za Ciebie, więc zapisuj plik raz w miesiącu. Kopia zawiera plany, wszystkie treningi i całą dietę, także to, czego to urządzenie jeszcze nie wczytało z bazy. Najpierw ją przygotuj, potem zapisz do pliku. ${esc(bkLast())}</p>
     <div class="row"><button class="btn sm" data-act="exportPrep">Przygotuj kopię</button></div>`;
 }
-const bkRefresh = s => { const el = $('#bk-box'); if (el && topSheet() === s) el.innerHTML = backupBox(s); };
+/* Przypomnienie o kopii: raz na BK_DAYS dni, gdy minął miesiąc od ostatniej kopii do pliku (albo od pierwszego sprawdzenia na tym koncie), zamykane. */
+const BK_DAYS = 30;
+function bkRemindMaybe(){
+  try {
+    const box = $('#bkrem'); if (!box || !box.hidden) return;
+    const a = $('#a2hs'); if (a && !a.hidden) return;   // jedna podpowiedź naraz
+    const kAt = lsKey('bkAt'), kAsk = lsKey('bkAsk'), kSince = lsKey('bkSince'); if (!kAt) return;
+    if (!SESS.length && !S.plans.length && !S.custom.length) return;
+    const now = Date.now(); let since = LS.get(kSince, 0);
+    if (!since){ since = now; LS.set(kSince, now); }
+    if (now - Math.max(LS.get(kAt, 0), since) < BK_DAYS * 864e5) return;
+    const ask = LS.get(kAsk, 0); if (ask && now - ask < BK_DAYS * 864e5) return;
+    LS.set(kAsk, now); box.hidden = false;
+  } catch {}
+}
+const bkRemindSoon = () => setTimeout(bkRemindMaybe, 1500);
+const bkHideReminder = () => { const b = $('#bkrem'); if (b) b.hidden = true; };
+const bkRefresh = s => { const el = $('#bk-box'), top = topSheet(); if (el && top && top.type === 'settings' && (!s || top === s)) el.innerHTML = backupBox(top); };
 const dayW = k => DAYS[k] || (DAYS[k] = blankDay());
 // dzień treningowy: znacznik ręczny (DAYS[k].tr) albo automatycznie – zapisany trening z tą datą / trwający trening dzisiaj
 function isTrainDay(k){
