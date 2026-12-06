@@ -49,6 +49,7 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 ## Budowanie, test, wdrożenie (z katalogu repozytorium)
 - Strona: `python3 -I zrodla/build_web.py .` → `web/` (wstawia bazę ćwiczeń, Firebase, manekina 3D, wersję service workera).
 - Wersja testowa: `python3 -I zrodla/build.py` → `zrodla/dist/index.html` (bez Firebase i bez 3D; dane w localStorage).
+- Testy logiki (E3), jedna komenda: `python3 testy/logika/uruchom.py` (buduje wersję testową i równolegle uruchamia zapis, progresję, ocenę planu, postępy, dietę, dane i kopię, kompletność danych, `produkty.csv`; ok. 1 min; `--pokrycie` = tabela funkcji, `--szczegoly` = każdy przypadek). Funkcje biorą się ze zbudowanego `zrodla/dist/index.html`, nie są kopiowane do testów; nowa funkcja logiki = przypadek zwykły i brzegowy w `testy/logika/*.py`, a poprawka błędu zaczyna się od testu, który go pokazuje (błąd, którego nie naprawiasz od razu: `znany='opis'` przy przypadku). Karta ćwiczenia (D5), test dymny i start offline zostają osobno (ekrany, nie logika).
 - Test: `python3 testy/dymny/dymny.py --silniki chromium` (lokalnie Chrome z `/usr/bin/google-chrome`; WebKit zwykle tylko w Actions) zamiast własnych skryptów,
   a zasada brzmi: nowy błąd = nowy krok w tym teście (błąd aplikacji, którego nie naprawiasz od razu, wpisz do `ZNANE_BLEDY` z numerem).
 - Test logiki zapisu planów i treningów (A6): `node testy/zapis/test_zapis.js` (Node, bez przeglądarki i bez Firebase; sztuczny serwer i dwa urządzenia,
