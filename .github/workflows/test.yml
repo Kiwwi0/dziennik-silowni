@@ -61,6 +61,8 @@ jobs:
         run: python3 testy/postepy/test_postepy.py
       - name: Test karty ćwiczenia (D5, Chromium, sztuczne dane i sztuczny YouTube)
         run: python3 testy/karta/test_karta.py
+      - name: Test planu z kodu i linku (D6, Chromium, sztuczne dane i sztuczny Firebase)
+        run: python3 testy/udostepnianie/test_plan_z_kodu.py
       - name: Test dymny (Chromium i WebKit)
         run: python3 testy/dymny/dymny.py --silniki chromium,webkit --zrzuty testy/dymny/zrzuty
       - name: Test startu offline (prawdziwy service worker i SDK Firebase, Chromium i WebKit)
