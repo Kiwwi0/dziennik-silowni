@@ -13,10 +13,11 @@ Przed zapisem skrypt skleja wynik z powrotem i porównuje z wejściem co do bajt
 
 Użycie (z katalogu repozytorium):
   python3 -I zrodla/tools/podziel_app.py                      # dzieli zrodla/src/app.html (musi być jednoplikowy), nadpisuje wynik w zrodla/src/
-  python3 -I zrodla/tools/podziel_app.py WEJŚCIE.html         # dzieli wskazany plik, wynik w zrodla/src/
-  python3 -I zrodla/tools/podziel_app.py WEJŚCIE.html --out KATALOG   # wynik do innego katalogu (np. do porównań)
+  python3 -I zrodla/tools/podziel_app.py WEJŚCIE.html --out KATALOG   # wynik do innego katalogu (np. do porównań i do scalania trójstronnego)
   python3 -I zrodla/tools/podziel_app.py --sprawdz WEJŚCIE.html       # tylko sprawdza, że podział jest możliwy (nic nie zapisuje)
-Starą wersję z gałęzi: git show ORIGIN/GAŁĄŹ:zrodla/src/app.html > /tmp/app_stary.html
+UWAGA: zapis do katalogu, w którym app.html jest już podzielonym szkieletem (np. zrodla/src/ na podzielonym main), nadpisałby go wersją z wejścia
+i po cichu cofnął zmiany scalone po podziale. Skrypt odmawia, chyba że podasz --nadpisz (tylko do katalogów tymczasowych).
+Zmiany z gałęzi na podzielony main przenosi się trójstronnie: patrz CLAUDE.md, „Pliki kodu strony (E1)”.
 """
 import os, re, sys
 
@@ -107,6 +108,10 @@ def main(argv):
     check_only = '--sprawdz' in argv
     path = args[0] if args else os.path.join(SRC, 'app.html')
     text = open(path, encoding='utf-8', newline='').read()
+    target = os.path.join(out, 'app.html')
+    if not check_only and '--nadpisz' not in argv and os.path.exists(target) and CSS_MARK in open(target, encoding='utf-8', newline='').read():
+        fail('w %s app.html jest już podzielonym szkieletem – zapis nadpisałby zmiany scalone po podziale. Użyj --out KATALOG_TYMCZASOWY '
+             '(trójstronnie, patrz CLAUDE.md) albo --nadpisz, jeśli to naprawdę katalog tymczasowy.' % out)
     shell, css, parts = split(text)
     if join(shell, css, parts) != text:
         fail('sklejony wynik różni się od wejścia – nic nie zapisano')

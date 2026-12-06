@@ -123,20 +123,36 @@ Rozmiary (stan z 6.12.2026, `wc -c`): `src/app.html` 2,9 KB (szkielet), `src/app
 Mapa „segment → pliki” (granice to nagłówki sekcji w kodzie; czytaj tylko pliki segmentu, nie wszystkie):
 | Segment | Pliki w `zrodla/src/app/` |
 |---|---|
+| wszystkie segmenty | `08-arkusze.js` (`SHEETS`, arkusze od dołu) i `10-akcje.js` (`ACT`, `BIND`) są wspólne: każdy segment ma tam swoje arkusze, akcje i pola |
 | 1 Plany | `03-plany.js` (render główny, start treningu z karty, edytor planu, gotowe plany, kolejność), `06-plany-ocena.js` (zamiennik, pokrycie, podpowiedź kolejnych ćwiczeń, ocena planu; na końcu też `vHistory`) |
-| 2 Trening | `09-trening.js` (karta treningu, progresja `progSuggest`, `startWorkoutFrom`, `endWorkout`); akcje treningu w `10-akcje.js`; `lastFor`, `matchView` w `03-plany.js` |
-| 3 Biblioteka ćwiczeń | `04-cwiczenia.js` (lista, filmy, odtwarzacz animacji, mapa mięśni i manekin) |
-| 4 Historia i analiza | `05-historia.js` (edycja zapisanego treningu, `sessRow`, `progress`, kalendarz, mapa tygodnia), `06-plany-ocena.js` (`vHistory`), `07-wykresy.js` (tempo progresu, wykresy, masa ciała), statystyki serii (`sessEx`, `repStats`) na początku `03-plany.js` |
-| 5 Ustawienia i dane | `01-dane-stan.js` (dane, `LIM`, stan, kopie), `02-zapis.js` (Firebase, foldery, udostępnianie, PIN), `08-arkusze.js` (`SHEETS`), `10-akcje.js` (`ACT`, `BIND`) |
+| 2 Trening | `09-trening.js` (karta treningu, progresja `progSuggest`, `startWorkoutFrom`, `endWorkout`); akcje treningu w `10-akcje.js`; `lastFor`, `matchView` w `03-plany.js`; `ssRange` (superserie) w `01-dane-stan.js` |
+| 3 Biblioteka ćwiczeń | `04-cwiczenia.js` (lista, filmy, odtwarzacz animacji, mapa mięśni i manekin); historia w karcie ćwiczenia: `exHistCard`, `drawExChart`, `progRecords` w `05-historia.js` |
+| 4 Historia i analiza | `05-historia.js` (edycja zapisanego treningu, `sessRow`, `progress`, kalendarz, mapa tygodnia), `06-plany-ocena.js` (`vHistory`), `07-wykresy.js` (tempo progresu, wykresy, masa ciała), statystyki serii (`sessEx`, `repStats`, `newRecords`, `cmpLast`) na początku `03-plany.js`; `progRecords`, `exHistCard`, `drawExChart` w `05-historia.js` |
+| 5 Ustawienia i dane | `01-dane-stan.js` (dane, `LIM`, stan, kopie), `applyTheme` w szkielecie `src/app.html`, `02-zapis.js` (Firebase, foldery, udostępnianie, PIN), `08-arkusze.js` (`SHEETS`), `10-akcje.js` (`ACT`, `BIND`) |
 | 6 Manekin | `04-cwiczenia.js` (`bodyMap`, `bm3dMount`), poza tym `src/muscles.js`, `src/anim_body.js`, `src/miesnie3d.js` |
-| 7 Dieta | `11-dieta.js` (wstęp, zapis, widok, tydzień, arkusze), `12-dieta-baza.js` (wspólna baza, OFF, skaner, zgłoszenia), `13-dieta-akcje.js` (akcje, kalkulator, masa ciała, posiłki); karta masy ciała w `07-wykresy.js` |
+| 7 Dieta | `11-dieta.js` (wstęp, zapis, widok, tydzień, arkusze), `12-dieta-baza.js` (wspólna baza, OFF, skaner, zgłoszenia), `13-dieta-akcje.js` (akcje, kalkulator, masa ciała, posiłki); wykres i liczenie masy ciała (`wtCard`, `wtAvg7`, `wtTrend`) w `07-wykresy.js`; `SHEETS`/`ACT` diety w plikach 11–13, nie w `08`/`10` |
 | 8 Strona i aplikacja natywna | `zrodla/*.py`, `zrodla/tools/`, `.github/workflows/`, dokumenty (`README.md`, `zrodla/README.md`, `CLAUDE.md`, `zrodla/DIETA*.md`), `web/sw.js`, `DziennikSilowni/` – bez plików `src/app/` |
 Granice i nazwy plików określa lista `BOUNDS` w `zrodla/tools/podziel_app.py`. Style: `src/app.css`.
-Gdy PR (albo stara gałąź) zmieniał jednoplikowy `src/app.html`, a main jest już podzielony, NIE portuj zmian ręcznie: najpierw scal PR-y do jednoplikowego app.html,
-potem podziel ten plik skryptem (deterministycznie, ten sam podział co zawsze; kończy się sprawdzeniem, że sklejony wynik jest identyczny z wejściem):
-`git show ORIGIN/GAŁĄŹ:zrodla/src/app.html > /tmp/app_pr.html && python3 -I zrodla/tools/podziel_app.py /tmp/app_pr.html` (nadpisuje `src/app.html`, `src/app.css`, `src/app/*.js`;
-`--out KATALOG` zapisuje gdzie indziej, `--sprawdz` tylko sprawdza). Gdy zmieni się nazwa nagłówka sekcji, skrypt zatrzyma się z komunikatem – popraw wtedy `BOUNDS`.
-Po podziale zawsze: `python3 -I zrodla/build_web.py .` i `cmp` z wynikiem sprzed podziału (powinien być identyczny).
+Kolejność scalania (zalecana): najpierw czekające PR-y do jednoplikowego `main`, dopiero potem odtworzenie podziału skryptem na aktualnym `main`.
+- Jednoplikowy `main` ze wszystkimi scalonymi zmianami: `python3 -I zrodla/tools/podziel_app.py` (dzieli `src/app.html`, nadpisuje `src/app.html`, `src/app.css`, `src/app/*.js`;
+  deterministyczny podział, kończy się sprawdzeniem, że sklejony wynik jest identyczny z wejściem). TYLKO w tym przypadku wolno wołać skrypt bez `--out`
+  (na już podzielonym `src/` skrypt odmawia bez `--nadpisz`, bo cofnąłby zmiany scalone po podziale, np. E4).
+- Gałąź (PR) zmieniająca jednoplikowy `app.html`, gdy `main` jest już podzielony: NIGDY „jedna gałąź → podziel” (to nadpisałoby `src/` wersją z gałęzi). Droga trójstronna:
+  podziel `app.html` z merge-base i z gałęzi do katalogów tymczasowych, zrób diff i nałóż go na podzielony `main` przez `git apply --3way`:
+  ```
+  B=$(git merge-base origin/main origin/GAŁĄŹ)
+  git show $B:zrodla/src/app.html > /tmp/e1_baza.html; git show origin/GAŁĄŹ:zrodla/src/app.html > /tmp/e1_gal.html
+  T=$(mktemp -d); git init -q $T; git -C $T config user.email x@x; git -C $T config user.name x
+  python3 -I zrodla/tools/podziel_app.py /tmp/e1_baza.html --out $T && git -C $T add -A && git -C $T commit -qm baza
+  python3 -I zrodla/tools/podziel_app.py /tmp/e1_gal.html --out $T --nadpisz && git -C $T add -A && git -C $T diff --cached --binary > /tmp/e1.patch
+  GIT_ALTERNATE_OBJECT_DIRECTORIES=$T/.git/objects git apply --3way --directory=zrodla/src /tmp/e1.patch
+  ```
+  Konflikty (znaczniki w plikach `src/app/*.js`) rozwiąż ręcznie. Pozostałe pliki PR-a (testy, CLAUDE.md itd.): `git diff $B origin/GAŁĄŹ -- . ':!zrodla/src/app.html' ':!web' | git apply --3way`;
+  `web/` zbuduj od nowa. Sprawdzone na PR #28 (`d5-karta-cwiczenia`): patch dotyka 4 plików (`app.css`, `04-cwiczenia.js`, `08-arkusze.js`, `10-akcje.js`), nakłada się bez konfliktów,
+  a zbudowane `web/index.html`, `zrodla/dist/index.html` i `web/sw.js` są identyczne co do bajta z budowaniem jednoplikowego scalenia `origin/main` + `origin/d5-karta-cwiczenia`.
+- `--out KATALOG` zapisuje gdzie indziej, `--sprawdz` tylko sprawdza. Gdy zmieni się nazwa nagłówka sekcji, skrypt zatrzyma się z komunikatem – popraw wtedy `BOUNDS`.
+- Po podziale zawsze: `python3 -I zrodla/build_web.py .` i `cmp` z wynikiem sprzed podziału (powinien być identyczny).
+Zadania po scaleniu podziału i czekających PR-ów: E1-3 (stałe w jednym bloku, E6-09d) – osobne zlecenie; nie robić go wcześniej (zmienia bajty i kolejność kodu).
 
 ## Jak zbudowany jest kod strony (pliki `zrodla/src/app/*.js`)
 - Stan: `S = {plans, custom, settings}` (osobny dla każdej osoby), `SESS` (zapisane treningi), `ACTIVE` (trwający trening,
