@@ -8,7 +8,7 @@ Strona w folderze `web/` jest budowana z tych plików. Ten folder nie wpływa na
    (`python3 build.py` składa wersję testową do `dist/index.html`, bez manekina 3D.)
 
 ## Najważniejsze pliki
-- `src/app.html` – cała aplikacja (widoki, logika, style).
+- `src/app.html` – szkielet strony; style w `src/app.css`, skrypt w `src/app/NN-*.js` (sklejane przy budowaniu; mapa i podział: `CLAUDE.md`, narzędzie `tools/podziel_app.py`).
 - `src/muscles.js` – mięśnie pracujące w każdym ćwiczeniu.
 - `src/anim_body.js` – płaski manekin z mięśniami (na podstawie react-native-body-highlighter, licencja MIT).
 - `src/miesnie3d.js` – obracany manekin 3D (three.js); model `web/models/miesnie.glb`.

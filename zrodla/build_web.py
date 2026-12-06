@@ -5,7 +5,7 @@ Instalacja na ekranie telefonu: manifest + ikony.
 
 Użycie: python3 -I build_web.py <katalog repozytorium>
 """
-import hashlib, json, os, shutil, sys
+import hashlib, json, os, re, shutil, sys
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -14,6 +14,16 @@ OUT = os.path.join(REPO, 'web')
 os.makedirs(OUT, exist_ok=True)
 
 tpl = open(os.path.join(HERE, 'src', 'app.html'), encoding='utf-8').read()
+
+def inject_app(tpl):
+    """Wkleja style (src/app.css) i główny skrypt strony (src/app/NN-*.js, w kolejności numerów) do szkieletu src/app.html."""
+    src = os.path.join(HERE, 'src')
+    css = open(os.path.join(src, 'app.css'), encoding='utf-8').read()
+    names = sorted(f for f in os.listdir(os.path.join(src, 'app')) if re.fullmatch(r'\d\d-.*\.js', f))
+    assert names, 'brak plików src/app/NN-*.js'
+    js = ''.join(open(os.path.join(src, 'app', f), encoding='utf-8').read() for f in names)
+    assert tpl.count('/*__APP_CSS__*/\n') == 1 and tpl.count('/*__APP_JS__*/\n') == 1
+    return tpl.replace('/*__APP_CSS__*/\n', css).replace('/*__APP_JS__*/\n', js)
 
 def foods_json(here):
     """Wczytuje content/produkty.csv i zwraca JSON (krótkie klucze) do wstawienia w stronę."""
@@ -37,6 +47,7 @@ def inject_anim(tpl):
     assert tpl.count('/*__ANIM_CSS__*/') == 1 and tpl.count('/*__ANIM_JS__*/') == 1 and tpl.count('/*__ZAPIS_JS__*/') == 1
     zapis = open(os.path.join(src, 'zapis.js'), encoding='utf-8').read()   # logika zapisu planów i treningów (A6), ta sama co w testach Node
     return tpl.replace('/*__ANIM_CSS__*/', css).replace('/*__ANIM_JS__*/', js.replace('</script', '<\\/script')).replace('/*__ZAPIS_JS__*/', zapis.replace('</script', '<\\/script'))
+tpl = inject_app(tpl)
 tpl = inject_anim(tpl)
 # obracany manekin 3D: skrypt i model z numerem wersji w adresie (telefon nie użyje starej kopii)
 shutil.copy(os.path.join(HERE, 'src', 'miesnie3d.js'), os.path.join(OUT, 'miesnie3d.js'))
