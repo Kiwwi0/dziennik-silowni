@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Testy logiki diety (C1: przeliczanie przy zmianie ilości, cel zapisany z dniem, błędy synchronizacji;
 C2: tydzień bez dzisiejszego dnia, „Dziś trening?”, powrót na listę po dodaniu;
-C3: wiarygodność danych ze skanera i wspólnej bazy; C5: konto przy zapisie, głosy od 2, szukanie po słowie), na sztucznych danych.
+C3: wiarygodność danych ze skanera i wspólnej bazy; C5: konto przy zapisie, głosy od 2, szukanie po słowie;
+D4: trend masy ciała od 3 pomiarów na tydzień i stary pomiar w kalkulatorze), na sztucznych danych.
 
 Uruchomienie z katalogu repozytorium (po `python3 -I zrodla/build.py`):   python3 testy/dieta/test_dieta.py
 Ładuje zbudowaną wersję testową (zrodla/dist/index.html) w Chromium i woła funkcje strony bezpośrednio.
@@ -472,6 +473,67 @@ przypadek('C5 baza: stare produkty dostają słowa wyszukiwania raz na urządzen
   const u = __pisane.filter(x => x.typ === 'update'); eq([u.length, LS.get('dz.sBack', false)], [35, true], 'wszystkie bez „s”, dwie strony, brakujący przy drugim podejściu');
   ok(u.every(x => Object.keys(x.data).join() === 's' && x.data.s.includes('marka')), 'tylko pole s');
 }''')
+
+# ---- D4 (E4-11): trend masy dopiero od 3 pomiarów w każdym z dwóch tygodni; kalkulator nie bierze starego pomiaru ----
+przypadek('E4-11: dwa pomiary (80 dziś, 82 tydzień temu) – bez trendu, napis ilu pomiarów brakuje', czas=CZWARTEK)(r"""() => {
+  const t = dietToday(); DIET.wt = {[t]:80, [shiftKey(t, -7)]:82};
+  eq(wtTrend(t), null, 'trend z dwóch ważeń');
+  const h = wtCard(); ok(!h.includes('kg/tydz.'), 'karta bez trendu');
+  ok(h.includes('brakuje 2 pomiarów z ostatnich 7 dni i 2 z poprzednich 7 dni'), 'ile brakuje: ' + h.match(/wt-tr">.*?<\/p>/)[0]);
+  eq([wtAvg7(t), wtAvg7(shiftKey(t, -7))], [80, 82], 'średnie 7 dni bez zmian');
+}""")
+
+przypadek('E4-11: po trzy pomiary w dwóch tygodniach – trend; granice okien to 6, 7 i 13 dni wstecz', czas=CZWARTEK)(r"""() => {
+  const t = dietToday(), d = n => shiftKey(t, -n);
+  DIET.wt = {[t]:80, [d(1)]:80.3, [d(6)]:79.7, [d(7)]:82, [d(8)]:82.3, [d(13)]:81.7};
+  eq(Math.round(wtTrend(t) * 10) / 10, -2, 'trend');
+  ok(wtCard().includes('Trend: <b>−2,0 kg/tydz.</b>'), 'karta z trendem'); ok(!wtCard().includes('brakuje'), 'bez napisu o brakach');
+  delete DIET.wt[d(13)]; DIET.wt[d(14)] = 81.7;   // 14 dni temu to już poza porównaniem
+  eq(wtTrend(t), null, 'dwa pomiary w poprzednim tygodniu');
+  ok(wtCard().includes('brakuje 1 pomiaru z poprzednich 7 dni.'), 'jeden brakujący z poprzednich');
+  DIET.wt[d(13)] = 81.7; delete DIET.wt[d(6)];
+  ok(wtCard().includes('brakuje 1 pomiaru z ostatnich 7 dni.'), 'jeden brakujący z ostatnich');
+  DIET.wt = {[d(200)]:82};
+  ok(wtCard().includes('brakuje 3 pomiarów z ostatnich 7 dni i 3 z poprzednich 7 dni'), 'tylko stary pomiar');
+}""")
+
+przypadek('E4-11: karta „Tydzień” w diecie – zmiana wagi tylko od 3 pomiarów w każdym tygodniu', czas=CZWARTEK)(r"""() => {
+  LS.set(DWK_KEY, true); const t = dietToday(), d = n => shiftKey(t, -n);
+  const karta = k => { const e = document.createElement('div'); e.innerHTML = dietWeekCard(k); return e.textContent; };
+  ok(!karta(t).includes('Waga'), 'bez pomiarów nie ma linii o wadze');
+  DIET.wt = {[t]:80, [d(7)]:82};
+  ok(!karta(t).includes('kg w tym tygodniu'), 'z dwóch ważeń bez zmiany');
+  ok(karta(t).includes('brakuje 2 pomiarów z ostatnich 7 dni i 2 z poprzednich 7 dni'), 'ile brakuje: ' + karta(t));
+  DIET.wt = {[t]:80, [d(1)]:80, [d(2)]:80, [d(7)]:82, [d(8)]:82, [d(9)]:82};
+  ok(karta(t).includes('Waga (średnia 7 dni): −2,0 kg w tym tygodniu'), 'zmiana: ' + karta(t));
+  const nd = shiftKey(t, -4);   // niedziela poprzedniego tygodnia (dziś czwartek)
+  DIET.wt = {[nd]:80};
+  ok(karta(nd).includes('brakuje 2 pomiarów z tego tygodnia i 3 z poprzedniego'), 'miniony tydzień: ' + karta(nd));
+}""")
+
+przypadek('E4-11: pomiar sprzed 200 dni – kalkulator pyta o aktualną masę z datą ostatniego pomiaru; „Ustaw jako cele” zapisuje ją na dziś', czas=CZWARTEK)(r"""() => {
+  const t = dietToday(), stary = shiftKey(t, -200); DIET.wt = {[stary]:95}; DIET.prof = cleanProf({sex:'m', by:2000, h:180, pal:'1.55', goal:'utr'});
+  eq(calcWeight(), null, 'stary pomiar nie idzie do wzoru');
+  ACT.dietCalc(); const pole = () => document.querySelector('#dc-kg');
+  ok(pole() && pole().value === '', 'puste pole na aktualną masę'); ok(document.querySelector('#dc-apply').disabled, 'bez masy nie ma wyniku');
+  const data = fmtDate(keyToDate(stary), {day:'numeric', month:'long', year:'numeric'});
+  ok(data.includes('2026') && okno().includes('Ostatni pomiar: ' + data + ' (95,0 kg)'), 'data ostatniego pomiaru: ' + data);
+  closeSheet(); eq(DIET.wt, {[stary]:95}, '„Anuluj” nie dodaje pomiaru');
+  ACT.dietCalc(); topSheet().f.kg = '80'; ACT.dcApply();
+  eq(DIET.wt, {[stary]:95, [t]:80}, 'aktualna masa = pomiar na dziś, stary zostaje');
+  eq(DIET.goals, {k:2790, b:145, w:375, t:80}, 'cele z 80 kg (BMR 1800)');
+}""")
+
+przypadek('E4-11: pomiar sprzed 14 dni kalkulator bierze, sprzed 15 już nie; bez pomiarów pole jak dotąd', czas=CZWARTEK)(r"""() => {
+  const t = dietToday(), d = n => shiftKey(t, -n);
+  DIET.wt = {[d(14)]:82}; eq(calcWeight().kg, 82, '14 dni'); ok(calcWeight().txt.startsWith('z ostatniego pomiaru'), 'opis');
+  ACT.dietCalc(); ok(!document.querySelector('#dc-kg') && okno().includes('z ostatniego pomiaru'), 'bez pola'); sheets.length = 0; renderSheet();
+  DIET.wt = {[d(15)]:82}; eq(calcWeight(), null, '15 dni');
+  ACT.dietCalc(); ok(document.querySelector('#dc-kg') && okno().includes('starszy niż 14 dni'), 'pole z podpowiedzią'); sheets.length = 0; renderSheet();
+  DIET.wt = {[d(1)]:80, [d(3)]:81, [d(40)]:90}; eq(calcWeight(), {kg:80.5, txt:'z średniej 7 dni: 80,5 kg'}, 'świeże pomiary: średnia');
+  DIET.wt = {}; eq(calcWeight(), null, 'brak pomiarów');
+  ACT.dietCalc(); ok(document.querySelector('#dc-kg') && !okno().includes('Ostatni pomiar') && okno().includes('Zapiszę ją jako pomiar na dziś.'), 'pole bez daty');
+}""")
 
 
 def main():

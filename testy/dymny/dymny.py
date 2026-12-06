@@ -701,6 +701,36 @@ def scenariusz(r):
         page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
     r.krok('Dieta: wspólna baza – szukanie po marce, zgłoszenie czekające na sprawdzenie, formularz i ekran „Zgłoszenia” (C5)', dieta_wspolna)
 
+    # ---- D4 (E4-11): trend masy od 3 pomiarów na tydzień, stary pomiar w kalkulatorze ----
+    def d4_masa():
+        page.evaluate("() => { sheets.length = 0; renderSheet(); const t = dietToday(); DIET.wt = {[t]:80, [shiftKey(t, -7)]:82}; ui.hist = 'treningi'; ui.wtRange = '30'; }")
+        zakladka('plany'); zakladka('historia')
+        karta = page.locator('#view .wt-card')
+        expect(karta.locator('.wt-tr')).to_contain_text('brakuje 2 pomiarów z ostatnich 7 dni i 2 z poprzednich 7 dni')
+        assert 'kg/tydz.' not in karta.inner_text(), 'trend z dwóch ważeń'
+        karta.scroll_into_view_if_needed(); r.zrzut('masa-bez-trendu')
+        page.evaluate("() => { const t = dietToday(); DIET.wt = Object.fromEntries([0, 1, 2, 7, 8, 9].map(n => [shiftKey(t, -n), n < 7 ? 80 : 82])); render(); }")
+        expect(karta.locator('.wt-tr')).to_contain_text('Trend: −2,0 kg/tydz.')
+        karta.scroll_into_view_if_needed(); r.zrzut('masa-trend')
+        page.evaluate("() => { const t = dietToday(); DIET.wt = {[t]:80, [shiftKey(t, -7)]:82}; LS.set(DWK_KEY, true); }")
+        zakladka('dieta')
+        tydzien = page.locator('#view .dt-wk')
+        expect(tydzien).to_contain_text('Waga: zmianę pokażę od 3 pomiarów')
+        tydzien.scroll_into_view_if_needed(); r.zrzut('masa-tydzien')
+        page.evaluate("() => { DIET.wt = {[shiftKey(dietToday(), -200)]:95}; DIET.prof = null; render(); }")
+        r.klik('#view [data-act="dietGoals"]'); r.klik('#sheet [data-act="dietCalc"]')
+        expect(page.locator('#dc-kg')).to_have_value('')
+        expect(page.locator('#dc-kg-n')).to_contain_text('Ostatni pomiar:')
+        expect(page.locator('#dc-kg-n')).to_contain_text('(95,0 kg) – starszy niż 14 dni')
+        page.locator('#dc-kg-n').evaluate("e => e.scrollIntoView({block:'center'})"); r.zrzut('masa-kalkulator-stary')
+        r.klik('#sheet [data-act="dcSet"][data-v="m"]'); page.fill('#dc-by', '2000'); page.fill('#dc-h', '180')
+        r.klik('#sheet [data-act="dcSet"][data-v="1.55"]'); r.klik('#sheet [data-act="dcSet"][data-v="utr"]')
+        expect(page.locator('#dc-apply')).to_be_disabled()
+        page.fill('#dc-kg', '80'); r.klik('#dc-apply')
+        assert page.evaluate('() => [DIET.wt[dietToday()], Object.keys(DIET.wt).length]') == [80, 2], 'aktualna masa jako pomiar na dziś, stary zostaje'
+        page.evaluate('() => { sheets.length = 0; renderSheet(); }'); ukryte('#sheet-wrap')
+    r.krok('D4 (E4-11): masa ciała – trend od 3 pomiarów w tygodniu, kalkulator pyta o masę przy starym pomiarze', d4_masa)
+
     def dieta_przywroc():
         page.evaluate('(j) => { localStorage.clear(); for (const [k, v] of Object.entries(JSON.parse(j))) localStorage.setItem(k, v); }', stan_diety['ls'])
         page.reload(wait_until='load')
