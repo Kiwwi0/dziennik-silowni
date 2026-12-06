@@ -106,6 +106,7 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   Ręczne wdrożenie (workflow_dispatch w Actions, tylko z `main`) omija test – używaj go świadomie. `pages.yml` pomija commit, który nie jest już końcówką `main`. Strona żywa nie jest osiągalna z sesji (proxy), testuj lokalnie.
 
 ## Pliki kodu strony (E1) i jak zbudowany jest kod
+Wspólny kod obu skryptów budujących (`foods_json`, `exercises_json`, `inject_app`, `inject_anim`, `zloz_szablon`) jest w `zrodla/budowanie.py`; nie kopiuj go z powrotem do `build*.py`.
 `build.py` i `build_web.py` wklejają do szkieletu `src/app.html` style `src/app.css` (znacznik `/*__APP_CSS__*/`) i skrypt: wszystkie pliki
 `src/app/NN-*.js` w kolejności numerów, sklejone bez zmian (`/*__APP_JS__*/`); potem animacje, `zapis.js`, dane i Firebase jak dotąd. Nowy plik skryptu to
 nowy numer w `src/app/` (kolejność kodu ma znaczenie: jeden wspólny zakres, brak modułów). Zbudowana strona jest bajt w bajt taka jak z jednego pliku.

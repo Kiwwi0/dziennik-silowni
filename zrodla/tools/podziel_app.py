@@ -21,10 +21,8 @@ Starą wersję z gałęzi: git show ORIGIN/GAŁĄŹ:zrodla/src/app.html > /tmp/a
 import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(os.path.dirname(HERE), 'src')
-
-CSS_MARK = '/*__APP_CSS__*/\n'
-JS_MARK = '/*__APP_JS__*/\n'
+sys.path.insert(0, os.path.dirname(HERE))   # zrodla/ (przy `python3 -I` katalog skryptu nie jest w ścieżce importu)
+from budowanie import SRC, CSS_MARK, JS_MARK   # znaczniki w szkielecie – te same, których szuka build
 STYLE_OPEN = '<style>\n'
 STYLE_END = '/*__ANIM_CSS__*/\n</style>'         # style zaczynają się po <style>, kończą przed wstawką stylów animacji
 SCRIPT_OPEN = "<script>\n'use strict';\n"          # główny skrypt strony
