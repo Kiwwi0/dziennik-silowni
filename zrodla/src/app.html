@@ -249,6 +249,11 @@ main{padding-block:2px 28px}
 .bm3d-host{display:block;height:min(58vh,440px);min-height:340px;cursor:grab}
 .bm3d-host canvas{display:block}
 .bm3d-msg{position:absolute;left:0;right:0;top:45%;text-align:center;font-size:13px;color:var(--muted);pointer-events:none}
+.bm3d-load{position:absolute;left:0;right:0;top:0;height:min(58vh,440px);min-height:340px;display:grid;align-content:center;justify-items:center;gap:10px;width:100%;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;overflow:hidden}
+.bm3d-load .bm-figs{width:min(100%,300px)}
+.bm3d-cta{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:600 13.5px var(--f-body)}
+.bm3d.idle .bm3d-msg{display:none}
+.bm3d.idle :is(.bm3d-bar,.bm3d-hint){visibility:hidden}
 .bm3d-bar{display:flex;gap:6px;justify-content:center}
 .bm3d-hint{font-size:12px;color:var(--muted);text-align:center}
 .bm-figs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:400px;margin:0 auto}
@@ -641,6 +646,10 @@ main{padding-block:2px 28px}
 .yt-stage .yt-ph{background:#000 center/cover no-repeat;transition:opacity .3s}
 .media.yt.on .yt-ph{opacity:0;pointer-events:none}
 .yt-shield{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;background:transparent;cursor:pointer;border-radius:0}
+.yt-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:rgba(19,23,27,.78);color:#fff}
+.yt-big svg{width:30px;height:30px;fill:currentColor}
+.media.yt:is(.on,.loading) .yt-big{display:none}
+.media.yt.loading .yt-stage::after{content:'Wczytuję film…';position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12.5px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
 .yt-time{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
 .yt-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 8px 0}
 .yt-row .btn[aria-pressed="true"],.yt-row .iconbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -2035,13 +2044,13 @@ function mediaHTML(id){
 function ytFigure(id){
   const {v, src} = YTV[id], who = YT_SRC[src];
   return `<figure class="media yt" data-yt="${esc(v)}" data-ex="${esc(id)}">
-    <span class="yt-stage"><span class="yt-ph" style="background-image:url(https://i.ytimg.com/vi/${esc(v)}/hqdefault.jpg)"></span><span class="yt-frame"></span><button class="yt-shield" data-act="ytToggle" aria-label="Odtwórz albo zatrzymaj film" tabindex="-1"></button></span>
-    <span class="anim-ctl"><button class="iconbtn sm" data-act="ytToggle" aria-label="Odtwórz" disabled>${svg('play', 'i s')}</button>
+    <span class="yt-stage"><span class="yt-ph" style="background-image:url(https://i.ytimg.com/vi/${esc(v)}/hqdefault.jpg)"></span><span class="yt-frame"></span><button class="yt-shield" data-act="ytToggle" aria-label="Odtwórz albo zatrzymaj film" tabindex="-1"><span class="yt-big" aria-hidden="true">${svg('play')}</span></button></span>
+    <span class="anim-ctl"><button class="iconbtn sm" data-act="ytToggle" aria-label="Odtwórz">${svg('play', 'i s')}</button>
       <input type="range" min="0" max="1000" step="1" value="0" aria-label="Moment filmu" disabled>
       <span class="yt-time">0,0 s</span></span>
-    <span class="yt-row"><span class="yt-lbl">Tempo</span><button class="btn sm" data-act="ytRate" data-r="0.25" aria-pressed="false">¼×</button><button class="btn sm" data-act="ytRate" data-r="0.5" aria-pressed="false">½×</button><button class="btn sm" data-act="ytRate" data-r="1" aria-pressed="true">1×</button>
-      <span class="yt-sp"></span><button class="iconbtn sm" data-act="ytSound" aria-pressed="false" aria-label="Włącz dźwięk">${svg('mute','i s')}</button><a class="iconbtn sm" href="${ytWatch(v)}" target="_blank" rel="noopener" aria-label="Otwórz film na YouTube">${svg('yt','i s')}</a></span>
-    <figcaption class="anim-note">${who ? `Film: ${esc(who)}, YouTube.` : 'Film z YouTube.'} Suwakiem przewiniesz ruch, tempem go zwolnisz.</figcaption></figure>`;
+    <span class="yt-row"><span class="yt-lbl">Tempo</span><button class="btn sm" data-act="ytRate" data-r="0.25" aria-pressed="false" disabled>¼×</button><button class="btn sm" data-act="ytRate" data-r="0.5" aria-pressed="false" disabled>½×</button><button class="btn sm" data-act="ytRate" data-r="1" aria-pressed="true" disabled>1×</button>
+      <span class="yt-sp"></span><button class="iconbtn sm" data-act="ytSound" aria-pressed="false" aria-label="Włącz dźwięk" disabled>${svg('mute','i s')}</button><a class="iconbtn sm" href="${ytWatch(v)}" target="_blank" rel="noopener" aria-label="Otwórz film na YouTube">${svg('yt','i s')}</a></span>
+    <figcaption class="anim-note">${who ? `Film: ${esc(who)}, YouTube.` : 'Film z YouTube.'} Włączy się po stuknięciu w miniaturę. Suwakiem przewiniesz ruch, tempem go zwolnisz.</figcaption></figure>`;
 }
 function animFigure(id){
   if (typeof ANIM !== 'undefined' && ANIM.has(id)){
@@ -2097,9 +2106,10 @@ function animTick(now){
 }
 
 // Odtwarzacz filmu YouTube w karcie ćwiczenia: bez dźwięku, w pętli, z suwakiem i tempem.
+// E6-02: samo otwarcie karty pokazuje tylko miniaturę; odtwarzacz YouTube ładuje się dopiero po stuknięciu w nią (albo w „Odtwórz”).
 // Bez internetu (albo gdy YouTube się nie wczyta) karta wraca do animacji.
 let ytBroken = false, ytApi = null;
-const YP = {el:null, p:null, ready:false, dur:0, drag:false, raf:0};
+const YP = {el:null, p:null, ready:false, loading:false, dur:0, drag:false, raf:0};
 function ytLoadApi(){
   if (window.YT && YT.Player) return Promise.resolve();
   if (ytApi) return ytApi;
@@ -2125,7 +2135,14 @@ function ytMount(){
   r.addEventListener('pointerdown', () => { YP.drag = true; if (YP.ready) YP.p.pauseVideo(); });
   r.addEventListener('input', () => { YP.drag = true; if (YP.ready) YP.p.pauseVideo(); seek(false); });
   r.addEventListener('change', () => { seek(true); YP.drag = false; });
+  if (!navigator.onLine) ytFallback(fig);
+}
+function ytStart(){
+  const fig = YP.el;
+  if (!fig || !fig.isConnected || YP.loading || YP.ready) return;
   if (!navigator.onLine){ ytFallback(fig); return; }
+  YP.loading = true; fig.classList.add('loading');
+  fig.querySelector('.anim-ctl [data-act="ytToggle"]').disabled = true;
   ytLoadApi().then(() => {
     if (YP.el !== fig || !fig.isConnected) return;
     YP.p = new YT.Player(fig.querySelector('.yt-frame'), {
@@ -2136,12 +2153,13 @@ function ytMount(){
           if (YP.el !== fig) return;
           YP.ready = true; YP.dur = YP.p.getDuration() || 0; YP.p.mute();
           fig.querySelectorAll('[disabled]').forEach(x => x.disabled = false);
-          if (!reduced) YP.p.playVideo();
+          fig.classList.remove('loading');
+          YP.p.playVideo();   // użytkownik stuknął, więc film startuje także przy ograniczonym ruchu
           if (!YP.raf) YP.raf = requestAnimationFrame(ytTick);
         },
         onStateChange: ev => {
           if (YP.el !== fig) return;
-          if (ev.data === 1){ fig.classList.add('on'); if (!YP.dur) YP.dur = YP.p.getDuration() || 0; }
+          if (ev.data === 1){ fig.classList.add('on'); fig.classList.remove('loading'); if (!YP.dur) YP.dur = YP.p.getDuration() || 0; }
           if (ev.data === 0){ YP.p.seekTo(0, true); YP.p.playVideo(); }
           const on = ev.data === 1 || ev.data === 3, b = fig.querySelector('.anim-ctl [data-act="ytToggle"]');
           b.innerHTML = svg(on ? 'pause' : 'play', 'i s'); b.setAttribute('aria-label', on ? 'Zatrzymaj' : 'Odtwórz');
@@ -2161,7 +2179,7 @@ function ytFallback(fig){
 function ytStop(){
   if (YP.raf) cancelAnimationFrame(YP.raf);
   if (YP.p) try { YP.p.destroy(); } catch (e) {}
-  YP.el = null; YP.p = null; YP.ready = false; YP.dur = 0; YP.drag = false; YP.raf = 0;
+  YP.el = null; YP.p = null; YP.ready = false; YP.loading = false; YP.dur = 0; YP.drag = false; YP.raf = 0;
 }
 function ytTick(){
   YP.raf = 0;
@@ -2173,7 +2191,7 @@ function ytTick(){
   }
   YP.raf = requestAnimationFrame(ytTick);
 }
-function ytToggle(){ if (!YP.ready) return; const st = YP.p.getPlayerState(); (st === 1 || st === 3) ? YP.p.pauseVideo() : YP.p.playVideo(); }
+function ytToggle(){ if (!YP.ready){ ytStart(); return; } const st = YP.p.getPlayerState(); (st === 1 || st === 3) ? YP.p.pauseVideo() : YP.p.playVideo(); }
 
 /* ---------- mapa mięśni (sylwetka z przodu i z tyłu) ---------- */
 // nasze nazwy mięśni → obszary manekina (sufiks F/B = tylko przód / tylko tył)
@@ -2213,18 +2231,32 @@ function bodyMap(e){
   const d3 = bmPref !== '2d';
   return `<figure class="bodymap bm-has3d" style="margin:0" aria-label="Pracujące mięśnie, ${esc(label)}" data-ex="${esc(e.id)}">
     <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
-    <span class="bm3d"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><span class="bm3d-msg">Wczytuję model 3D…</span>
+    <span class="bm3d idle"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><button class="bm3d-load" data-act="bm3dLoad">${bodyMapFigs(bmShown(m)).replace(/(id="|url\(#)bm/g, '$1bmi')}<span class="bm3d-cta">Stuknij, żeby wczytać model 3D</span></button><span class="bm3d-msg">Wczytuję model 3D…</span>
       <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
       <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
     <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(bmShown(m))}</span>
     ${legend}</figure>`;
 }
 // jeden obracany manekin naraz (w otwartej karcie)
-const BM3 = {v:null, host:null, mod:null};
-function bm3dStop(){ if (BM3.v) try { BM3.v.dispose(); } catch (e) {} BM3.v = null; BM3.host = null; }
+const BM3 = {v:null, host:null, mod:null, io:null};
+function bm3dStop(){ if (BM3.io) BM3.io.disconnect(); BM3.io = null; if (BM3.v) try { BM3.v.dispose(); } catch (e) {} BM3.v = null; BM3.host = null; }
+// E6-02: w karcie ćwiczenia model (i three.js) ładuje się po stuknięciu w manekina albo gdy widać co najmniej BM3_SEEN jego miejsca.
+// Mapa tygodnia (data-week) działa jak dotąd.
+const BM3_SEEN = .6;
+function bm3dGo(fig){
+  if (!fig.isConnected) return;
+  fig.dataset.go = '1'; fig.querySelector('.bm3d').classList.remove('idle'); fig.querySelector('.bm3d-load')?.remove();
+  bm3dMount();
+}
+function bm3dWatch(fig){
+  if (!window.IntersectionObserver) return;
+  BM3.io = new IntersectionObserver(list => { if (list.some(x => x.isIntersecting && x.intersectionRatio >= BM3_SEEN - .01)) bm3dGo(fig); }, {threshold:BM3_SEEN});
+  BM3.io.observe(fig.querySelector('.bm3d-host'));
+}
 function bm3dMount(){
   const fig = topSheet() ? $('#sheet .bm-has3d') : $('#view .bm-has3d'), host = fig && fig.querySelector('.bm3d-host');
   if (!host || fig.querySelector('.bm3d').hidden){ bm3dStop(); return; }
+  if (!fig.dataset.week && !fig.dataset.go){ bm3dStop(); bm3dWatch(fig); return; }
   if (BM3.host === host) return;
   bm3dStop(); BM3.host = host;
   const msg = fig.querySelector('.bm3d-msg'), week = !!fig.dataset.week, e = week ? null : getEx(fig.dataset.ex);
@@ -2341,6 +2373,58 @@ function progress(exId){
     ? {date, mode, best:maxSec(e.sets), total:e.sets.reduce((a, t) => a + (t.sec || 0), 0), sets:e.sets}
     : {date, mode, bw, ...repStats(e.sets, bw), sets:e.sets});
 }
+// Rodzaj wyników (jak je pokazywać), kafelki rekordów, główny wykres i wiersz tabeli – wspólne dla Postępów i karty ćwiczenia (E7-02).
+// pr = niepusty wynik progress(exId). Kafelek = [opis, wartość, jednostka].
+function progKind(exId, pr){
+  const time = pr[0].mode === 'time', bw = isBW(exId);
+  return {time, bw, added:!time && bw && pr.some(p => p.bestKg > 0),   // E3-09: masa ciała z dodatkowym obciążeniem
+    weighted:!time && !bw && pr.some(p => p.bestKg > 0)};
+}
+function progRecords(pr, k){
+  if (k.time) return [['Najdłuższa seria', fmtN(Math.max(...pr.map(p => p.best))), 's']];
+  const most = Math.max(...pr.map(p => p.maxReps));
+  if (!k.weighted && !k.added) return [['Najwięcej powt. w serii', most], ['Rekord łącznie', Math.max(...pr.map(p => p.reps)), 'powt.']];
+  const best = pr.reduce((a, p) => recBetter({kg:p.bestKg, reps:p.bestReps}, {kg:a.bestKg, reps:a.bestReps}, 'reps') ? p : a, pr[0]);
+  if (k.added) return [['Najwięcej dodatkowo', '+' + fmtN(best.bestKg), 'kg × ' + best.bestReps], ['Najwięcej powt. w serii', most]];
+  const e1 = Math.max(...pr.map(p => p.e1));
+  return [['Najcięższa seria', fmtN(best.bestKg), 'kg × ' + best.bestReps], ...(e1 ? [['Szacowany max (1RM)', fmtN(half(e1)), 'kg']] : [])];
+}
+function progMainChart(pts, k){   // [tytuł, opis dla drawChart]
+  if (k.time) return ['Najdłuższa seria (s)', {type:'line', unit:'s', pts:pts.map(p => ({x:p.date, y:p.best}))}];
+  if (k.weighted || k.added) return [k.added ? 'Dodatkowe obciążenie w najcięższej serii (kg)' : 'Najcięższa seria (kg)',
+    {type:'line', unit:'kg', pts:pts.map(p => ({x:p.date, y:p.bestKg, sub:`× ${p.bestReps} powt.`}))}];
+  return ['Suma powtórzeń na treningu', {type:'bar', unit:'powt.', base:'Suma powtórzeń', pts:pts.map(p => ({x:p.date, y:p.reps}))}];
+}
+const progDate = p => fmtDate(p.date, {day:'numeric', month:'short', year:'2-digit'});
+const progSets = (p, bw) => p.sets.map(t => setShort(t, p.mode, bw)).join(', ');
+const progTile = (l, v, u='') => `<div class="tile"><div class="l">${l}</div><div class="v">${v}${u ? ` <small>${u}</small>` : ''}</div></div>`;
+// treningi, w których to ćwiczenie było robione drugim rodzajem serii (progress ich nie pokazuje)
+function progOtherNote(exId, mode){
+  const n = new Set(SESS.filter(s => sessEx(s).some(e => e.exId === exId && e.mode !== mode)).map(s => s.id)).size;
+  return n ? `<p class="note">W historii tego ćwiczenia ${n === 1 ? 'jest też' : 'są też'} ${n} ${pl(n, 'trening', 'treningi', 'treningów')} ${mode === 'time' ? 'na powtórzenia' : 'na czas'}. Liczę je osobno; pokazuję rodzaj serii z ostatniego treningu.</p>` : '';
+}
+/* historia w karcie ćwiczenia (E7-02): rekord, ostatnie EX_HIST treningów i mały wykres; bez historii – nic */
+const EX_HIST = 5;
+function exHistCard(exId){
+  const pr = progress(exId);
+  if (!pr.length) return '';
+  const k = progKind(exId, pr);
+  const rows = pr.slice(-EX_HIST).reverse().map(p => `<tr><td>${progDate(p)}</td><td>${progSets(p, k.bw)}</td></tr>`).join('');
+  const chart = pr.length < 2 ? '' : `<div class="chart-card"><h3>${esc(progMainChart(pr, k)[0])}</h3><div class="chart" data-exchart="${esc(exId)}" role="img" aria-label="${esc(progMainChart(pr, k)[0])}"></div></div>`;
+  return `<section class="ex-hist stack"><h3 class="h3">Twoja historia</h3>
+    <div class="tiles">${progRecords(pr, k).map(t => progTile(...t)).join('')}</div>
+    <div class="tbl"><table><thead><tr><th>Data</th><th>Serie</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${pr.length > EX_HIST ? `<p class="note" style="margin:0">Ostatnie ${EX_HIST} z ${pr.length} treningów. Rekord i wykres liczone z całej historii.</p>` : ''}${chart}${progOtherNote(exId, pr[0].mode)}</section>`;
+}
+// wykres w karcie rysowany poza CHARTS: render() czyści tę mapę, a karta może zostać otwarta
+function drawExChart(){
+  const h = $('#sheet [data-exchart]'); if (!h) return;
+  const pr = progress(h.dataset.exchart); if (pr.length < 2) return;
+  const [title, spec] = progMainChart(pr, progKind(h.dataset.exchart, pr));
+  drawChart(h, {...spec, title, h:EX_CHART_H});
+}
+const EX_CHART_H = 150;
+
 // Kalendarz treningów (miesiąc) i seria kolejnych tygodni z treningiem.
 const dayKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const weekStart = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -2470,18 +2554,45 @@ function vWeek(){
     <div class="wk-list">${rows}</div>`;
 }
 
-/* ---------- zamiennik ćwiczenia: te same mięśnie główne ---------- */
+/* ---------- zamiennik ćwiczenia: te same mięśnie ----------
+   E3-22: punkty = wspólne mięśnie główne (3) i pomocnicze (0,5), minus mięśnie główne kandydata, których oryginał w ogóle nie rusza (1),
+   plus premia za tę samą partię, a w niej za ten sam poziom z ORDER_TIERS (pola 20–28 to jeden poziom „wielostawowe”, więc podciąganie
+   i ściąganie drążka są na tym samym; dokładnie to samo pole daje jeszcze pół punktu). W tej samej partii wystarczy, że kandydat rusza mięsień główny oryginału
+   pomocniczo. Kandydatami są też własne ćwiczenia (bez żadnych mięśni, np. w „Całe ciało”: w swojej partii). Cardio tylko za cardio. */
+const SWAP_GROUP = 3, SWAP_TIER = 3, SWAP_EXACT = .5;
+// głowy czworogłowego i mięśni tyłu uda liczą się tu jako jeden mięsień – inaczej „czworogłowe” ważyłyby 3 razy więcej niż np. pośladki
+const SWAP_FAM = {quadRF:'quads', quadVL:'quads', quadVM:'quads', hamLat:'hams', hamMed:'hams'};
+const swapKeys = list => [...new Set(wkExpand(list).map(k => SWAP_FAM[k] || k))];
+const SWAP_COND = 3;   // tyle punktów traci ćwiczenie kondycyjne (poziom 60, np. liny bojowe) jako zamiennik siłowego
+const SWAP_OWN = 2;    // tyle najlepszych własnych ćwiczeń z tej samej partii ma zawsze miejsce na liście
+const SWAP_PER_TIER = 3;   // najwyżej tyle propozycji z jednego pola ORDER_TIERS innego niż pole oryginału (np. wykroki nie zajmują całej listy przysiadu)
+const swapLevel = t => t >= 20 && t < 30 ? 20 : t;
 function swapCandidates(exId, n = 6){
-  const m0 = exMuscles(getEx(exId)), P0 = new Set(wkExpand(m0.p)), S0 = new Set(wkExpand(m0.s)), g0 = getEx(exId).group, cardio = g0 === 'Cardio';
+  const ex0 = getEx(exId), m0 = exMuscles(ex0), P0 = new Set(swapKeys(m0.p)), S0 = new Set(swapKeys(m0.s)), g0 = ex0.group, cardio = g0 === 'Cardio', t0 = exOrd(ex0);
   const out = [];
-  for (const e of EX){
+  for (const e of allEx()){
     if (e.id === exId || (e.group === 'Cardio') !== cardio) continue;
-    const m = exMuscles(e), P = wkExpand(m.p), Q = wkExpand(m.s);
-    const hit = P.filter(k => P0.has(k)).length; if (!hit) continue;
-    const score = hit * 3 + Q.filter(k => P0.has(k) || S0.has(k)).length * .5 - P.filter(k => !P0.has(k)).length + (e.group === g0 ? 1 : 0);
-    out.push({e, score});
+    const m = exMuscles(e), P = swapKeys(m.p), Q = swapKeys(m.s), same = e.group === g0, t = exOrd(e);
+    const hit = P.filter(k => P0.has(k)).length;
+    if (!hit && !(same && (Q.some(k => P0.has(k)) || (e.custom && !P.length)))) continue;
+    const score = hit * 3 + Q.filter(k => P0.has(k) || S0.has(k)).length * .5 - P.filter(k => !P0.has(k) && !S0.has(k)).length
+      + (same ? SWAP_GROUP : 0) + (same && swapLevel(t) === swapLevel(t0) ? SWAP_TIER : 0) + (same && t === t0 ? SWAP_EXACT : 0) - (t === 60 && t0 < 60 ? SWAP_COND : 0);
+    out.push({e, score, t, alike:hit === P0.size && P.length === hit ? 1 : 0});
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, n).map(o => o.e);
+  out.sort((a, b) => b.score - a.score || b.alike - a.alike);   // przy remisie najpierw te same mięśnie główne
+  // nadmiar z jednego pola schodzi na koniec kolejki (wraca tylko, gdy brakuje innych propozycji)
+  const used = new Map(), first = [], over = [];
+  for (const o of out){
+    const k = used.get(o.t) || 0;
+    if (o.t !== t0 && k >= SWAP_PER_TIER) over.push(o); else { first.push(o); used.set(o.t, k + 1); }
+  }
+  const top = [...first, ...over].slice(0, n), own = q => !!q.e.custom && q.e.group === g0;
+  for (const o of out.filter(own).slice(0, SWAP_OWN)){
+    if (top.includes(o)) continue;
+    const i = top.map(own).lastIndexOf(false);
+    if (i >= 0) top.splice(i, 1, o);
+  }
+  return top.sort((a, b) => b.score - a.score || b.alike - a.alike).map(o => o.e);
 }
 
 /* ---------- pokrycie programu: wszystkie plany razem (każdy plan raz w tygodniu) ---------- */
@@ -2725,25 +2836,22 @@ function vHistory(){
   h += `<div class="field"><label class="lbl" for="progex">Ćwiczenie</label><select class="input" id="progex" data-bind="progEx">${opts.map(o => `<option value="${esc(o.id)}" ${o.id === ui.progEx ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>`;
   const pr = progress(ui.progEx);
   if (!pr.length) return `<div class="wrap stack">${h}</div>`;
-  const tile = (l, v, u='') => `<div class="tile"><div class="l">${l}</div><div class="v">${v}${u ? ` <small>${u}</small>` : ''}</div></div>`;
-  const time = pr[0].mode === 'time';
-  const bw = isBW(ui.progEx), added = !time && bw && pr.some(p => p.bestKg > 0);   // E3-09: masa ciała z dodatkowym obciążeniem
-  const weighted = !time && !bw && pr.some(p => p.bestKg > 0);
-  const best = time ? null : pr.reduce((a, p) => recBetter({kg:p.bestKg, reps:p.bestReps}, {kg:a.bestKg, reps:a.bestReps}, 'reps') ? p : a, pr[0]);
-  const other = new Set(SESS.filter(s => sessEx(s).some(e => e.exId === ui.progEx && e.mode !== pr[0].mode)).map(s => s.id)).size;
+  const tile = progTile;
+  const K = progKind(ui.progEx, pr), {time, bw, added, weighted} = K;
+  const rec = progRecords(pr, K), R0 = tile(...rec[0]);
   if (time){
-    h += `<div class="tiles">${tile('Najdłuższa seria', fmtN(Math.max(...pr.map(p => p.best))), 's')}${tile('Ostatnio', fmtN(pr[pr.length - 1].best), 's')}${tile('Treningi', pr.length)}${tile('Łącznie', fmtClock(pr.reduce((a, p) => a + p.total, 0)))}</div>`;
+    h += `<div class="tiles">${R0}${tile('Ostatnio', fmtN(pr[pr.length - 1].best), 's')}${tile('Treningi', pr.length)}${tile('Łącznie', fmtClock(pr.reduce((a, p) => a + p.total, 0)))}</div>`;
   } else if (weighted){
-    const e1 = Math.max(...pr.map(p => p.e1)), l = pr[pr.length - 1];
-    h += `<div class="tiles">${tile('Najcięższa seria', fmtN(best.bestKg), 'kg × ' + best.bestReps)}${e1 ? tile('Szacowany max (1RM)', fmtN(half(e1)), 'kg') : tile('Ostatnio najcięższa', fmtN(l.bestKg), 'kg × ' + l.bestReps)}${tile('Najwięcej powt.', Math.max(...pr.map(p => p.maxReps)))}${tile('Treningi', pr.length)}</div>`;
-    if (!e1) h += `<p class="note">Bez szacowanego maksimum: liczę je tylko z serii do ${E1_MAX_REPS} powtórzeń. Pokazuję najcięższą serię.</p>`;
+    const l = pr[pr.length - 1];
+    h += `<div class="tiles">${R0}${rec[1] ? tile(...rec[1]) : tile('Ostatnio najcięższa', fmtN(l.bestKg), 'kg × ' + l.bestReps)}${tile('Najwięcej powt.', Math.max(...pr.map(p => p.maxReps)))}${tile('Treningi', pr.length)}</div>`;
+    if (!rec[1]) h += `<p class="note">Bez szacowanego maksimum: liczę je tylko z serii do ${E1_MAX_REPS} powtórzeń. Pokazuję najcięższą serię.</p>`;
   } else if (added){
-    h += `<div class="tiles">${tile('Najwięcej dodatkowo', '+' + fmtN(best.bestKg), 'kg × ' + best.bestReps)}${tile('Najwięcej powt. w serii', Math.max(...pr.map(p => p.maxReps)))}${tile('Ostatnio łącznie', pr[pr.length - 1].reps, 'powt.')}${tile('Treningi', pr.length)}</div>`;
+    h += `<div class="tiles">${R0}${tile(...rec[1])}${tile('Ostatnio łącznie', pr[pr.length - 1].reps, 'powt.')}${tile('Treningi', pr.length)}</div>`;
     h += `<p class="note">Ćwiczenie z masą ciała: kilogramy to dodatkowe obciążenie, masy ciała nie doliczam.</p>`;
   } else {
-    h += `<div class="tiles">${tile('Najwięcej powt. w serii', Math.max(...pr.map(p => p.maxReps)))}${tile('Ostatnio łącznie', pr[pr.length - 1].reps, 'powt.')}${tile('Treningi', pr.length)}${tile('Rekord łącznie', Math.max(...pr.map(p => p.reps)), 'powt.')}</div>`;
+    h += `<div class="tiles">${R0}${tile('Ostatnio łącznie', pr[pr.length - 1].reps, 'powt.')}${tile('Treningi', pr.length)}${tile(...rec[1])}</div>`;
   }
-  if (other) h += `<p class="note">W historii tego ćwiczenia ${other === 1 ? 'jest też' : 'są też'} ${other} ${pl(other, 'trening', 'treningi', 'treningów')} ${time ? 'na powtórzenia' : 'na czas'}. Liczę je osobno; pokazuję rodzaj serii z ostatniego treningu.</p>`;
+  h += progOtherNote(ui.progEx, pr[0].mode);
   if (pr.length < 2){
     h += `<p class="note">Wykres pojawi się po drugim treningu z tym ćwiczeniem.</p>`;
   } else {
@@ -2755,19 +2863,13 @@ function vHistory(){
     h += progTempo(pr, prR, time, weighted);
     if (prR.length < 2){
       h += `<p class="note">W tym okresie ${prR.length ? 'jest tylko 1 trening' : 'nie ma treningów'} z tym ćwiczeniem. Wybierz dłuższy okres.</p>`;
-    } else if (time){
-      h += chartCard('Najdłuższa seria (s)', {type:'line', unit:'s', pts:prR.map(p => ({x:p.date, y:p.best}))});
-    } else if (weighted){
-      h += chartCard('Najcięższa seria (kg)', {type:'line', unit:'kg', pts:prR.map(p => ({x:p.date, y:p.bestKg, sub:`× ${p.bestReps} powt.`}))});
-      h += chartCard('Objętość: kg × powtórzenia', {type:'bar', unit:'kg', base:'Objętość: kg × powtórzenia', pts:prR.map(p => ({x:p.date, y:Math.round(p.vol)}))});
-    } else if (added){
-      h += chartCard('Dodatkowe obciążenie w najcięższej serii (kg)', {type:'line', unit:'kg', pts:prR.map(p => ({x:p.date, y:p.bestKg, sub:`× ${p.bestReps} powt.`}))});
-      h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', base:'Suma powtórzeń', pts:prR.map(p => ({x:p.date, y:p.reps}))});
     } else {
-      h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', base:'Suma powtórzeń', pts:prR.map(p => ({x:p.date, y:p.reps}))});
+      h += chartCard(...progMainChart(prR, K));
+      if (weighted) h += chartCard('Objętość: kg × powtórzenia', {type:'bar', unit:'kg', base:'Objętość: kg × powtórzenia', pts:prR.map(p => ({x:p.date, y:Math.round(p.vol)}))});
+      else if (added) h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', base:'Suma powtórzeń', pts:prR.map(p => ({x:p.date, y:p.reps}))});
     }
   }
-  const rows = [...pr].reverse().slice(0, 12).map(p => `<tr><td>${fmtDate(p.date, {day:'numeric', month:'short', year:'2-digit'})}</td><td>${p.sets.map(t => setShort(t, p.mode, bw)).join(', ')}</td><td>${time ? fmtClock(p.total) : weighted ? fmtN(Math.round(p.vol)) : p.reps}</td></tr>`).join('');
+  const rows = [...pr].reverse().slice(0, 12).map(p => `<tr><td>${progDate(p)}</td><td>${progSets(p, bw)}</td><td>${time ? fmtClock(p.total) : weighted ? fmtN(Math.round(p.vol)) : p.reps}</td></tr>`).join('');
   h += `<div class="tbl"><table><thead><tr><th>Data</th><th>Serie</th><th>${time ? 'Łącznie' : weighted ? 'Objętość' : 'Powt.'}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   return `<div class="wrap stack">${h}</div>`;
 }
@@ -2873,10 +2975,10 @@ function barGroups(pts, iw){
   }
   return out;
 }
-function drawCharts(){ $$('[data-chart]').forEach(h => { const s = CHARTS.get(h.dataset.chart); if (s) drawChart(h, s); }); }
+function drawCharts(){ $$('[data-chart]').forEach(h => { const s = CHARTS.get(h.dataset.chart); if (s) drawChart(h, s); }); drawExChart(); }
 function drawChart(host, spec){
   if (spec.type === 'wt') return drawWt(host, spec);
-  const W = Math.max(260, Math.floor(host.clientWidth || 320)), H = 196, m = {l:46, r:16, t:22, b:26};
+  const W = Math.max(260, Math.floor(host.clientWidth || 320)), H = spec.h || 196, m = {l:46, r:16, t:22, b:26};
   const iw = W - m.l - m.r, ih = H - m.t - m.b, bar = spec.type === 'bar';
   const G = bar ? barGroups(spec.pts, iw) : null, P = G ? G.pts : spec.pts, n = P.length, ys = P.map(p => p.y), bw = G ? G.bw : 0;
   if (G){
@@ -2886,7 +2988,7 @@ function drawChart(host, spec){
   let lo = spec.type === 'bar' ? 0 : Math.min(...ys), hi = Math.max(...ys);
   if (spec.type !== 'bar'){ const pad = (hi - lo) * 0.2 || Math.max(1, hi * 0.1); lo = Math.max(0, lo - pad); hi += pad; }
   if (hi <= lo) hi = lo + 1;
-  const ticks = niceTicks(lo, hi, 4), y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  const ticks = niceTicks(lo, hi, spec.h ? 3 : 4), y0 = ticks[0], y1 = ticks[ticks.length - 1];
   // D3 (E2-16): oś pozioma według dat, jak na wykresie masy ciała (przerwa w treningach to przerwa na wykresie)
   const T = P.map(p => G ? p.t : Date.parse(p.x) / 864e5), real = T[n - 1] - T[0];
   // punkty linii z niecałej doby nie rozjeżdżają się na całą szerokość: oś obejmuje wtedy dobę, z punktami na środku
@@ -3027,7 +3129,7 @@ function renderSheet(){
   w.hidden = false; el.classList.remove('dt-typing'); el.innerHTML = SHEETS[s.type](s); if (!el.querySelector('.sheet-f')) el.insertAdjacentHTML('beforeend', '<div class="sheet-end"></div>'); el.scrollTop = 0; lockBody();
   if (s.type === 'pick') fillPickList();
   if (s.type === 'dietAdd') fillDietList(); else if (s.type === 'dietQty') qtyOut(s); else if (s.type === 'dietProd') prodWarn(); else if (s.type === 'dietGoals') goalsHint(); else if (s.type === 'dietCalc') calcOut(); else if (s.type === 'dietTpl') tplOut(s); else if (s.type === 'dietScan') scanStart();
-  animMount(); ytMount(); bm3dMount();
+  animMount(); ytMount(); bm3dMount(); drawExChart();
   const f = $('[autofocus]', el); if (f && matchMedia('(pointer:fine)').matches) f.focus();
   fitSheet();
 }
@@ -3056,6 +3158,7 @@ const SHEETS = {
         h += `<dl class="muscles" style="margin:0"><dt>Główne mięśnie</dt><dd>${esc(P.join(', ') || '–')}</dd>${Q.length ? `<dt>Pomocnicze</dt><dd>${esc(Q.join(', '))}</dd>` : ''}${R.length ? `<dt>Stabilizujące</dt><dd>${esc(R.join(', '))}</dd>` : ''}</dl>`;
         if (e.group === 'Cardio') h += `<p class="note" style="margin:0">Ćwiczenia cardio nie liczą się do serii na partie.</p>`;
         else if (R.length) h += `<p class="note" style="margin:0">Mięśnie stabilizujące usztywniają ciało albo trzymają ciężar – nie liczą się do serii.</p>`; }
+    h += exHistCard(e.id);
     if ((e.steps || []).length) h += `<h3 class="h3">Technika</h3><ol class="steps">${e.steps.map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol>`;
     if ((e.tips || []).length) h += `<h3 class="h3">Na co uważać</h3><ul class="tips">${e.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (e.custom) h += `<div class="row"><button class="btn sm" data-act="customEdit" data-id="${esc(e.id)}">Edytuj ćwiczenie</button><button class="btn sm danger" data-act="customDel" data-id="${esc(e.id)}">${svg('trash','i s')}Usuń</button></div>`;
@@ -3107,7 +3210,7 @@ const SHEETS = {
     const cur = getEx(s.exId), list = swapCandidates(s.exId), seen = new Set([s.exId, ...list.map(e => e.id)]);
     // najpierw podobne (te same mięśnie), potem wszystkie pozostałe z tej samej partii, alfabetycznie
     const rest = allEx().filter(e => e.group === cur.group && !seen.has(e.id)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-    const row = e => `<button class="exrow" data-act="swapDo" data-id="${esc(e.id)}">${thumb(e.id)}<span><span class="nm">${esc(e.name)}</span><span class="meta" style="display:block">${esc(e.equipment || '')}${exMuscles(e).p.length ? ' · ' + esc(exMuscles(e).p.map(muscleName).join(', ')) : ''}</span></span>${svg('chev','i s chev')}</button>`;
+    const row = e => `<button class="exrow" data-act="swapDo" data-id="${esc(e.id)}">${thumb(e.id)}<span><span class="nm">${esc(e.name)}</span><span class="meta" style="display:block">${e.custom ? 'własne · ' : ''}${esc(e.equipment || '')}${exMuscles(e).p.length ? ' · ' + esc(exMuscles(e).p.map(muscleName).join(', ')) : ''}</span></span>${svg('chev','i s chev')}</button>`;
     let h = sheetHead('Zamiennik') + `<p class="muted" style="margin:0">Zamiast <b>${esc(cur.name)}</b>:</p>`;
     h += `<h3 class="h3">Podobne ćwiczenia</h3><div class="exlist">` + (list.map(row).join('') || '<p class="muted">Brak podobnych ćwiczeń w bazie.</p>') + `</div>`;
     if (rest.length) h += `<h3 class="h3">Wszystkie: ${esc(cur.group)}</h3><div class="exlist">` + rest.map(row).join('') + `</div>`;
@@ -3948,8 +4051,9 @@ const ACT = {
     bmPref = d3 ? '3d' : '2d'; try { localStorage.setItem('bmMode', bmPref); } catch (e) {}
     fig.querySelectorAll('[data-act="bmMode"]').forEach(b => b.setAttribute('aria-pressed', b === el));
     fig.querySelector('.bm3d').hidden = !d3; fig.querySelector('.bm-flat').hidden = d3;
-    bm3dMount();
+    if (d3 && !fig.dataset.week) bm3dGo(fig); else bm3dMount();   // wybór „3D” to też stuknięcie
   },
+  bm3dLoad(el){ bm3dGo(el.closest('.bm-has3d')); },
   bmView(el){ if (BM3.v) BM3.v.view(el.dataset.v); },
   ytRate(el){ if (!YP.ready) return; YP.p.setPlaybackRate(+el.dataset.r); el.parentNode.querySelectorAll('[data-act="ytRate"]').forEach(y => y.setAttribute('aria-pressed', y === el)); },
   ytSound(el){ if (!YP.ready) return; const on = el.getAttribute('aria-pressed') !== 'true'; on ? YP.p.unMute() : YP.p.mute(); el.setAttribute('aria-pressed', on); el.setAttribute('aria-label', on ? 'Wyłącz dźwięk' : 'Włącz dźwięk'); el.innerHTML = svg(on ? 'snd' : 'mute', 'i s'); if (on) YP.p.playVideo(); },
