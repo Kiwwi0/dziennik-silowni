@@ -4,19 +4,24 @@ Aplikacja treningowa Kamila (iPhone 11 Pro, Windows). Strona: https://kiwwi0.git
 Interfejs i rozmowa po polsku. Kamil prosi: ostrożnie z poprawkami, a przed czymś kosztownym (duże przebudowy,
 model 3D, długie testy) najpierw powiedz mu o koszcie. Każdy czat zajmuje się jednym segmentem (lista niżej),
 czytaj tylko potrzebne fragmenty kodu (grep + zakres linii), nie cały plik.
-Na starcie dołącz repozytorium od razu z prawem zapisu (add_repo z `access: "push"`), bo każda zmiana kończy się
-wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wdrożyć zmian.
+
+## Zasady pracy czatów (E7-05)
+- **Prawo zapisu** (`add_repo` z `access: "push"`, od razu na starcie) ma tylko czat budujący i czat piszący plan, bo każda zmiana kończy się pushem i wdrożeniem.
+  **Czat sprawdzający** (przegląd, audyt, kontrola zmian) dołącza repozytorium **tylko do odczytu** (`access: "read"`), czyta `git diff` i niczego nie pushuje; poprawki zleca czatowi budującemu.
+- **`firestore.rules`** zmienia się wyłącznie w osobnym zleceniu, które dopisuje testy reguł (`testy-regul/`), i wdraża się dopiero po zatwierdzeniu przez Kamila (workflow `rules.yml`, środowisko „produkcja”). Poza takim zleceniem nie dotykaj reguł.
+- **Własnych skryptów do sprawdzania strony nie pisz** (przepis na szkielet strony i dane testowe jest już w teście): uruchom test dymny, a nowy przypadek dopisz jako krok w nim albo w teście logiki segmentu.
+- Zlecenie, którego nie da się sprawdzić bez prawdziwej bazy, iPhone'a albo przeglądarki Kamila, opisz w podsumowaniu jako „niesprawdzone” zamiast zgadywać.
 
 ## Repozytorium
 - `web/` – gotowa strona (GitHub Pages). Wdraża się sama po pushu do `main` i zielonym teście (`test.yml`), ok. 2–3 min.
   Nie edytuj `web/index.html` ręcznie – zawsze buduj ze źródeł.
   Wyjątek: `web/lib/` to biblioteki trzymane wprost w repo (three.js; ZXing = niezmieniony `umd/index.min.js` z npm `@zxing/library@0.21.3` z licencją obok,
   nazwa z numerem wersji, bo service worker trzyma go w trwałej pamięci `libs`).
-- `zrodla/` – źródła strony: kod aplikacji w kilku plikach (E1: szkielet `src/app.html`, style `src/app.css`, skrypt `src/app/NN-*.js`, ok. 20–70 KB każdy; mapa niżej),
+- `zrodla/` – źródła strony: kod aplikacji w kilku plikach (E1: szkielet `src/app.html`, style `src/app.css`, skrypt `src/app/NN-*.js`; rozmiary i mapa niżej),
   `src/*.js`, `content/`, `dist/exercises.json` (baza ćwiczeń), skrypty budujące.
   W tym pliku „w app.html” znaczy „w kodzie strony”, czyli w którymś z plików `src/app/*.js` (szukaj: `grep -n nazwa zrodla/src/app/*.js`).
 - `DziennikSilowni/`, `project.yml` – aplikacja na iPhone'a (SwiftUI, buduje się w GitHub Actions do .ipa).
-  Jest starsza niż strona (bez manekina, oceny planu itd.).
+  Jest starsza niż strona (bez manekina, oceny planu, diety, kont z PIN-em itd.) i **wstrzymana** – nie jest rozwijana; powiadomienie przy zablokowanym ekranie jest tylko w niej.
   Workflow „Zbuduj aplikację na iPhone'a” rusza tylko przy zmianach w `DziennikSilowni/`, `Resources/`, `project.yml`
   (albo ręcznie w Actions). Strona wdraża się workflow „Strona siłownia” (`pages.yml`).
 - `firebase-config.json`, `firestore.rules` – baza Firebase (plany i treningi każdej osoby w osobnym folderze).
@@ -48,10 +53,15 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   ACT `planShare`, `shareFind`, `shareAdd`, `shareStop`; link `?plan=KOD`.
 
 ## Budowanie, test, wdrożenie (z katalogu repozytorium)
-- Strona: `python3 -I zrodla/build_web.py .` → `web/` (wstawia bazę ćwiczeń, Firebase, manekina 3D, wersję service workera).
+- Zależności: `python3 -m pip install -r testy/dymny/requirements.txt` (Playwright i **Pillow** – `build_web.py` bez Pillow nie zbuduje ikon PNG; `build.py` Pillow nie wymaga).
+- Strona: `python3 -I zrodla/build_web.py .` → `web/` (wstawia bazę ćwiczeń, produkty, Firebase, manekina 3D, wersję service workera, ikony i manifest).
 - Wersja testowa: `python3 -I zrodla/build.py` → `zrodla/dist/index.html` (bez Firebase i bez 3D; dane w localStorage).
 - Test: `python3 testy/dymny/dymny.py --silniki chromium` (lokalnie Chrome z `/usr/bin/google-chrome`; WebKit zwykle tylko w Actions) zamiast własnych skryptów,
   a zasada brzmi: nowy błąd = nowy krok w tym teście (błąd aplikacji, którego nie naprawiasz od razu, wpisz do `ZNANE_BLEDY` z numerem).
+- Wszystkie testy lokalne (kolejność jak w `test.yml`, po `build.py` i `build_web.py`): `node testy/zapis/test_zapis.js` (i `SEEDS=40 node …` przed zmianą zapisu),
+  `python3 testy/progresja/test_progresja.py`, `python3 testy/ocena/test_ocena.py`, `python3 testy/dieta/test_dieta.py`, `python3 testy/postepy/test_postepy.py`,
+  `python3 testy/karta/test_karta.py`, `python3 testy/dymny/dymny.py --silniki chromium`, `python3 testy/offline/offline.py --silniki chromium`;
+  testy reguł bazy (`testy-regul/`) tylko przy zmianie reguł (zwykle w Actions). Dymny, karta i offline trwają kilka minut – uruchamiaj w tle z logiem do pliku.
 - Test logiki zapisu planów i treningów (A6): `node testy/zapis/test_zapis.js` (Node, bez przeglądarki i bez Firebase; sztuczny serwer i dwa urządzenia,
   plik `zrodla/src/zapis.js` jest ten sam, który `build.py` i `build_web.py` wklejają do strony). Nowy błąd w scalaniu/kolejce = nowy przypadek tam.
   Testy losowe 32 i 35 (35 z przeplotem transakcji) na 40 ziarnach (przed scaleniem zmian w zapisie): `SEEDS=40 node testy/zapis/test_zapis.js` (domyślnie 2 ziarna; `SEED=n` – jedno).
@@ -96,9 +106,7 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,
   Firebase startuje (`FB.db`) i logowanie się rozwiązuje, zmiana planu i trening zapisują się lokalnie (stan, kolejka, lista niewysłanych); osobny scenariusz: internet jest, ale skrypt reCAPTCHA niedostępny (bloker).
   Rusza w `test.yml` po teście dymnym (Chromium i WebKit). W WebKit trasy Playwrighta omijają żądania przez service worker (runner ma internet), więc tam limity są luźniejsze, bez asercji logowania i bez `set_offline` – wiarygodny jest tylko Chromium. Scenariusz „libs-puste” opisuje znane ograniczenie (brak modułów Firebase w pamięci = Firebase nie wstaje do przeładowania; dane lokalne działają).
-- Szkielet strony, z którego korzysta test (jak w prawdziwej stronie z build_web): `<!doctype html><html lang="pl"><head><meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1"><style>[hidden]{display:none!important}</style></head><body>` + zawartość `zrodla/dist/index.html`
-  (podana przez `page.route`); reguła `[hidden]` jest konieczna, bo bez niej ukryta warstwa arkuszy zasłania przyciski. Dane testowe: `S.plans = templatePlans(TEMPLATES.find(t => t.id === 'fbw2'))`, potem `render()`.
+- Szkielet strony i dane testowe (`S.plans = templatePlans(...)`, `render()`) zna sam test dymny i testy logiki – nie odtwarzaj ich we własnych skryptach, uruchom test dymny.
 - Automat `test.yml` (push i pull request): build + build_web + `git diff --exit-code web/` (bez PNG) + test dymny w Chromium i WebKit (iPhone 11 Pro i 390×844, jasny i ciemny)
   oraz w Chromium dodatkowo prawdziwa strona `web/index.html` (kończy na wyborze konta, bo Firebase jest odcięty).
   Ikony PNG w `web/` porównuje po pikselach, nie po bajtach, `testy/porownaj_png.py` (bajty PNG zależą od wersji zlib; brakująca ikona to błąd).
@@ -110,6 +118,8 @@ Wspólny kod obu skryptów budujących (`foods_json`, `exercises_json`, `inject_
 `build.py` i `build_web.py` wklejają do szkieletu `src/app.html` style `src/app.css` (znacznik `/*__APP_CSS__*/`) i skrypt: wszystkie pliki
 `src/app/NN-*.js` w kolejności numerów, sklejone bez zmian (`/*__APP_JS__*/`); potem animacje, `zapis.js`, dane i Firebase jak dotąd. Nowy plik skryptu to
 nowy numer w `src/app/` (kolejność kodu ma znaczenie: jeden wspólny zakres, brak modułów). Zbudowana strona jest bajt w bajt taka jak z jednego pliku.
+Rozmiary (stan z 6.12.2026, `wc -c`): `src/app.html` 2,9 KB (szkielet), `src/app.css` 52,7, `01-dane-stan` 19,3, `02-zapis` 45,4, `03-plany` 38,1, `04-cwiczenia` 22,6, `05-historia` 27,0, `06-plany-ocena` 31,4, `07-wykresy` 20,7,
+`08-arkusze` 32,7, `09-trening` 36,3, `10-akcje` 60,4, `11-dieta` 73,0, `12-dieta-baza` 30,7, `13-dieta-akcje` 51,7; poza tym `src/zapis.js` 41,5, `anim.js` 25,2, `anim_ex.js` 47,7, `anim_body.js` 63,9, `muscles.js` 11,3, `miesnie3d.js` 7,5; model `web/models/miesnie.glb` 4,6 MB; zbudowany `web/index.html` ok. 843 KB.
 Mapa „segment → pliki” (granice to nagłówki sekcji w kodzie; czytaj tylko pliki segmentu, nie wszystkie):
 | Segment | Pliki w `zrodla/src/app/` |
 |---|---|
@@ -119,7 +129,8 @@ Mapa „segment → pliki” (granice to nagłówki sekcji w kodzie; czytaj tylk
 | 4 Historia i analiza | `05-historia.js` (edycja zapisanego treningu, `sessRow`, `progress`, kalendarz, mapa tygodnia), `06-plany-ocena.js` (`vHistory`), `07-wykresy.js` (tempo progresu, wykresy, masa ciała), statystyki serii (`sessEx`, `repStats`) na początku `03-plany.js` |
 | 5 Ustawienia i dane | `01-dane-stan.js` (dane, `LIM`, stan, kopie), `02-zapis.js` (Firebase, foldery, udostępnianie, PIN), `08-arkusze.js` (`SHEETS`), `10-akcje.js` (`ACT`, `BIND`) |
 | 6 Manekin | `04-cwiczenia.js` (`bodyMap`, `bm3dMount`), poza tym `src/muscles.js`, `src/anim_body.js`, `src/miesnie3d.js` |
-| 7 Dieta | `11-dieta.js` (wstęp, zapis, widok, tydzień, arkusze), `12-dieta-baza.js` (wspólna baza, OFF, skaner, zgłoszenia), `13-dieta-akcje.js` (akcje, kalkulator, masa ciała, posiłki) |
+| 7 Dieta | `11-dieta.js` (wstęp, zapis, widok, tydzień, arkusze), `12-dieta-baza.js` (wspólna baza, OFF, skaner, zgłoszenia), `13-dieta-akcje.js` (akcje, kalkulator, masa ciała, posiłki); karta masy ciała w `07-wykresy.js` |
+| 8 Strona i aplikacja natywna | `zrodla/*.py`, `zrodla/tools/`, `.github/workflows/`, dokumenty (`README.md`, `zrodla/README.md`, `CLAUDE.md`, `zrodla/DIETA*.md`), `web/sw.js`, `DziennikSilowni/` – bez plików `src/app/` |
 Granice i nazwy plików określa lista `BOUNDS` w `zrodla/tools/podziel_app.py`. Style: `src/app.css`.
 Gdy PR (albo stara gałąź) zmieniał jednoplikowy `src/app.html`, a main jest już podzielony, NIE portuj zmian ręcznie: najpierw scal PR-y do jednoplikowego app.html,
 potem podziel ten plik skryptem (deterministycznie, ten sam podział co zawsze; kończy się sprawdzeniem, że sklejony wynik jest identyczny z wejściem):
@@ -137,7 +148,7 @@ Po podziale zawsze: `python3 -I zrodla/build_web.py .` i `cmp` z wynikiem sprzed
   (pilnuje test 33, limit czasu – 33b). Nasłuch w `openFolder` scala (`ZP.merge`, zrodla/src/zapis.js). Kolejkę (`.zq`) i stan (`.state`) konta wolno zapisywać do localStorage tylko przez `ZP.store` / `ZP.settle` / `ZP.settleTx` (łączą się z zapisem drugiej karty). Pilnują tego dwa testy: test 31 (statyczny, w `test_zapis.js`) szuka w `app.html` bezpośrednich `LS.set` z `lsKey('state')`, `ZP.stateKey`, `ZP.zKey` i `zKey`, także przez zmienną (nie zobaczy klucza zbudowanego inaczej),
   a krok dymny „zapis: dwie karty…” łapie w czasie działania każdy zapis klucza `.zq`/`.state` poza `ZP.store` / `ZP.settle` / `ZP.settleTx`.
   Treningi: lista niewysłanych `dz.f.<konto>.unsent` (`sessMark`/`sessUnmark`/`sessSend`/`sessResend`, `ZP.mergeSessions`).
-- Widoki: `render()` → `vHome`, `vPlans`, `vExercises`, `vHistory`; trening to nakładka `renderWorkout()`.
+- Widoki: `render()` → `vHome`, `vPlans`, `vExercises`, `vHistory`, `vDiet` (zakładka Dieta); w nich `vPlanEditor`, `vWeek` (mapa tygodnia), `vFolders` (konta); trening to nakładka `renderWorkout()`.
 - Arkusze od dołu: `SHEETS[typ]`, otwieranie `openSheet({type, ...})`, odświeżenie `renderSheet()`.
 - Kliknięcia: `data-act="x"` → `ACT.x(el)`. Pola: `data-bind="x"` → `BIND.x(t)`.
 - Pomocnicze: `esc`, `fmtN`, `pl` (odmiana), `svg(ikona)`, `toast`, `confirmBox`, `LS` (localStorage), `getEx(id)`.
@@ -164,11 +175,20 @@ Po podziale zawsze: `python3 -I zrodla/build_web.py .` i `cmp` z wynikiem sprzed
 5. **Ustawienia i dane** – `applyTheme` (skrypt na początku), `SHEETS.settings/folders`, ACT `setTheme`, `setStep`, `folder*`,
    `exportCopy`, `importAsk`; BIND `setting`; zapis i Firebase (`store`, `initFirebase`, `openFolder`, `initStore`, `persist`,
    `flush`, `saveSession`, `normalize`), `DEF_SETTINGS`, `firestore.rules`.
-6. **Manekin i mięśnie** (kosztowny) – `src/muscles.js` (`MUSCLE_EX` – mięśnie ćwiczeń), `src/anim_body.js` (płaski manekin `BODYMAP`,
-   `bodyMapFigs`), `src/miesnie3d.js` (obracany 3D, three.js, model `web/models/miesnie.glb` 4,5 MB); w app.html `bodyMap`,
-   `exMuscles`, `BM3`, `bm3dMount`; `zrodla/model3d/` – jak powstał model (BodyParts3D, licencja CC BY-SA). Nie generuj modelu od nowa bez zgody.
-7. **Dieta** – w budowie, cały plan i ustalenia w `zrodla/DIETA.md` (czytaj go zamiast tego czatu); dane startowe
-   produktów `zrodla/content/produkty.csv`. **Aplikacja na iPhone'a** (`DziennikSilowni/`) – osobny czat.
+6. **Manekin i mięśnie** – dwie różne rzeczy, nie mieszaj ich:
+   - **Model 3D i manekin** (kosztowny; przed ruszeniem powiedz Kamilowi o koszcie): `src/anim_body.js` (płaski manekin `BODYMAP`, `bodyMapFigs`), `src/miesnie3d.js` (obracany 3D, three.js,
+     model `web/models/miesnie.glb` 4,6 MB), w kodzie strony `bodyMap`, `BM3`, `bm3dMount`; `zrodla/model3d/` – jak powstał model (BodyParts3D, licencja CC BY-SA). **Nie generuj modelu od nowa bez zgody.**
+   - **Tabela mięśni ćwiczeń** (tania zmiana, jak poprawka danych): `src/muscles.js` (`MUSCLE_EX` – `p` główne, `s` pomocnicze, `st` stabilizujące; `MUSCLE_COARSE`), `exMuscles`, `bmShown`; zmiana = przypadek w `testy/ocena/test_ocena.py`.
+7. **Dieta** – zbudowana (zakładka Dieta). Aktualny opis stanu (ustalenia, dane, zapis, mapa funkcji, „Na później”) jest w `zrodla/DIETA.md` – czytaj go zamiast tego czatu; pełny plan budowy w `zrodla/DIETA-archiwum.md`;
+   dane startowe produktów `zrodla/content/produkty.csv` (kontrola `python3 -I zrodla/check_produkty.py`). Kod: `11-dieta.js` – `normalizeDiet`, `normalizeDay`, `persistDiet`, `flushDiet`, `persistDay`, `dietOpen`, `dietClose`,
+   `goalsFor`, `stampGoal`, `qtyMacro`, `vDiet`, `dietWeek`, `dietWeekCard`, `SHEETS.dietAdd/dietQty/dietGoals/dietTpl…`; `12-dieta-baza.js` – `sharedGet`, `sharedPut`, `sharedSearch`, `offGet`, `offToProd`, `scanStart`, `scanResolve`,
+   `fromShared`, `sharedHeld`, `storeEan`, `fixSend`, `repLoad`, `repApprove`; `13-dieta-akcje.js` – `calcNeeds`, `calcRead`, `tplScale`, `copySource`, `route`; masa ciała (`wtCard`, `wtAvg7`, `wtTrend`, `drawWt`) w `07-wykresy.js`.
+   Test: `testy/dieta/test_dieta.py`. Nie usuwaj kodu migracji starego formatu (`DIET_OLD`, `DAY_OLD`) ani `maybeMoveLocalData` – w bazie mogą być stare dokumenty.
+8. **Strona i aplikacja natywna (porządki, dokumenty, budowanie)** – skrypty budujące i narzędzia (`zrodla/build.py`, `build_web.py`, `budowanie.py`, `build_data.py`, `check_produkty.py`, `tools/podziel_app.py`), workflow poza `rules.yml`
+   (ten należy do segmentu 5), dokumenty (`README.md`, `zrodla/README.md`, `CLAUDE.md`, `zrodla/DIETA*.md`), `web/sw.js` i manifest, aplikacja na iPhone'a `DziennikSilowni/` (wstrzymana).
+   Martwy kod usuwaj tylko po wyszukiwaniu potwierdzającym brak odwołań (grep po `zrodla/src`, `testy`, `zrodla/*.py`; uwaga na nazwy w `data-act`, `ACT`, `SHEETS`, klasy CSS i użycia przez `typeof`).
+   Nie usuwaj: kodu migracji diety, zapasowych animacji ćwiczeń (`anim.js`, `anim_ex.js`, zastępują film bez sieci), `zrodla/model3d/`, aplikacji natywnej. Tryb zapisu `store.mode === 'cloud'`
+   (wersja w claude.ai) zostaje, dopóki Kamil nie potwierdzi, że nikt jej nie używa. Po zmianie dokumentów sprawdź, że każda funkcja i plik wymieniony w tym pliku istnieje (`grep`).
 
 ## Oszczędzanie limitu (Kamil ma plan Pro)
 Duże zadania: plan pisze Opus (do pliku w repo), buduje Sonnet w nowym czacie, sprawdza Opus w nowym, krótkim czacie
