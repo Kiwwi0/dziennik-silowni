@@ -182,11 +182,10 @@ const hasImg = id => EXMAP.has(id);
 const planById = id => S.plans.find(p => p.id === id);
 function ssRange(list, i){ let a = i, b = i; while (a > 0 && list[a - 1].ssNext) a--; while (b < list.length - 1 && list[b].ssNext) b++; return [a, b]; }
 function ssPos(list, i){ const [a, b] = ssRange(list, i); return b > a ? {a, b, n:b - a + 1, k:i - a} : null; }
-// E3-15: w superserii obowiązuje dłuższa z przerw (po rundzie i po całej superserii); poza superserią – własna przerwa ćwiczenia. Pominięte się nie liczą.
+// E3-15: w superserii obowiązuje dłuższa z przerw (po rundzie i po całej superserii); poza superserią – własna przerwa ćwiczenia.
 function ssRest(list, i, f = 'rest'){
   const [a, b] = ssRange(list, i), def = f === 'rest' ? S.settings.restSet : S.settings.restEx;
-  const g = list.slice(a, b + 1).filter(x => !x.skip);
-  return Math.max(0, ...(g.length ? g : [list[i]]).map(x => +(x[f] ?? def) || 0));
+  return Math.max(0, ...list.slice(a, b + 1).map(x => +(x[f] ?? def) || 0));
 }
 function ssUnlink(list, i){ if (i > 0 && list[i - 1]) list[i - 1].ssNext = false; if (list[i]) list[i].ssNext = false; }
 function itemRef(el){ const p = planById(el.dataset.plan); const it = p && p.items.find(i => i.id === el.dataset.item); return {p, it}; }

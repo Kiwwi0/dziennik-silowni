@@ -214,7 +214,6 @@ function discD(pr, c, n, r, cls, d, fit){
   const rx = nl < 1e-6 ? r : Math.max(minor, 0.6), ry = r;
   return D(d ?? C[2], [[C[0] - r, C[1] - r, C[2]], [C[0] + r, C[1] + r, C[2]]], M => `<ellipse cx="${f1(M.x(C))}" cy="${f1(M.y(C))}" rx="${f1(Math.max(rx * M.k, 0.8))}" ry="${f1(ry * M.k)}" transform="rotate(${f1(ang)} ${f1(M.x(C))} ${f1(M.y(C))})" class="${cls}"/>`, fit);
 }
-const hullPts = P => hull(P);
 function hull(P){
   const pts = P.map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (pts.length < 3) return pts;
