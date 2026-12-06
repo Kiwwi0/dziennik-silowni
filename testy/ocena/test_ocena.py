@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testy logiki liczenia serii na partie i oceny planu (B8, B7), na sztucznych danych.
+"""Testy logiki liczenia serii na partie, oceny planu (B8, B7) i mapy tygodnia (D2), na sztucznych danych.
 
 Uruchomienie z katalogu repozytorium (po `python3 -I zrodla/build.py`):   python3 testy/ocena/test_ocena.py
 Ładuje zbudowaną wersję testową (zrodla/dist/index.html) w Chromium i woła funkcje strony bezpośrednio
@@ -173,6 +173,73 @@ przypadek('B7-6: ocena nie zmienia planów użytkownika (stary FBW z szablonu zo
   planReview(S.plans[0]); planReviewCard(S.plans[0]); coverageCard(S.plans[0]); vOrderHint(S.plans[0]); planNext(S.plans[0]);
   eq(JSON.stringify(S.plans), przed, 'plany bez zmian');
 }""")
+
+
+# ---------- D2: mapa tygodnia – „trenowane wczoraj” zamiast „Odpuść dziś” ----------
+# Zegar: Date.now() ustawione na środę 11.03.2026 o podanej godzinie czasu lokalnego; treningi „sprzed h godzin” liczone od niego.
+D2 = r"""
+  const zegar = (godz = 18) => { const t = new Date(2026, 2, 11, godz, 0).getTime(); Date.now = () => t; };
+  const trening = (h, ...l) => ({id:'s' + h, date:new Date(Date.now() - h * 36e5).toISOString(), ex:l.map(([id, n]) => ({exId:id, mode:'reps', sets:Array.from({length:n}, () => ({kg:0, reps:10}))}))});
+  const dzienA = () => TEMPLATES.find(t => t.id === 'fbw2').days[0][1];
+  const nogi = [['Barbell_Squat', 4], ['Leg_Press', 4], ['Lying_Leg_Curls', 4]];
+  const oznaczone = () => weekStats().filter(q => q.state === 'rec').map(q => q.name);
+  const tekst = html => { const d = document.createElement('div'); d.innerHTML = html; return [...d.querySelectorAll('.wk-txt p, .wk-item, .note, .legend')].map(e => e.textContent).join('\n'); };
+  const bezPolecen = () => { for (const h of [weekCard(), vWeek()]){ ok(h.length > 100, 'pusty widok'); ok(!/odpuść|odpoczywa/i.test(tekst(h)), 'polecenie odpoczynku: ' + tekst(h).match(/.{0,40}(odpuść|odpoczywa).{0,40}/i)); } };
+"""
+
+
+def przypadek_d2(nazwa, js):
+    przypadek(nazwa)('() => {' + D2 + js + '}')
+
+
+przypadek_d2('D2-1: FBW A sprzed 47 godzin: żadna partia nie jest oznaczona i nie ma rady odpuszczenia żadnego ćwiczenia z FBW B', r"""
+  zegar(); SESS = [trening(47, ...dzienA())];
+  eq(oznaczone(), [], 'oznaczone partie');
+  bezPolecen();
+  ok(!weekCard().includes('Trenowane '), 'karta: ' + tekst(weekCard()));
+""")
+
+przypadek_d2('D2-2: nogi, 12 serii sprzed 20 godzin: „trenowane wczoraj” na karcie, liście i bez polecenia „Odpuść dziś”', r"""
+  zegar(); SESS = [trening(20, ...nogi)];
+  eq(oznaczone(), ['Czworogłowe uda', 'Pośladki'], 'oznaczone partie');
+  ok(tekst(weekCard()).includes('Trenowane wczoraj: Czworogłowe uda, Pośladki'), 'karta: ' + tekst(weekCard()));
+  const w = tekst(vWeek());
+  ok(/Czworogłowe udatrenowane wczoraj/.test(w) && /Pośladkitrenowane wczoraj/.test(w), 'lista: ' + w);
+  ok(w.includes('trenowane niedawno (36 h)') && w.includes('co najmniej 6 seriami w ostatnich 36 godzinach'), 'legenda i opis: ' + w);
+  bezPolecen();
+""")
+
+przypadek_d2('D2-3: okno 36 godzin: po 37 godzinach nic nie jest oznaczone; dziś, wczoraj i przedwczoraj według dnia kalendarzowego', r"""
+  zegar(); SESS = [trening(37, ...nogi, ...dzienA())];
+  eq(oznaczone(), [], 'po 37 h');
+  ok(!tekst(vWeek()).includes('trenowane wczoraj'), 'po 37 h na liście');
+  for (const [godz, h, dzien] of [[18, 2, 'dziś'], [18, 35, 'wczoraj'], [8, 35, 'przedwczoraj'], [1, 2, 'wczoraj']]){
+    zegar(godz); SESS = [trening(h, ...nogi)];
+    ok(tekst(weekCard()).includes(`Trenowane ${dzien}: Czworogłowe uda`), `godz. ${godz}, ${h} h temu: ` + tekst(weekCard()));
+    ok(tekst(vWeek()).includes('Czworogłowe udatrenowane ' + dzien), `lista, godz. ${godz}, ${h} h temu`);
+  }
+  zegar(8); SESS = [trening(35, ...nogi), trening(2, ['Barbell_Bench_Press_-_Medium_Grip', 6])];
+  const k = tekst(weekCard());
+  ok(k.includes('Trenowane dziś: Klatka – środek i dół') && k.includes('Trenowane przedwczoraj: Czworogłowe uda, Pośladki'), 'osobne dni: ' + k);
+""")
+
+przypadek_d2('D2-4: próg 6 serii w oknie: 5 serii nie oznacza, 6 oznacza, serie z dwóch treningów się sumują; liczniki tygodnia bez zmian', r"""
+  zegar(); SESS = [trening(10, ['Leg_Extensions', 5])]; eq(oznaczone(), [], '5 serii');
+  SESS = [trening(10, ['Leg_Extensions', 6])]; eq(oznaczone(), ['Czworogłowe uda'], '6 serii');
+  SESS = [trening(30, ['Leg_Extensions', 3]), trening(5, ['Leg_Extensions', 3])]; eq(oznaczone(), ['Czworogłowe uda'], '3 + 3');
+  SESS = [trening(40, ['Leg_Extensions', 3]), trening(5, ['Leg_Extensions', 3])]; eq(oznaczone(), [], '3 poza oknem + 3');
+  const q = weekStats().find(q => q.name === 'Czworogłowe uda'); eq([q.sets, q.state], [6, 'low'], 'tydzień');
+""")
+
+przypadek_d2('D2-5: partia trenowana wczoraj, ale poniżej celu: karta nie pisze, że wszystkie główne partie mają cel tygodnia', r"""
+  zegar(); S.settings.perWeek = 5;
+  const bezCzworoglowych = EX.filter(e => !isCardio(e.id) && !['p', 's'].some(k => wkExpand(exMuscles(e)[k]).some(m => m.startsWith('quad'))));
+  SESS = [trening(100, ...bezCzworoglowych.map(e => [e.id, 10])), trening(20, ['Leg_Extensions', 8])];
+  eq(weekStats().filter(q => !wkExtra(q.name) && q.sets < q.target).map(q => [q.name, q.state]), [['Czworogłowe uda', 'rec']], 'układ danych');
+  ok(!weekCard().includes('Wszystkie główne partie'), 'karta: ' + tekst(weekCard()));
+  SESS.push(trening(90, ['Leg_Extensions', 2]));
+  ok(weekCard().includes('Wszystkie główne partie'), 'po osiągnięciu celu: ' + tekst(weekCard()));
+""")
 
 
 def main():

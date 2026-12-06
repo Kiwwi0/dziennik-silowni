@@ -4105,8 +4105,16 @@ function calendarCard(){
     <div class="cal-f"><span><b>${inMonth}</b> ${inMonth === 1 ? 'trening' : inMonth % 10 >= 2 && inMonth % 10 <= 4 && (inMonth % 100 < 10 || inMonth % 100 >= 20) ? 'treningi' : 'treningów'} ${off ? 'w tym okresie' : 'w tym miesiącu'}</span><span>Seria: <b>${st}</b> ${st === 1 ? 'tydzień' : st % 10 >= 2 && st % 10 <= 4 && (st % 100 < 10 || st % 100 >= 20) ? 'tygodnie' : 'tygodni'} z rzędu</span></div></section>`;
 }
 
-/* ---------- mapa tygodnia: co poćwiczyć, co odpuścić ----------
-   Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5, stabilizujący (st) i cardio = 0. Mięsień, który dostał ≥3 serie w ostatnich 48 h, odpoczywa. */
+/* ---------- mapa tygodnia: co poćwiczyć, co było trenowane niedawno ----------
+   Serie z ostatnich 7 dni: mięsień główny = 1 seria, pomocniczy = 0,5, stabilizujący (st) i cardio = 0. Partia z co najmniej WK_RECENT_SETS seriami w ostatnich
+   WK_RECENT_H godzinach ma stan 'rec' – to informacja „trenowane dziś / wczoraj / przedwczoraj”, nie zakaz treningu. */
+// D2: obie liczby to heurystyka (przybliżona wskazówka), nie granica regeneracji wynikająca z badań.
+// 36 h obejmuje „następny dzień”, a nie oznacza partii przy treningu co drugi dzień o podobnej porze; 6 serii to już spora dawka na partię naraz.
+const WK_RECENT_H = 36;
+const WK_RECENT_SETS = 6;
+// dzień kalendarzowy ostatniego treningu partii; przy oknie poniżej 48 h nie sięga dalej niż przedwczoraj
+const WK_AGO = ['dziś', 'wczoraj', 'przedwczoraj'];
+function wkWhen(t){ const day = x => new Date(x).setHours(0, 0, 0, 0); return WK_AGO[Math.min(2, Math.max(0, Math.round((day(Date.now()) - day(t)) / 864e5)))]; }
 // cel serii tygodniowo na partię zależnie od liczby treningów w tygodniu (B7): ok. 10 serii tygodniowo na partię to typowy, wystarczający cel;
 // przy wielu treningach nie trzeba więcej, a mniej treningów = mniejszy cel. Mniejsze partie (f w WK_GROUPS) i części partii (WK_PART) mają cel ułamkowy.
 const WK_TARGET = {1:4, 2:6, 3:8, 4:9, 5:10, 6:10};
@@ -4145,11 +4153,11 @@ function weekStats(){
       if (!n || isCardio(x.exId)) continue;
       for (const q of g){
         const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; if (!w) continue;
-        q.sets += w * n; if (age <= 48){ q.recent += w * n; q.lastAt = Math.max(q.lastAt, t); }
+        q.sets += w * n; if (age <= WK_RECENT_H){ q.recent += w * n; q.lastAt = Math.max(q.lastAt, t); }
       }
     }
   }
-  for (const q of g) q.state = q.recent >= 3 ? 'rec' : q.sets >= q.target ? 'ok' : q.sets > 0 ? 'low' : 'none';
+  for (const q of g) q.state = q.recent >= WK_RECENT_SETS ? 'rec' : q.sets >= q.target ? 'ok' : q.sets > 0 ? 'low' : 'none';
   return g;
 }
 function wkHeat(g){ const h = {}; for (const q of g){ const c = {rec:'h-rec', ok:'h-ok', low:'h-low'}[q.state]; if (c) q.keys.forEach(k => h[k] = c); } return h; }
@@ -4159,21 +4167,24 @@ function wkSuggest(q, n = 2){
   EX.forEach((e, i) => { const m = MUSCLE_EX[e.id]; if (!m || e.id === 'External_Rotation_with_Cable' || e.group === 'Cardio') return; const P = wkExpand(m.p), hit = P.filter(k => q.keys.includes(k)).length; if (hit) out.push({e, f:hit / P.length, i}); });
   return out.sort((a, b) => b.f - a.f || a.i - b.i).slice(0, n).map(o => o.e);
 }
-const wkLegend = `<figcaption class="legend wk-leg"><span><i style="background:var(--hl)"></i>odpoczywa (48 h)</span><span><i style="background:var(--good)"></i>cel tygodnia</span><span><i style="background:var(--wk-low)"></i>trenowane, mniej</span><span><i style="background:var(--bm-muscle)"></i>brak</span></figcaption>`;
+const wkLegend = `<figcaption class="legend wk-leg"><span><i style="background:var(--hl)"></i>trenowane niedawno (${WK_RECENT_H} h)</span><span><i style="background:var(--good)"></i>cel tygodnia</span><span><i style="background:var(--wk-low)"></i>trenowane, mniej</span><span><i style="background:var(--bm-muscle)"></i>brak</span></figcaption>`;
 function weekCard(){
   if (typeof BODYMAP === 'undefined') return '';
-  const g = weekStats(), rest = g.filter(q => q.state === 'rec'), todo = g.filter(q => !wkExtra(q.name) && (q.state === 'none' || q.state === 'low')).sort((a, b) => a.sets / a.target - b.sets / b.target);
+  const g = weekStats(), rec = g.filter(q => q.state === 'rec'), todo = g.filter(q => !wkExtra(q.name) && (q.state === 'none' || q.state === 'low')).sort((a, b) => a.sets / a.target - b.sets / b.target);
   const names = l => l.map(q => q.name).join(', ');
+  const recTxt = WK_AGO.map(d => { const l = rec.filter(q => wkWhen(q.lastAt) === d); return l.length ? `<p><b class="wk-rec">Trenowane ${d}:</b> ${esc(names(l))}</p>` : ''; }).join('');
+  // partia trenowana niedawno nie trafia do „Możesz poćwiczyć”, ale może być jeszcze poniżej celu – wtedy nie piszemy, że wszystkie mają cel
+  const allDone = g.every(q => wkExtra(q.name) || q.sets >= q.target);
   return `<section class="card wk-card"><div class="wk-top"><h2 class="sec-h" style="margin:0">Mięśnie · 7 dni</h2><button class="btn sm" data-act="wkMore">Szczegóły</button></div>
     <div class="wk-row"><figure class="bodymap wk wk-mini" style="margin:0" aria-hidden="true">${bodyMapFigs({p:[], s:[]}, wkHeat(g))}</figure>
-    <div class="wk-txt"><p class="muted small">Cel: ${wkGoalTxt()}, przy ${perWeek()} ${pl(perWeek(), 'treningu', 'treningach', 'treningach')} w tygodniu</p>${rest.length ? `<p><b class="wk-rec">Odpuść dziś:</b> ${esc(names(rest))}</p>` : ''}${todo.length ? `<p><b class="wk-todo">Możesz poćwiczyć:</b> ${esc(names(todo.slice(0, 5)))}${todo.length > 5 ? ` i ${todo.length - 5} więcej` : ''}</p>` : '<p><b class="wk-ok">Wszystkie główne partie mają cel tygodnia.</b></p>'}</div></div></section>`;
+    <div class="wk-txt"><p class="muted small">Cel: ${wkGoalTxt()}, przy ${perWeek()} ${pl(perWeek(), 'treningu', 'treningach', 'treningach')} w tygodniu</p>${recTxt}${todo.length ? `<p><b class="wk-todo">Możesz poćwiczyć:</b> ${esc(names(todo.slice(0, 5)))}${todo.length > 5 ? ` i ${todo.length - 5} więcej` : ''}</p>` : allDone ? '<p><b class="wk-ok">Wszystkie główne partie mają cel tygodnia.</b></p>' : ''}</div></div></section>`;
 }
 function vWeek(){
   const g = weekStats();
   const order = {rec:0, none:1, low:2, ok:3};
   const rows = [...g].sort((a, b) => order[a.state] - order[b.state] || a.sets / a.target - b.sets / b.target).map(q => {
     const pct = Math.min(100, Math.round(q.sets / q.target * 100));
-    const tag = {rec:`<span class="wk-tag rec">odpoczywa${q.lastAt ? ' · ' + Math.max(1, Math.round((Date.now() - q.lastAt) / 36e5)) + ' h temu' : ''}</span>`, ok:'<span class="wk-tag ok">cel osiągnięty</span>', low:'<span class="wk-tag low">możesz dołożyć</span>', none:'<span class="wk-tag none">do poćwiczenia</span>'}[q.state];
+    const tag = {rec:`<span class="wk-tag rec">trenowane ${wkWhen(q.lastAt)}</span>`, ok:'<span class="wk-tag ok">cel osiągnięty</span>', low:'<span class="wk-tag low">możesz dołożyć</span>', none:'<span class="wk-tag none">do poćwiczenia</span>'}[q.state];
     const sug = !wkExtra(q.name) && (q.state === 'none' || q.state === 'low') ? wkSuggest(q).map(e => `<button class="wk-ex" data-act="exInfo" data-id="${esc(e.id)}">${esc(e.name)}</button>`).join('') : '';
     return `<div class="wk-item"><div class="wk-l"><b>${esc(q.name)}</b>${wkExtra(q.name) && (q.state === 'none' || q.state === 'low') ? '<span class="wk-tag none">dodatkowo</span>' : tag}</div><div class="wk-n">${fmtN(q.sets)} / ${q.target} serii</div><div class="wk-bar"><i class="${q.state}" style="width:${pct}%"></i></div>${sug ? `<div class="wk-sug">Np.: ${sug}</div>` : ''}</div>`;
   }).join('');
@@ -4186,7 +4197,7 @@ function vWeek(){
         <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
       <span class="bm-flat"${d3 ? ' hidden' : ''}>${flat}</span>${wkLegend}</figure>`;
   return `${freqSeg()}${fig}
-    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu; części klatki i barków mają po połowie celu, a mniejsze partie (kaptury, prostowniki, przedramiona, przywodziciele) są tylko informacyjnie. Partia, która w ostatnich 48 godzinach dostała co najmniej 3 serie, jeszcze odpoczywa.</p>
+    <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu; części klatki i barków mają po połowie celu, a mniejsze partie (kaptury, prostowniki, przedramiona, przywodziciele) są tylko informacyjnie. Partię z co najmniej ${WK_RECENT_SETS} seriami w ostatnich ${WK_RECENT_H} godzinach oznaczam jako trenowaną niedawno – to orientacyjna informacja, nie zakaz treningu.</p>
     <div class="wk-list">${rows}</div>`;
 }
 
