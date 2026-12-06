@@ -4027,7 +4027,10 @@ function bm3dFallback(fig){
    Ćwiczenie dodane w formularzu ma znacznik _new (nie trafia do zapisu); przy zapisie dostaje n = liczba wierszy serii, jak w zwykłym treningu. */
 const localDT = iso => { const d = new Date(iso); return dayKey(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 // to, co widać w formularzu; porównanie ze stanem początkowym mówi, czy są niezapisane zmiany (D3, E2-14)
-const sedSig = d => JSON.stringify([localDT(d.date), Math.round((d.dur || 0) / 60), d.ex.map(e => [e.exId, e.note || '', e.sets.map(q => [q.kg || null, q.reps ?? null, q.sec ?? null])])]);
+const sedSetSig = q => [q.kg || null, q.reps ?? null, q.sec ?? null];
+const sedSig = d => JSON.stringify([localDT(d.date), Math.round((d.dur || 0) / 60), d.ex.map(e => [e.exId, e.note || '', e.sets.map(sedSetSig)])]);
+// seria zapisana wcześniej i nieruszona w tej edycji (s.orig: seria kopii roboczej → stan przy otwarciu); nowa albo zmieniona = false
+const sedUntouched = (s, q) => !!s.orig && s.orig.get(q) === String(sedSetSig(q));
 const sedDirty = s => !!(s && s.type === 'session' && s.edit && sedSig(s.edit) !== s.sig);
 const sedAsk = run => openSheet({type:'confirm', title:'Odrzucić zmiany?', text:'Wpisane zmiany nie zostaną zapisane.', ok:'Odrzuć', no:'Nie', danger:true, run, y:$('#sheet').scrollTop});
 // porzucenie kopii roboczej: edycja wraca do podglądu treningu, nowy trening nie ma podglądu, więc znika cały arkusz
@@ -4068,17 +4071,28 @@ function sessEditHTML(s){
 }
 // przerysowanie arkusza bez skoku na górę (dodawanie/usuwanie serii niżej na liście)
 function reSheet(){ const el = $('#sheet'), y = el.scrollTop; renderSheet(); el.scrollTop = y; }
-async function sessEditSave(){
+async function sessEditSave(zeroOk){
   const s = topSheet(), d = s && s.edit; if (!d) return;
   let skipped = 0;   // D3 (E2-13): puste serie (bez powtórzeń / czasu i bez ciężaru) nie są zapisywane – mówimy o tym
+  const zero = [];   // nowe lub zmienione serie z samym ciężarem (po jednym wpisie 'reps' / 'sec'): zero zapisujemy dopiero po potwierdzeniu
   const ex = d.ex.map(({_new, ...e}) => {
     const f = e.mode === 'time' ? 'sec' : 'reps', full = e.sets.filter(q => q[f] || q.kg);
     skipped += e.sets.length - full.length;
-    // kształt serii jak w buildSession, limity jak w całej aplikacji
-    return {...e, ...(_new && f === 'reps' ? {n:e.sets.length} : {}), sets:clampSets(full.map(q => ({...q, [f]:Math.round(q[f] ?? 0), kg:q.kg || null})))};
+    // nowe i zmienione serie w kształcie jak w buildSession, nieruszone zostają, jak były; limity jak w całej aplikacji
+    return {...e, ...(_new && f === 'reps' ? {n:e.sets.length} : {}), sets:clampSets(full.map(q => {
+      if (sedUntouched(s, q)) return q;
+      if (!q[f]) zero.push(f);
+      return {...q, [f]:Math.round(q[f] ?? 0), kg:q.kg || null};
+    }))};
   }).filter(e => e.sets.length);
   if (!ex.length){ toast(s.isNew ? 'Wpisz co najmniej jedną serię: powtórzenia (albo sekundy) lub ciężar.' : 'Trening musi mieć co najmniej jedną serię. Jeśli chcesz, usuń cały trening.'); return; }
   if (new Date(d.date) > new Date()){ toast('Data treningu nie może być w przyszłości.'); return; }
+  if (zero.length && !zeroOk){
+    const co = zero.every(f => f === 'reps') ? ' powtórzeń' : zero.every(f => f === 'sec') ? ' sekund' : '';
+    openSheet({type:'confirm', title:`Zapisać jako 0${co}?`, text:`Serie z ciężarem, ale bez ${co === ' powtórzeń' ? 'powtórzeń' : co ? 'czasu' : 'powtórzeń lub czasu'}: ${zero.length}. Wróć, żeby je uzupełnić.`,
+      ok:'Zapisz jako 0', no:'Wróć', danger:false, run:() => sessEditSave(true), y:$('#sheet').scrollTop});
+    return;
+  }
   for (const e of ex) if (!e.note) delete e.note;
   const isNew = !!s.isNew, out = isNew ? {...d, ex} : {...d, ex, editedAt:Date.now()};
   await saveSession(out);
@@ -4654,7 +4668,9 @@ function drawChart(host, spec){
   if (hi <= lo) hi = lo + 1;
   const ticks = niceTicks(lo, hi, 4), y0 = ticks[0], y1 = ticks[ticks.length - 1];
   // D3 (E2-16): oś pozioma według dat, jak na wykresie masy ciała (przerwa w treningach to przerwa na wykresie)
-  const T = P.map(p => G ? p.t : Date.parse(p.x) / 864e5), t0 = T[0], span = T[n - 1] - t0;
+  const T = P.map(p => G ? p.t : Date.parse(p.x) / 864e5), real = T[n - 1] - T[0];
+  // punkty linii z niecałej doby nie rozjeżdżają się na całą szerokość: oś obejmuje wtedy dobę, z punktami na środku
+  const short = !G && real < 1, span = short ? 1 : real, t0 = short ? T[0] - (1 - real) / 2 : T[0];
   const x0 = m.l + bw / 2, xw = iw - bw;
   const XT = t => span > 0 ? x0 + (t - t0) / span * xw : m.l + iw / 2;
   const X = i => XT(T[i]);
@@ -4662,10 +4678,10 @@ function drawChart(host, spec){
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><g class="grid">`;
   s += ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}"/>`).join('') + '</g>';
   s += ticks.map(t => `<text x="${m.l - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${fmtTick(t)}</text>`).join('');
-  const nl = span >= 1 ? Math.max(2, Math.min(Math.floor(iw / 72), Math.round(span) + 1)) : 1, long = span > 330 || (G && G.unit !== 'day' && G.unit !== 'week');
+  const nl = !short && span >= 1 ? Math.max(2, Math.min(Math.floor(iw / 72), Math.round(span) + 1)) : 1, long = span > 330 || (G && G.unit !== 'day' && G.unit !== 'week');
   const labels = [];
   for (let k = 0; k < nl; k++){
-    const t = nl === 1 ? t0 : t0 + span * k / (nl - 1), d = G ? dayNumDate(Math.round(t)) : new Date(t * 864e5);
+    const t = nl === 1 ? T[0] : t0 + span * k / (nl - 1), d = G ? dayNumDate(Math.round(t)) : new Date(t * 864e5);
     const txt = fmtDate(d, long ? {month:'short', year:'2-digit'} : {day:'numeric', month:'short'});
     if (!labels.some(l => l.txt === txt)) labels.push({txt, x:nl === 1 ? m.l + iw / 2 : XT(t), k});
   }
@@ -5732,7 +5748,7 @@ const ACT = {
   calDay(el){ openSheet({type:'day', key:el.dataset.day}); },
   progRange(el){ ui.progRange = el.dataset.v; render(); },
   calNav(el){ ui.calOff = Math.min(0, (ui.calOff || 0) + +el.dataset.d); render(); },
-  sedOpen(){ const s = topSheet(), x = s && SESS.find(q => q.id === s.id); if (!x) return; s.edit = clone(x); s.edit.ex = (s.edit.ex || []).map(e => ({...e, sets:e.sets || []})); s.sig = sedSig(s.edit); renderSheet(); },
+  sedOpen(){ const s = topSheet(), x = s && SESS.find(q => q.id === s.id); if (!x) return; s.edit = clone(x); s.edit.ex = (s.edit.ex || []).map(e => ({...e, sets:e.sets || []})); s.sig = sedSig(s.edit); s.orig = new Map(s.edit.ex.flatMap(e => e.sets.map(q => [q, String(sedSetSig(q))]))); renderSheet(); },
   sedCancel(){ const s = topSheet(); if (!s || !s.edit) return; if (sedDirty(s)) return sedAsk(() => sedDrop(s)); sedDrop(s); renderSheet(); },
   sedAddEx(){ if (topSheet()?.edit) openSheet({type:'pick', target:{kind:'session'}, q:'', group:'', sel:[], y:$('#sheet').scrollTop}); },
   manNew(){ openSheet({type:'manual', date:localDT(new Date().toISOString())}); },

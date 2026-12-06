@@ -1954,6 +1954,50 @@ def scenariusz(r):
         expect(page.locator('#view .chart-card h3').nth(1)).to_have_text('Objętość: kg × powtórzenia')
     r.krok('D3 (E2-16): oś wykresów Postępów według dat (tydzień i trzy miesiące przerwy)', d3_os_dat, 'd3-os-dat')
 
+    def d3_jeden_dzien():
+        postepy_d3(" const o = h => { const d = new Date(Date.now() - 5 * 864e5); d.setHours(h, 0, 0, 0); return d.toISOString(); }; SESS = [{...d3('j2', 5), date:o(13)}, {...d3('j1', 5), date:o(11)}];")
+        w = page.evaluate("""() => { const svg = document.querySelector('#view .chart svg'); return {W:+svg.getAttribute('width'), xs:[...svg.querySelectorAll('circle:not(.hl)')].map(c => +c.getAttribute('cx')),
+            osX:[...svg.querySelectorAll('text')].filter(t => +t.getAttribute('y') > 180).map(t => [t.textContent, +t.getAttribute('x'), t.getAttribute('text-anchor')]),
+            dzien:fmtDate(SESS[0].date)}; }""")
+        pole, srodek = w['W'] - 62, 46 + (w['W'] - 62) / 2
+        assert len(w['xs']) == 2 and abs((w['xs'][1] - w['xs'][0]) - pole * 2 / 24) < 1, f'2 godziny to 1/12 doby, nie cała szerokość: {w}'
+        assert abs(sum(w['xs']) / 2 - srodek) < 1, f'punkty jednego dnia na środku: {w}'
+        assert len(w['osX']) == 1 and w['osX'][0][0] == w['dzien'] and w['osX'][0][2] == 'middle' and abs(w['osX'][0][1] - srodek) < 1, f'jedna data na środku osi: {w}'
+    r.krok('D3: wykres liniowy z punktami z niecałej doby – wyśrodkowany, nie na całą szerokość', d3_jeden_dzien, 'd3-jeden-dzien')
+
+    def d3_zero():
+        zapisane = lambda: page.evaluate('() => SESS[0].ex.map(e => e.sets)')
+        pytanie0 = lambda co: expect(page.locator('#sheet h2')).to_have_text(f'Zapisać jako 0 {co}?')
+        # stare zapisane serie z 0 (i bez powtórzeń) nie blokują zapisu i zostają bez zmian
+        d3_start(D3_SESS + " SESS = [d3('z1', 0, {exId:'Barbell_Squat', name:'x', mode:'reps', n:3, sets:[{reps:0, kg:20}, {reps:null, kg:30}, {reps:8, kg:10}]})];")
+        otworz_edycje(); r.klik(sed(0, 2, 'reps')); page.keyboard.type('9'); r.klik('#sheet [data-act="sedSave"]')
+        expect(page.locator('#sheet [data-act="sedOpen"]')).to_be_visible()
+        assert zapisane() == [[{'reps': 0, 'kg': 20}, {'reps': None, 'kg': 30}, {'reps': 9, 'kg': 10}]], zapisane()
+        # zmieniona seria bez powtórzeń: pytanie; „Wróć” zostawia edycję, nic nie zapisane
+        r.klik('#sheet [data-act="sedOpen"]'); r.klik(sed(0, 2, 'reps')); page.keyboard.press('Backspace'); r.klik('#sheet .sed-row.head')
+        r.klik('#sheet [data-act="sedSave"]'); pytanie0('powtórzeń')
+        r.zrzut('d3-pytanie-o-zero')
+        r.klik(page.locator('#sheet .sheet-f button', has_text='Wróć'))
+        edycja(); expect(sed(0, 2, 'reps')).to_have_value('')
+        assert zapisane()[0][2] == {'reps': 9, 'kg': 10}, zapisane()
+        r.klik('#sheet [data-act="sedSave"]'); pytanie0('powtórzeń'); r.klik('#sheet [data-act="confirmOk"]')
+        expect(page.locator('#toast')).to_contain_text('Zmiany zapisane')
+        expect(page.locator('#sheet [data-act="sedOpen"]')).to_be_visible()
+        assert zapisane()[0][2] == {'reps': 0, 'kg': 10}, zapisane()
+        zamknij()
+        # nowy trening ręczny: sam ciężar / same kilogramy w serii na czas
+        for ex, co, pole_ in (('Barbell_Squat', 'powtórzeń', 'reps'), ('Plank', 'sekund', 'sec')):
+            d3_start('SESS = [];')
+            r.klik('#view [data-act="manNew"]'); r.klik('#sheet [data-act="manGo"]:not([data-plan])')
+            r.klik('#sheet [data-act="sedAddEx"]'); wybierz_cwiczenie(ex)
+            r.klik(sed(0, 0, 'kg')); page.keyboard.type('15'); r.klik('#sheet [data-act="sedSave"]'); pytanie0(co)
+            assert page.evaluate('SESS.length') == 0, 'przed odpowiedzią nic się nie zapisuje'
+            r.klik('#sheet [data-act="confirmOk"]')
+            expect(page.locator('#toast')).to_contain_text('Trening dodany')
+            assert zapisane() == [[{pole_: 0, 'kg': 15}]] and page.evaluate('SESS.length') == 1, zapisane()
+            zamknij()
+    r.krok('D3: nowa lub zmieniona seria z ciężarem bez powtórzeń / sekund – pytanie „Zapisać jako 0?”, stare serie nie blokują', d3_zero, 'd3-po-zerze')
+
     def d3_duzo():
         for ile, co, tytul in ((130, 3, 'suma w tygodniu'), (130, 1, 'suma w tygodniu'), (400, 4, 'suma w miesiącu'), (900, 4, 'suma w kwartale')):
             postepy_d3(f" SESS = Array.from({{length:{ile}}}, (_, i) => d3('m' + i, i * {co}));")
@@ -1982,7 +2026,9 @@ def scenariusz(r):
         expect(page.locator('.cal-f b').first).to_have_text(str(w_miesiacu))
         for _ in range(3):
             r.klik('[data-act="calNav"][data-d="-1"]')
-        expect(page.locator('.cal-g button.on, .cal-g button').first).to_be_visible()   # starsze miesiące w kalendarzu mimo krótkiej listy
+        dawniej = page.evaluate('() => { const m = new Date(new Date().getFullYear(), new Date().getMonth() - 3, 1); return SESS.filter(s => { const d = new Date(s.date); return d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear(); }).length; }')
+        assert dawniej >= 28, f'dane testowe: w miesiącu sprzed 3 miesięcy {dawniej} treningów'
+        expect(page.locator('.cal-f b').first).to_have_text(str(dawniej))   # starsze miesiące w kalendarzu liczone w całości mimo krótkiej listy
         przycisk = page.locator('[data-act="histMore"]')
         expect(przycisk).to_have_text('Pokaż starsze (270)')
         przycisk.scroll_into_view_if_needed()
