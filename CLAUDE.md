@@ -79,7 +79,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 - Test logiki diety (C1): `python3 testy/dieta/test_dieta.py` po `build.py` (Chromium, sztuczne dane; przypadki „baza” na sztucznym Firebase
   z testu dymnego); rusza w `test.yml`. Zmiana w przeliczaniu wpisów (`qtyMacro`, `p100`), celach dnia (`goalsFor`, `stampGoal`, `restampGoals`),
   zapisie i błędach diety (`flushDiet`, `dietClose`, nasłuchy), ekranie dodawania i tygodniu albo skanerze i wspólnej bazie (`scanResolve`,
-  `fromShared`, `sharedHeld`, `storeEan`, `offToProd`) = przypadek tam. `dietClose` wysyła czekające zmiany, więc musi być wołane,
+  `fromShared`, `sharedHeld`, `storeEan`, `offToProd`) = przypadek tam. Tam też masa ciała (D4): zmiana w `wtAvg7`, `wtTrend` (od `WT_TREND_MIN` pomiarów
+  w każdym z dwóch tygodni), `calcWeight` (pomiar starszy niż `WT_FRESH_DAYS` dni → pole na aktualną masę) = przypadek tam. `dietClose` wysyła czekające zmiany, więc musi być wołane,
   póki `FOLDER` wskazuje zamykane konto.
 - Test startu bez sieci (A7a): `python3 testy/offline/offline.py --silniki chromium[,webkit]` (z katalogu repozytorium; potrzebuje Node i npm – przy pierwszym uruchomieniu buduje do katalogu tymczasowego prawdziwe moduły Firebase 10.14.1 z npm pod adresem udającym gstatic).
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,

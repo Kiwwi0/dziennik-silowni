@@ -399,7 +399,8 @@ Zasady wspólne:
 usunięcie `{wt:{[dzień]:deleteField()}}`). W pamięci `DIET.wt`. Kg 30–300, krok 0,1 (zaokrąglenie do 0,1). Jeden pomiar na dzień
 (nowy wpis tego dnia zastępuje stary). Brak limitu dni (to małe liczby), ale bez okna 60 dni – całe pole.
 **Liczenie:** `wtAvg7(day)` = średnia pomiarów z 7 dni kończących się na `day` (tylko dni z pomiarem; brak → null).
-Trend: różnica średniej 7-dniowej dziś i 7 dni temu (kg/tydz.), pokazywana, gdy obie istnieją.
+Trend: różnica średniej 7-dniowej dziś i 7 dni temu (kg/tydz.), pokazywana dopiero od 3 pomiarów w każdym z obu okresów
+(dziś i 6 dni wstecz oraz 7–13 dni wstecz); wcześniej napis, ilu pomiarów brakuje (D4, E4-11).
 **Wygląd:** w `vHistory` nowa karta **„Masa ciała”** (pod istniejącymi wykresami treningowymi, przed kalendarzem):
 - góra: ostatni pomiar (kg, data), średnia 7-dniowa, trend „−0,4 kg/tydz.” (bez kolorów ocen),
 - wykres: kropki = pomiary, linia = średnia 7-dniowa; przełącznik zakresu 30 / 90 dni / wszystko (wzorem `CHARTS`/`drawChart`),
@@ -418,7 +419,8 @@ na znanych liczbach, edycję, usunięcie, zakresy wykresu, odświeżenie.
   snapshot nakłada oczekujące dni, podpis porównania zawiera `wt`; `dietOpen`/`dietClose` czyszczą kolejkę.
   `dietRefresh` odświeża też zakładkę Historia, a pierwsze wczytanie diety z bazy przerysowuje Historię (włącza przycisk „Waga”).
 - **Import kopii:** brakujące dni pomiarów dochodzą, istniejące zostają (tekst potwierdzenia uzupełniony). Eksport – `wt` jest w `diet`.
-- **Liczenie:** `wtAvg7(day)`, `wtTrend(day)` (dziś vs 7 dni temu), `wtDays()`, `fmtKg` (zawsze 1 miejsce po przecinku, minus „−”).
+- **Liczenie:** `wtAvg7(day)`, `wtTrend(day)` (dziś vs 7 dni temu; `null`, dopóki któryś z dwóch 7-dniowych okresów ma mniej niż `WT_TREND_MIN` = 3 pomiary –
+  `wtMissing(day)`, napis `wtMissTxt`), `wtDays()`, `fmtKg` (zawsze 1 miejsce po przecinku, minus „−”). Średnia 7 dni pokazuje się już od jednego pomiaru.
 - **Wygląd:** `wtCard()` w `vHistory`, widok „Treningi”: nad kalendarzem (wykresy treningowe są w „Postępach”, więc karta stoi
   na górze „Treningów”); przy braku treningów – pod komunikatem „Jeszcze pusto”. Kafelki „Ostatni · data” i „Średnia 7 dni”,
   linia trendu, przełącznik `ui.wtRange` (30 / 90 dni / wszystko, ACT `wtRange`), wykres `drawWt` (wywoływany z `drawChart`
@@ -436,8 +438,8 @@ na znanych liczbach, edycję, usunięcie, zakresy wykresu, odświeżenie.
 **Dane:** pole `prof` w dokumencie diety: `{sex:'m'|'k', by:rok urodzenia, h:wzrost cm, pal:1.2|1.375|1.55|1.725|1.9, goal:'red'|'utr'|'masa'}`
 (zapisywane jako całe pole – małe). Limity: wzrost 120–230, rok urodzenia: wiek 14–100.
 **Wzory (z podanymi źródłami w arkuszu, drobnym tekstem):**
-- BMR Mifflin-St Jeor (1990): `10·kg + 6,25·cm − 5·wiek + 5` (m) / `− 161` (k). Waga = `wtAvg7(dziś)`, a gdy brak – ostatni pomiar;
-  brak pomiarów → pole „Waga (kg)” w arkuszu (zapisuje pomiar na dziś do `wt`).
+- BMR Mifflin-St Jeor (1990): `10·kg + 6,25·cm − 5·wiek + 5` (m) / `− 161` (k). Waga = `wtAvg7(dziś)`, a gdy brak – ostatni pomiar nie starszy niż 14 dni;
+  brak pomiarów albo ostatni starszy niż 14 dni → pole „Masa ciała (kg)” w arkuszu (przy starym pomiarze z jego datą; „Ustaw jako cele” zapisuje pomiar na dziś do `wt`).
 - Zapotrzebowanie TDEE = BMR × PAL. Opisy PAL: 1,2 „praca siedząca, bez treningów”, 1,375 „1–3 treningi/tydz.”, 1,55 „3–5 treningów”,
   1,725 „6–7 treningów lub praca fizyczna”, 1,9 „bardzo ciężka praca + treningi”.
 - Cel kcal: redukcja = TDEE × 0,80; utrzymanie = TDEE; masa = TDEE × 1,10 (lekka nadwyżka ogranicza przyrost tłuszczu). Zaokrąglić do 10 kcal.
@@ -461,7 +463,8 @@ T 75 g (25%, ≥ 48 g), W = (2710 − 145·4 − 75·9)/4 = 363,75 → 365 g (w�
   oczekujący profil, podpis porównania zawiera `prof`; `dietOpen`/`dietClose` czyszczą flagę. Import kopii: profil zastępowany tylko, gdy kopia go ma.
 - **Liczenie:** `calcNeeds(p, kg)` (BMR Mifflin-St Jeor, TDEE, cel kcal ×0,8/×1/×1,1 do 10 kcal, nie mniej niż BMR (`floored`), białko 2,2/1,8 g/kg
   – przy BMI ≥ 30 od masy dla BMI 25 (`high`, `ref`), tłuszcz 25% kcal i min. 0,6 g/kg, węgle = reszta z zaokrąglonych B i T; gramy do 5 g),
-  `calcRead(s)` (walidacja pól → `{p, kg}` albo `{err}`), `calcWeight()` (średnia 7 dni z dziś → ostatni pomiar → brak = pole w arkuszu).
+  `calcRead(s)` (walidacja pól → `{p, kg}` albo `{err}`), `calcWeight()` (średnia 7 dni z dziś → ostatni pomiar nie starszy niż `WT_FRESH_DAYS` = 14 dni →
+  `null` = pole w arkuszu; podpis pod polem `calcKgNote`, przy starym pomiarze z datą i wartością; D4, E4-11).
 - **Wygląd:** w `SHEETS.dietGoals` na górze przycisk „Oblicz z kalkulatora” (ACT `dietCalc`) → `SHEETS.dietCalc`: chipy płci i celu, rok urodzenia, wzrost,
   masa (informacja albo pole), lista aktywności `.dc-pal` z opisami; wynik na żywo w `#dc-out` (`calcOut`, bez przerysowywania arkusza): BMR, TDEE,
   cel kcal, B/W/T w g i % kcal, ostrzeżenia (podłoga BMR, BMI ≥ 30, węgle < 50 g), tekst „punkt startu”, drobne źródła. ACT `dietCalc`, `dcSet`, `dcApply`; BIND `dc`.
@@ -516,7 +519,8 @@ ten dzień na tym urządzeniu (`dz.dtAsk[.konto]`), więc zapisany później tre
 „w trakcie” – przerywany obrys).
 Średnie kcal, B, W, T z dni z wpisami (do 0,1, kcal do całości). Dzień **w celu**: kcal w zakresie ±10% `goalsFor(dzień).k`
 (dzień bez celu kcal – nie liczy się ani jako w celu, ani poza). Liczba „dni w celu / dni z wpisami”.
-Jeśli są pomiary wagi (3.1) – zmiana średniej 7-dniowej w tym tygodniu.
+Jeśli są pomiary wagi (3.1) – zmiana średniej 7-dniowej w tym tygodniu (od 3 pomiarów w każdym z dwóch tygodni; inaczej, gdy w nich są
+jakiekolwiek pomiary, napis ilu brakuje).
 **Wygląd:** karta **„Tydzień”** pod kartą podsumowania dnia (zwinięta do jednej linii: „Śr. 2410 kcal · 5/6 dni w celu”, stuknięcie rozwija):
 7 kropek pon–nd (w celu = kolor akcentu, poza celem = kolor ostrzegawczy, bez wpisów = pusta, przyszłość = wyszarzona; dzień treningowy
 z małą kreską pod kropką), stuknięcie kropki przenosi na ten dzień; średnie B/W/T z celami średnimi tygodnia; zmiana wagi.
@@ -527,7 +531,7 @@ Stan zwinięcia w `LS` (nie w bazie).
 - **Dane:** brak nowych pól w bazie – wszystko liczone z już wczytanych dni (`DAYS`), celów (`goalsFor`) i wagi (`wtTrend`). Stan zwinięcia karty: `LS` `dz.dtWeek` (domyślnie zwinięta).
 - **Liczenie:** `dietWeek(k)` – tydzień pon–nd z dniem `k`; dni przyszłe i starsze niż `dietMinKey()` (niewczytane) pomijane. Średnie z dni z wpisami, kcal do całości, B/W/T do 0,1;
   cele średnie B/W/T = średnia z `goalsFor` tych dni. Dzień „w celu” = kcal w ±10% `goalsFor(dzień).k`; dzień bez celu kcal nie liczy się ani w celu, ani poza,
-  więc w „N/M dni w celu” M = dni z wpisami **i** z celem kcal (bez żadnego celu pokazujemy tylko średnią). Zmiana wagi = `wtTrend` ostatniego dnia tygodnia, który już był.
+  więc w „N/M dni w celu” M = dni z wpisami **i** z celem kcal (bez żadnego celu pokazujemy tylko średnią). Zmiana wagi = `wtTrend` ostatniego dnia tygodnia, który już był (`W.wDay`).
 - **Wygląd:** `dietWeekCard(key)` w `vDiet` pod kartą podsumowania dnia; nagłówek „Tydzień · Śr. 2563 kcal · 3/4 dni w celu” (ACT `dietWk` rozwija), rozwinięta: 7 kropek
   (w celu = akcent, poza = ostrzegawcza, bez celu = szara pełna, bez wpisów = pusta, przyszłość = wyszarzona), kreska pod kropką = dzień treningowy, ACT `dietWkDay` przenosi na dzień,
   średnie B/W/T z celami, linia z wagą. CSS `.dt-wk*`.

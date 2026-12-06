@@ -2940,9 +2940,17 @@ function drawChart(host, spec){
 const WT_RANGES = [['30', '30 dni', 30], ['90', '90 dni', 90], ['all', 'Wszystko', 0]];
 const wtDays = () => Object.keys(DIET.wt).sort();
 const dietReady = () => !fireOn() || dietLoaded;   // jak dietCanEdit, ale bez komunikatu (do wyglądu przycisków)
-// średnia pomiarów z 7 dni kończących się na day (tylko dni z pomiarem)
-function wtAvg7(day){ let s = 0, n = 0; for (let i = 0; i < 7; i++){ const v = DIET.wt[shiftKey(day, -i)]; if (v != null){ s += v; n++; } } return n ? s / n : null; }
-function wtTrend(day){ const a = wtAvg7(day), b = wtAvg7(shiftKey(day, -7)); return a != null && b != null ? a - b : null; }
+const WT_TREND_MIN = 3;   // tyle pomiarów w każdym z dwóch porównywanych tygodni potrzeba do trendu (E4-11)
+// pomiary z 7 dni kończących się na day (tylko dni z pomiarem)
+const wt7 = day => [0, 1, 2, 3, 4, 5, 6].map(i => DIET.wt[shiftKey(day, -i)]).filter(v => v != null);
+function wtAvg7(day){ const L = wt7(day); return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null; }
+// ilu pomiarów brakuje do trendu: [w 7 dniach kończących się na day, w 7 dniach przed nimi]
+const wtMissing = day => [day, shiftKey(day, -7)].map(d => Math.max(0, WT_TREND_MIN - wt7(d).length));
+function wtTrend(day){ return wtMissing(day).some(Boolean) ? null : wtAvg7(day) - wtAvg7(shiftKey(day, -7)); }
+// „brakuje 2 pomiarów z ostatnich 7 dni i 1 z poprzednich 7 dni”; names = nazwy obu okresów
+function wtMissTxt(day, names = ['ostatnich 7 dni', 'poprzednich 7 dni']){
+  return 'brakuje ' + wtMissing(day).map((n, i) => [n, names[i]]).filter(x => x[0]).map(([n, kiedy], i) => `${n}${i ? '' : n === 1 ? ' pomiaru' : ' pomiarów'} z ${kiedy}`).join(' i ');
+}
 const fmtKg = v => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('pl-PL', {minimumFractionDigits:1, maximumFractionDigits:1});
 function wtCard(){
   const days = wtDays(), ok = dietReady();
@@ -2952,7 +2960,7 @@ function wtCard(){
   const today = dietToday(), last = days[days.length - 1], avg = wtAvg7(today), tr = wtTrend(today);
   const tile = (l, v) => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   h += `<div class="tiles">${tile('Ostatni · ' + esc(fmtDate(keyToDate(last))), fmtKg(DIET.wt[last]) + ' <small>kg</small>')}${tile('Średnia 7 dni', avg != null ? fmtKg(avg) + ' <small>kg</small>' : '–')}</div>`;
-  h += `<p class="small wt-tr">${tr != null ? `Trend: <b>${tr > 0 ? '+' : ''}${fmtKg(Math.round(tr * 10) / 10)} kg/tydz.</b> <span class="muted">(średnia 7 dni dziś i tydzień temu)</span>` : '<span class="muted">Trend pokażę, gdy będą pomiary z tego i poprzedniego tygodnia.</span>'}</p>`;
+  h += `<p class="small wt-tr">${tr != null ? `Trend: <b>${tr > 0 ? '+' : ''}${fmtKg(Math.round(tr * 10) / 10)} kg/tydz.</b> <span class="muted">(średnia 7 dni dziś i tydzień temu)</span>` : `<span class="muted">Trend pokażę od ${WT_TREND_MIN} pomiarów w każdym z dwóch tygodni – ${wtMissTxt(today)}.</span>`}</p>`;
   const rg = WT_RANGES.find(r => r[0] === ui.wtRange) || WT_RANGES[0];
   const from = rg[2] ? shiftKey(today, -(rg[2] - 1)) : days[0], inR = days.filter(k => k >= from);
   h += `<div class="prog-rg"><div class="seg" role="group" aria-label="Okres wykresu masy ciała">${WT_RANGES.map(r => `<button data-act="wtRange" data-v="${r[0]}" aria-pressed="${r === rg}">${r[1]}</button>`).join('')}</div></div>`;
@@ -4825,7 +4833,7 @@ function dietWeek(k){
   const goalDays = used.filter(d => d.st === 'ok' || d.st === 'bad');
   const last = days.filter(d => !d.future).pop();
   return {days, cnt, now, k:avg('k'), b:avg('b'), w:avg('w'), t:avg('t'), gk:gAvg('k'), gb:gAvg('b'), gw:gAvg('w'), gt:gAvg('t'),
-    inGoal:used.filter(d => d.st === 'ok').length, goalN:goalDays.length, dTrend:last ? wtTrend(last.key) : null};
+    inGoal:used.filter(d => d.st === 'ok').length, goalN:goalDays.length, wDay:last ? last.key : null, dTrend:last ? wtTrend(last.key) : null};
 }
 const fmtL = ml => fmtN(Math.round(ml / 10) / 100);   // 1250 → „1,25”
 function dietWaterCard(key){
@@ -4840,7 +4848,7 @@ function dietSupCard(key){
   return `<section class="card dt-sup" aria-label="Suplementy"><b class="dt-sup-h">Suplementy</b><div class="chips" role="group" aria-label="Suplementy wzięte tego dnia">${L.map(x => `<button class="chip" data-act="supTake" data-id="${esc(x.id)}" aria-pressed="${!!sp[x.id]}">${sp[x.id] ? '✓ ' : ''}${esc(x.n)}${x.d ? ' · ' + esc(x.d) : ''}</button>`).join('')}</div></section>`;
 }
 function dietWeekCard(sel){
-  const W = dietWeek(sel), open = LS.get(DWK_KEY, false) === true;
+  const today = dietToday(), W = dietWeek(sel), open = LS.get(DWK_KEY, false) === true;
   const line = !W.cnt ? (W.now ? 'Dziś w trakcie – policzę po zakończeniu dnia' : 'Brak wpisów w tym tygodniu') : `Śr. ${fmtG(W.k)} kcal${W.goalN ? ` · ${W.inGoal}/${W.goalN} ${W.goalN === 1 ? 'dzień' : 'dni'} w celu` : ''}`;
   let h = `<section class="card dt-wk" aria-label="Podsumowanie tygodnia"><button class="dt-wk-h" data-act="dietWk" aria-expanded="${open}"><span style="min-width:0"><b>Tydzień</b><span class="sm num">${esc(line)}</span></span>${svg('chev', 'i s')}</button>`;
   if (open){
@@ -4853,6 +4861,8 @@ function dietWeekCard(sel){
       h += `<div class="dt-wk-m">${[['b', 'Białko'], ['w', 'Węgle'], ['t', 'Tłuszcz']].map(([f, n]) => `<div class="dt-m"><div class="t"><span>${n} śr.</span><b class="num">${fmtN(r1(W[f]))}${W['g' + f] ? ' / ' + fmtG(W['g' + f]) : ''} g</b></div></div>`).join('')}</div>`;
     } else h += `<p class="dt-wk-w">${W.now ? 'Dzisiejszy dzień wejdzie do średniej po jego zakończeniu.' : 'Dodaj wpisy, a zobaczysz tu średnie z dni z jedzeniem.'}</p>`;
     if (W.dTrend != null) h += `<p class="dt-wk-w num">Waga (średnia 7 dni): ${W.dTrend === 0 ? 'bez zmian' : fmtKg(r1(W.dTrend)) + ' kg w tym tygodniu'}</p>`;
+    else if (W.wDay && (wt7(W.wDay).length || wt7(shiftKey(W.wDay, -7)).length))   // pomiary są, ale za mało na zmianę (E4-11); bez pomiarów milczymy
+      h += `<p class="dt-wk-w num">Waga: zmianę pokażę od ${WT_TREND_MIN} pomiarów w każdym z dwóch tygodni – ${wtMissTxt(W.wDay, W.wDay === today ? undefined : ['tego tygodnia', 'poprzedniego'])}.</p>`;
     h += '</div>';
   }
   return h + '</section>';
@@ -5871,10 +5881,18 @@ Object.assign(BIND, {
 const PAL_TXT = {1.2:['1,2', 'Praca siedząca, bez treningów'], 1.375:['1,375', '1–3 treningi w tygodniu'], 1.55:['1,55', '3–5 treningów w tygodniu'], 1.725:['1,725', '6–7 treningów lub praca fizyczna'], 1.9:['1,9', 'Bardzo ciężka praca + treningi']};
 const CALC_GOALS = {red:'Redukcja', utr:'Utrzymanie', masa:'Masa'};
 const r5 = v => Math.round(v / 5) * 5, r10 = v => Math.round(v / 10) * 10;
-function calcWeight(){   // skąd bierzemy masę: średnia 7 dni z dziś, inaczej ostatni pomiar, inaczej pole w arkuszu
+const WT_FRESH_DAYS = 14;   // starszego pomiaru kalkulator nie bierze, tylko pyta o aktualną masę (E4-11)
+const wtOld = k => k < shiftKey(dietToday(), -WT_FRESH_DAYS);
+function calcWeight(){   // skąd bierzemy masę: średnia 7 dni z dziś, inaczej ostatni pomiar nie starszy niż 14 dni, inaczej pole w arkuszu
   const a = wtAvg7(dietToday()); if (a != null) return {kg:a, txt:`z średniej 7 dni: ${fmtKg(a)} kg`};
-  const d = wtDays(); if (d.length){ const k = d[d.length - 1]; return {kg:DIET.wt[k], txt:`z ostatniego pomiaru (${fmtDate(keyToDate(k), {day:'numeric', month:'short'})}): ${fmtKg(DIET.wt[k])} kg`}; }
+  const k = wtDays().pop(); if (k && !wtOld(k)) return {kg:DIET.wt[k], txt:`z ostatniego pomiaru (${fmtDate(keyToDate(k), {day:'numeric', month:'short'})}): ${fmtKg(DIET.wt[k])} kg`};
   return null;
+}
+// podpis pod polem masy: przy starym pomiarze jego data i wartość
+function calcKgNote(){
+  const k = wtDays().pop();
+  if (!k || !wtOld(k)) return 'Zapiszę ją jako pomiar na dziś.';
+  return `Ostatni pomiar: ${fmtDate(keyToDate(k), {day:'numeric', month:'long', year:'numeric'})} (${fmtKg(DIET.wt[k])} kg) – starszy niż ${WT_FRESH_DAYS} dni, więc wpisz aktualną masę. Po „Ustaw jako cele” zapiszę ją jako pomiar na dziś.`;
 }
 // Mifflin-St Jeor (1990); białko Morton i in. 2018, Helms i in. 2014; tłuszcz 25% kcal, min 0,6 g/kg; węgle = reszta
 function calcNeeds(p, kg){
@@ -5899,7 +5917,7 @@ SHEETS.dietCalc = s => {
     <div class="field"><span class="lbl">Płeć</span><div class="chips" role="group" aria-label="Płeć">${chip('sex', 'm', 'Mężczyzna')}${chip('sex', 'k', 'Kobieta')}</div></div>
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="field" style="flex:1;min-width:0"><label class="lbl" for="dc-by">Rok urodzenia</label><input class="input" id="dc-by" inputmode="numeric" data-bind="dc" data-f="by" value="${esc(f.by)}" placeholder="np. 1998" autocomplete="off"></div>
     <div class="field" style="flex:1;min-width:0"><label class="lbl" for="dc-h">Wzrost (cm)</label><input class="input" id="dc-h" inputmode="numeric" data-bind="dc" data-f="h" value="${esc(f.h)}" placeholder="np. 180" autocomplete="off"></div></div>
-    ${s.wt ? `<p class="note">Masa ciała ${esc(s.wt.txt)}.</p>` : `<div class="field"><label class="lbl" for="dc-kg">Masa ciała (kg)</label><input class="input" id="dc-kg" inputmode="decimal" data-bind="dc" data-f="kg" value="${esc(f.kg)}" placeholder="np. 75,4" autocomplete="off"><span class="note">Zapiszę ją jako pomiar na dziś.</span></div>`}
+    ${s.wt ? `<p class="note">Masa ciała ${esc(s.wt.txt)}.</p>` : `<div class="field"><label class="lbl" for="dc-kg">Masa ciała (kg)</label><input class="input" id="dc-kg" inputmode="decimal" data-bind="dc" data-f="kg" value="${esc(f.kg)}" placeholder="np. 75,4" autocomplete="off" aria-describedby="dc-kg-n"><span class="note" id="dc-kg-n">${esc(calcKgNote())}</span></div>`}
     <div class="field"><span class="lbl">Aktywność</span><div class="dc-pal" role="group" aria-label="Aktywność">${PALS.map(v => `<button data-act="dcSet" data-k="pal" data-v="${v}" aria-pressed="${+f.pal === v}">${PAL_TXT[v][0]} <small>${PAL_TXT[v][1]}</small></button>`).join('')}</div></div>
     <div class="field"><span class="lbl">Cel</span><div class="chips" role="group" aria-label="Cel">${PROF_GOALS.map(g => chip('goal', g, CALC_GOALS[g])).join('')}</div></div>
     <div class="dc-out" id="dc-out" aria-live="polite"></div>
