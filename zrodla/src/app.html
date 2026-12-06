@@ -2573,14 +2573,17 @@ function vWeek(){
 
 /* ---------- zamiennik ćwiczenia: te same mięśnie ----------
    E3-22: punkty = wspólne mięśnie główne (3) i pomocnicze (0,5), minus mięśnie główne kandydata, których oryginał w ogóle nie rusza (1),
-   plus premia za tę samą partię i ten sam poziom z ORDER_TIERS. W tej samej partii wystarczy, że kandydat rusza mięsień główny oryginału
+   plus premia za tę samą partię, a w niej za ten sam poziom z ORDER_TIERS (pola 20–28 to jeden poziom „wielostawowe”, więc podciąganie
+   i ściąganie drążka są na tym samym; dokładnie to samo pole daje jeszcze pół punktu). W tej samej partii wystarczy, że kandydat rusza mięsień główny oryginału
    pomocniczo. Kandydatami są też własne ćwiczenia (bez żadnych mięśni, np. w „Całe ciało”: w swojej partii). Cardio tylko za cardio. */
-const SWAP_GROUP = 3, SWAP_TIER = 3;
+const SWAP_GROUP = 3, SWAP_TIER = 3, SWAP_EXACT = .5;
 // głowy czworogłowego i mięśni tyłu uda liczą się tu jako jeden mięsień – inaczej „czworogłowe” ważyłyby 3 razy więcej niż np. pośladki
 const SWAP_FAM = {quadRF:'quads', quadVL:'quads', quadVM:'quads', hamLat:'hams', hamMed:'hams'};
 const swapKeys = list => [...new Set(wkExpand(list).map(k => SWAP_FAM[k] || k))];
 const SWAP_COND = 3;   // tyle punktów traci ćwiczenie kondycyjne (poziom 60, np. liny bojowe) jako zamiennik siłowego
 const SWAP_OWN = 2;    // tyle najlepszych własnych ćwiczeń z tej samej partii ma zawsze miejsce na liście
+const SWAP_PER_TIER = 3;   // najwyżej tyle propozycji z jednego pola ORDER_TIERS innego niż pole oryginału (np. wykroki nie zajmują całej listy przysiadu)
+const swapLevel = t => t >= 20 && t < 30 ? 20 : t;
 function swapCandidates(exId, n = 6){
   const ex0 = getEx(exId), m0 = exMuscles(ex0), P0 = new Set(swapKeys(m0.p)), S0 = new Set(swapKeys(m0.s)), g0 = ex0.group, cardio = g0 === 'Cardio', t0 = exOrd(ex0);
   const out = [];
@@ -2590,17 +2593,23 @@ function swapCandidates(exId, n = 6){
     const hit = P.filter(k => P0.has(k)).length;
     if (!hit && !(same && (Q.some(k => P0.has(k)) || (e.custom && !P.length)))) continue;
     const score = hit * 3 + Q.filter(k => P0.has(k) || S0.has(k)).length * .5 - P.filter(k => !P0.has(k) && !S0.has(k)).length
-      + (same ? SWAP_GROUP : 0) + (t === t0 ? SWAP_TIER : 0) - (t === 60 && t0 < 60 ? SWAP_COND : 0);
-    out.push({e, score});
+      + (same ? SWAP_GROUP : 0) + (same && swapLevel(t) === swapLevel(t0) ? SWAP_TIER : 0) + (same && t === t0 ? SWAP_EXACT : 0) - (t === 60 && t0 < 60 ? SWAP_COND : 0);
+    out.push({e, score, t, alike:hit === P0.size && P.length === hit ? 1 : 0});
   }
-  out.sort((a, b) => b.score - a.score);
-  const top = out.slice(0, n), own = q => !!q.e.custom && q.e.group === g0;
+  out.sort((a, b) => b.score - a.score || b.alike - a.alike);   // przy remisie najpierw te same mięśnie główne
+  // nadmiar z jednego pola schodzi na koniec kolejki (wraca tylko, gdy brakuje innych propozycji)
+  const used = new Map(), first = [], over = [];
+  for (const o of out){
+    const k = used.get(o.t) || 0;
+    if (o.t !== t0 && k >= SWAP_PER_TIER) over.push(o); else { first.push(o); used.set(o.t, k + 1); }
+  }
+  const top = [...first, ...over].slice(0, n), own = q => !!q.e.custom && q.e.group === g0;
   for (const o of out.filter(own).slice(0, SWAP_OWN)){
     if (top.includes(o)) continue;
     const i = top.map(own).lastIndexOf(false);
     if (i >= 0) top.splice(i, 1, o);
   }
-  return top.sort((a, b) => b.score - a.score).map(o => o.e);
+  return top.sort((a, b) => b.score - a.score || b.alike - a.alike).map(o => o.e);
 }
 
 /* ---------- pokrycie programu: wszystkie plany razem (każdy plan raz w tygodniu) ---------- */

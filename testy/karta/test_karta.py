@@ -259,6 +259,20 @@ przypadek('E3-22-4: własne ćwiczenie jest zamiennikiem w swojej partii (bez wy
 }""")
 
 
+przypadek('E3-22-5: premia za poziom tylko w tej samej partii: przysiad ze sztangą proponuje ćwiczenia nóg (także goblet i maszyny), nie martwy ciąg sumo z pleców')(r"""() => {
+  const z = zamienniki('Barbell_Squat');
+  ok(!z.includes('Sumo_Deadlift'), 'sumo wśród zamienników przysiadu: ' + z);
+  eq(z.filter(x => getEx(x).group !== 'Czworogłowe uda'), [], 'spoza partii');
+  ok(z.includes('Front_Barbell_Squat'), 'przysiad przedni: ' + z);
+  ok(z.filter(x => ['Goblet_Squat', 'Leg_Press', 'Hack_Squat', 'Smith_Machine_Squat'].includes(x)).length >= 2, 'goblet i maszyny: ' + z);
+}""")
+
+przypadek('E3-22-6: podciąganie ma ściąganie drążka wyciągu górnego w pierwszej trójce; ściąganie ma drugie ściąganie i podciąganie')(r"""() => {
+  for (const id of ['Pullups', 'Chin-Up']) ok(zamienniki(id).slice(0, 3).includes('Wide-Grip_Lat_Pulldown'), id + ': ' + zamienniki(id));
+  const w = zamienniki('Wide-Grip_Lat_Pulldown').slice(0, 3); ok(w.includes('Pullups') && w.includes('V-Bar_Pulldown'), 'ściąganie: ' + w);
+}""")
+
+
 # ---------- E7-04: mięśnie własnych ćwiczeń ----------
 POMOC_CF = r"""
 window.nowe = (nazwa, group, main = [], aux = []) => { ui.exGroup = ''; sheets.length = 0; ACT.customNew(); const f = topSheet().f; f.name = nazwa; f.group = group; renderSheet();
