@@ -167,6 +167,11 @@ self.addEventListener('activate', (event) => {{
   event.waitUntil((async () => {{
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== VERSION && k !== 'fonts' && k !== 'libs' && k !== 'assets').map((k) => caches.delete(k)));
+    // „assets”: pliki, których nie ma już w tym wdrożeniu (np. przemianowana biblioteka), znikają; pliki z ASSET_HASH zostają (także w starszej wersji ?v=)
+    try {{
+      const assets = await caches.open('assets');
+      for (const k of await assets.keys()) {{ const rel = new URL(k.url).pathname.slice(SCOPE_PATH.length); if (!(rel in ASSET_HASH)) await assets.delete(k); }}
+    }} catch (e) {{}}
     await self.clients.claim();
   }})());
 }});

@@ -1,5 +1,5 @@
 // Pozwala korzystać z aplikacji bez internetu (np. na siłowni).
-const VERSION = 'dziennik-0d39531641';
+const VERSION = 'dziennik-d587a57047';
 const NAV_WAIT_MS = 3000;   // tyle czeka otwarcie strony na sieć, gdy jest zapisana kopia
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const ASSET_HASH = {"lib/BufferGeometryUtils.js": "58cce4c39e", "lib/GLTFLoader.js": "defb010785", "lib/three.module.min.js": "512c8b83df", "miesnie3d.js": "8950cc2993", "models/LICENSE-BodyParts3D.txt": "83bdddfe5b", "models/miesnie.glb": "7e6a48b49a"};   // E6-01: wersje plików z pamięci „assets” (model 3D, lib/, miesnie3d.js)
@@ -19,6 +19,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== VERSION && k !== 'fonts' && k !== 'libs' && k !== 'assets').map((k) => caches.delete(k)));
+    // „assets”: pliki, których nie ma już w tym wdrożeniu (np. przemianowana biblioteka), znikają; pliki z ASSET_HASH zostają (także w starszej wersji ?v=)
+    try {
+      const assets = await caches.open('assets');
+      for (const k of await assets.keys()) { const rel = new URL(k.url).pathname.slice(SCOPE_PATH.length); if (!(rel in ASSET_HASH)) await assets.delete(k); }
+    } catch (e) {}
     await self.clients.claim();
   })());
 });

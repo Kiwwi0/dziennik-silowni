@@ -33,7 +33,7 @@ window.fakeFire = (remote = [], opt = {}) => {
   Object.assign(FB, {
     db:{fake:true}, uid:'u1',
     doc:(db, ...p) => ({kind:'doc', path:p.join('/')}), collection:(db, ...p) => ({kind:'col', path:p.join('/')}),
-    getDocs:async ref => { __fb.getDocs++; if (/\/sessions$/.test(ref.path)) return {docs:__fb.remote.map(s => ({id:s.id, data:() => JSON.parse(JSON.stringify(s))}))}; return {docs:[]}; },
+    getDocs:async ref => { __fb.getDocs++; if (__fb.zCache) return {docs:[], metadata:{fromCache:true}}; if (/\/sessions$/.test(ref.path)) return {docs:__fb.remote.map(s => ({id:s.id, data:() => JSON.parse(JSON.stringify(s))}))}; return {docs:[]}; },
     writeBatch:() => { const ops = []; return {set:(ref, data) => ops.push({path:ref.path, data}), delete(){}, commit:() => new Promise((res, rej) => setTimeout(() => {
       __fb.commits++;
       if (__fb.failFrom != null && __fb.commits > __fb.failFrom) return rej(new Error('sztuczny błąd'));
@@ -267,6 +267,41 @@ def przywroc_fire_blad(page):
     page.wait_for_function("window.__fb.commits >= 2 && !ui.restoring", timeout=20000)
     r = page.evaluate("() => ({sesje:SESS.length, zdalne:__fb.remote.length, niewyslane:sessUnsent('t1').length})")
     eq(r, {'sesje':250, 'zdalne':100, 'niewyslane':150}, 'po błędzie drugiej paczki')
+
+
+@przypadek('E6-04 (przegląd): odpowiedź z pamięci podręcznej bazy to ostrzeżenie „kopia może być niepełna”, nie cicha niepełna kopia')
+def z_pamieci_podrecznej(page):
+    r = js(page, r"""async () => {
+      fakeFire(many(5)); __fb.zCache = true; SESS = sortSess(many(2)); openSheet({type:'settings'}); await ACT.exportPrep();
+      return {n:JSON.parse(topSheet().exp).sessions.length, info:topSheet().expInfo};
+    }""")
+    eq(r['n'], 2, 'tylko treningi z pamięci aplikacji'); ok('kopia może być niepełna' in r['info'], 'ostrzeżenie: ' + r['info'])
+
+
+@przypadek('E6-06 (przegląd): przywracanie na konto w bazie nie nadpisuje starszych treningów, których nie ma w pamięci aplikacji (limit 1000), a są w bazie')
+def nie_nadpisuje_starszych(page):
+    page.evaluate("""() => { const stary = {...many(1)[0], id:'s00000', dur:111}; fakeFire([stary]); SESS = []; openSheet({type:'settings'}); }""")
+    kopia = page.evaluate("() => JSON.stringify({app:'dziennik-silowni', v:1, state:{plans:[], custom:[], settings:{...DEF_SETTINGS}}, sessions:[{...many(1)[0], dur:999}, {...many(2)[1], id:'nowy1'}]})")
+    page.evaluate("(k) => importFrom(k)", kopia)
+    page.click('[data-act="confirmOk"]')
+    page.wait_for_function("() => !ui.restoring && __fb.batches.length >= 1", timeout=20000)
+    r = page.evaluate("() => ({ids:__fb.remote.map(s => s.id + ':' + s.dur).sort()})")
+    eq(r['ids'], ['nowy1:600', 's00000:111'], 'istniejący trening z bazy nietknięty (dur 111), nowy dopisany')
+
+
+@przypadek('E6-06 (przegląd): zmiana konta w trakcie przywracania – dieta z kopii nie trafia do drugiego konta; zmiana konta przez ekran jest zablokowana')
+def zmiana_konta_w_trakcie(page):
+    kopia = page.evaluate("""() => JSON.stringify({app:'dziennik-silowni', v:1, state:{plans:[], custom:[], settings:{...DEF_SETTINGS}}, sessions:many(300),
+      diet:{v:2, goals:{k:2100}, mine:[], wg:2500, sup:{}}, dietDays:{[dietToday()]:{meals:{sn:[{id:'e1', pid:null, n:'Z kopii', g:null, k:100, b:1, w:1, t:1, o:1}]}}}})""")
+    page.evaluate("""() => { fakeFire([]); dietLoaded = true; DIET = normalizeDiet(null); DAYS = {}; syncMeals(); openSheet({type:'settings'});
+      const k = __fb; const f = FB.writeBatch; FB.writeBatch = () => { const b = f(); const c = b.commit; b.commit = () => { if (k.commits === 0 && !window.__przelaczono){ window.__przelaczono = true; FOLDER = {id:'t2', name:'Drugie'}; DIET = normalizeDiet(null); DAYS = {}; } return c(); }; return b; }; }""")
+    page.evaluate("(k) => importFrom(k)", kopia)
+    page.click('[data-act="confirmOk"]')
+    page.wait_for_function("() => window.__przelaczono && !ui.restoring", timeout=20000)
+    page.wait_for_timeout(300)
+    r = page.evaluate("() => ({konto:FOLDER.id, dni:Object.keys(DAYS).length, cele:DIET.goals.k || 0, napis:$('#toast').textContent})")
+    eq((r['dni'], r['cele']), (0, 0), 'dieta z kopii nie trafiła do drugiego konta'); ok('Zmieniono konto' in r['napis'], 'komunikat: ' + r['napis'])
+    ok(page.evaluate("() => { ui.restoring = true; const b = activeBlocksSwitch(); ui.restoring = false; return b; }"), 'zmiana konta zablokowana w trakcie przywracania')
 
 
 def main():

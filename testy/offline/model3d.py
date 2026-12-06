@@ -83,6 +83,7 @@ def main():
                f'pamięć „assets” ma model, three.js i miesnie3d.js: {k}')
             sw0 = page.evaluate("async () => (await caches.keys()).sort()")
             ok('dziennik-test1' in sw0 and 'assets' in sw0, f'pamięci przed wdrożeniami: {sw0}')
+            page.evaluate("async () => { const c = await caches.open('assets'); await c.put(new Request(location.origin + '/lib/stary-plik.js?v=abc'), new Response('x')); }")
             # dwa kolejne „wdrożenia”
             for n in (2, 3):
                 Stan.wersja = n
@@ -94,7 +95,7 @@ def main():
                     time.sleep(.3)
             sw1 = page.evaluate("async () => (await caches.keys()).sort()")
             ok('dziennik-test3' in sw1 and 'dziennik-test1' not in sw1 and 'dziennik-test2' not in sw1 and 'assets' in sw1, f'pamięć wersji wymieniona, „assets” zostaje: {sw1}')
-            ok(klucze() == k, 'pliki w „assets” te same po dwóch wdrożeniach')
+            ok(klucze() == k, 'pliki w „assets” te same po dwóch wdrożeniach (plik spoza wdrożenia, np. lib/stary-plik.js, zniknął)')
             page.reload(wait_until='load'); page.wait_for_function("() => !!navigator.serviceWorker.controller")
             ok(otworz_model('po wdrożeniach'), 'po dwóch wdrożeniach karta otwiera model')
             ok(Stan.trafienia[glb] == 1, f'model NIE pobrany ponownie po wdrożeniach ({Stan.trafienia[glb]})')

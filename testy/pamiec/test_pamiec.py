@@ -40,7 +40,7 @@ window.fakeFire = (opt = {}) => {
     deleteDoc:ref => { w.usuniete.push(ref.path); return Promise.resolve(); },
     getDocs:async ref => { if (w.failGetDocs > 0){ w.failGetDocs--; throw new Error('sieć'); } return {docs:/\/sessions$/.test(ref.path) ? w.sesje.map(id => ({id, ref:{path:ref.path + '/' + id}})) : []}; },
     getDoc:async () => ({exists:() => false, data:() => ({})}),
-    writeBatch:() => ({delete(){}, commit:async () => { w.batche++; if (w.failBatch > 0){ w.failBatch--; throw new Error('sieć'); } }}),
+    writeBatch:() => ({delete(){}, commit:async () => { w.batche++; if (w.hang) await w.hang; if (w.failBatch > 0){ w.failBatch--; throw new Error('sieć'); } }}),
     onSnapshot:(ref, cb) => { w.cb = cb; return () => {}; },
   });
   store.mode = 'fire';
@@ -194,6 +194,41 @@ def nie_usuwaj(page):
     eq(page.evaluate("() => localStorage.getItem('dz.delPend')"), None, 'znacznik zdjęty')
     page.wait_for_function("topSheet() && topSheet().type === 'pin'")
     eq(page.evaluate("() => !!topSheet().del"), False, 'zwykłe wejście na konto, nie usuwanie')
+
+
+@przypadek('E1-14 (przegląd): ponowienie usuwania konta A przy otwartym koncie B – kod udostępnienia i treningi B zostają, B nie jest zamykane, kody A ze znacznika')
+def usuwanie_przy_innym_koncie(page):
+    page.evaluate("""() => { fakeFire({sesje:['a1']}); konto('A', 1); konto('B', 1);
+      FOLDERS = [{id:'A', name:'Ala', pin:true}, {id:'B', name:'Basia', pin:true}]; store.foldersReady = true;
+      FOLDER = {id:'B', name:'Basia'}; S = normalize({plans:[{id:'p', name:'P', items:[], share:'BBBBBB'}], custom:[], settings:{}});
+      SESS = [{id:'b1', date:'2026-01-01T10:00:00.000Z', ex:[]}];
+      localStorage.setItem('dz.delPend', JSON.stringify({A:{name:'Ala', codes:['AAAAAA']}})); render(); openSheet({type:'folders'}); }""")
+    # trening w toku blokuje dokończenie
+    page.evaluate("() => { ACTIVE = {id:'x', ex:[], startedAt:Date.now()}; }")
+    page.click('[data-act="folderOpen"][data-id="A"]')
+    ok('trening w toku' in page.evaluate("() => $('#toast').textContent"), 'trening w toku blokuje dokończenie usuwania')
+    page.evaluate("() => { ACTIVE = null; }")
+    page.evaluate("() => ACT.folderDeleteGo({id:'A', name:'Ala'})")
+    page.wait_for_function("document.querySelector('#toast').textContent.includes('Usunięto konto')")
+    r = page.evaluate("() => ({usuniete:__fb.usuniete, folder:FOLDER && FOLDER.id, kodB:S.plans[0].share, sesjeB:SESS.length, lokalneA:klucze('dz.f.A.'), lokalneB:klucze('dz.f.B.').length, pend:localStorage.getItem('dz.delPend')})")
+    ok('shares/AAAAAA' in r['usuniete'] and 'folders/A/sessions/a1' in r['usuniete'], f"kasuje kod A ze znacznika i treningi A z zapytania: {r['usuniete']}")
+    ok('shares/BBBBBB' not in r['usuniete'] and not any('/B/' in u for u in r['usuniete']), f"nic z konta B: {r['usuniete']}")
+    eq((r['folder'], r['kodB'], r['sesjeB']), ('B', 'BBBBBB', 1), 'konto B zostaje otwarte z kodem i treningami')
+    eq(r['lokalneA'], [], 'lokalne dane A zdjęte'); ok(r['lokalneB'] >= 5, 'lokalne dane B nietknięte'); eq(r['pend'], None, 'znacznik zdjęty')
+
+
+@przypadek('E1-14 (przegląd): trwające usuwanie nie jest „przerwane” – bez napisu, bez czyszczenia przez accGone')
+def usuwanie_trwa(page):
+    page.evaluate("""() => { fakeFire(); konto('A', 1); FOLDERS = [{id:'A', name:'Ala', pin:true}]; store.foldersReady = true; FOLDER = null;
+      let zwolnij; __fb.hang = new Promise(r => { zwolnij = r; }); window.__zwolnij = zwolnij; window.__trwa = ACT.folderDeleteGo({id:'A', name:'Ala'}); }""")
+    page.wait_for_function("() => delRunning.has('A') && __fb.batche === 1")
+    r = page.evaluate("""() => { $('#toast').textContent = ''; delStuckWarned = false; accGone();
+      const a = {napis:$('#toast').textContent, stuck:delStuck('A'), lokalne:klucze('dz.f.A.').length};
+      FOLDERS = []; accGone(); a.poZniknieciu = klucze('dz.f.A.').length; return a; }""")
+    eq(r['napis'], '', 'bez napisu o przerwanym usuwaniu'); eq(r['stuck'], False, 'lista kont nie pokazuje „przerwane”'); ok(r['lokalne'] >= 5 and r['poZniknieciu'] >= 5, 'accGone nie sprząta kont w trakcie usuwania')
+    page.evaluate("() => { __zwolnij(); return __trwa; }")
+    page.wait_for_function("document.querySelector('#toast').textContent.includes('Usunięto konto')")
+    eq(page.evaluate("() => [delRunning.size, klucze('dz.f.A.').length, localStorage.getItem('dz.delPend')]"), [0, 0, None], 'po usunięciu: koniec, czysto')
 
 
 def main():
