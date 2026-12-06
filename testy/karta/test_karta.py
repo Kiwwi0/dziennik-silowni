@@ -282,6 +282,8 @@ przypadek_cf('E7-04-1: klatka główna, triceps pomocniczy: 4 serie dają klatce
   eq([c.primary, c.secondary, c.custom], [['klatka piersiowa'], ['triceps'], true], 'zapis');
   eq(seriami(c.id, 4), cel, 'mapa tygodnia');
   eq(Object.fromEntries(planGroupSets([poz(c.id, 4)]).filter(q => q.sets).map(q => [q.name, q.sets])), cel, 'plan');
+  const r = nowe('Wiosło', 'Plecy', ['najszerszy grzbietu'], ['środek pleców']);
+  eq(exMuscles(r), {p:['lats', 'teres'], s:['trapsM', 'infra']}, 'bez powtórzonego mięśnia');
   sheets.length = 0; openSheet({type:'ex', id:c.id});
   const t = napis(arkusz().querySelector('dl.muscles')); ok(t.includes('Główne mięśnie') && t.includes('klatka (cała)') && t.includes('Pomocnicze') && t.includes('triceps'), t);
 }""")

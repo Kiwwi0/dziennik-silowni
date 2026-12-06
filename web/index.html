@@ -4009,7 +4009,8 @@ function exMuscles(e){
   if (typeof MUSCLE_EX !== 'undefined' && MUSCLE_EX[e.id]) return MUSCLE_EX[e.id];
   const {primary, secondary} = musclesOf(e);
   const conv = list => [...new Set(list.flatMap(m => (typeof MUSCLE_COARSE !== 'undefined' && MUSCLE_COARSE[m]) || []))];
-  return {p:conv(primary), s:conv(secondary)};
+  const p = conv(primary);
+  return {p, s:conv(secondary).filter(k => !p.includes(k))};   // mięsień główny nie powtarza się wśród pomocniczych (obły większy jest w dwóch ogólnych nazwach)
 }
 // Manekin 3D (obracany) jest dostępny w wersji webowej: window.M3D = {js, glb}. W innym razie płaski manekin.
 const has3D = (() => { try { return !!(window.M3D && document.createElement('canvas').getContext('webgl')); } catch (e) { return false; } })();
