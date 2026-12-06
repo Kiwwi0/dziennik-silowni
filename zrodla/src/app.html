@@ -611,7 +611,9 @@ main{padding-block:2px 28px}
 .tbl td:not(:first-child),.tbl th:not(:first-child){text-align:right}
 .set-list{display:flex;flex-wrap:wrap;gap:6px}
 .sed-meta{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:8px}
-.sed-ex{gap:6px;padding-top:12px;border-top:1px solid var(--line)}
+.sed-meta .field{grid-template-columns:minmax(0,1fr)}   /* pole daty nie wchodzi na „Czas” przy 375 px */
+.sed-meta .input{min-width:0}
+.sed-ex{gap:6px;padding-top:12px;border-top:1px solid var(--line);scroll-margin-top:60px}
 .sed-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center}
 .sed-row .input{text-align:center;padding-inline:6px}
 .sed-row.head{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:center}
@@ -744,7 +746,7 @@ const LS = {
   del(k){ try { localStorage.removeItem(k); } catch {} },
 };
 let toastT, undoFn = null;
-function toast(msg){ const t = $('#toast'); undoFn = null; t.classList.remove('act'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+function toast(msg, ms = 2600){ const t = $('#toast'); undoFn = null; t.classList.remove('act'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 // toast z przyciskiem „Cofnij” (kopiowanie w diecie): dłużej widoczny i klikalny
 function toastUndo(msg, fn){
   const t = $('#toast'); undoFn = fn; t.innerHTML = `<span>${esc(msg)}</span><button class="toast-btn" data-act="toastUndo">Cofnij</button>`;
@@ -1195,7 +1197,7 @@ function watchFolders(){
 function closeFolder(){
   if (unsubState) unsubState(); if (unsubSess) unsubSess(); if (unsubActive) unsubActive(); unsubState = unsubSess = unsubActive = null;
   dietClose();
-  FOLDER = null; LS.del('dz.folder'); S = blankState(); SESS = []; ui.planId = null; shareKnown = null; shareSent.clear();
+  FOLDER = null; LS.del('dz.folder'); S = blankState(); SESS = []; ui.planId = null; ui.histN = 0; shareKnown = null; shareSent.clear();
 }
 function openFolder(f){
   if (FOLDER && FOLDER.id !== f.id) dietClose();   // przełączenie konta: czekające zmiany diety idą jeszcze do starego (E4-12)
@@ -2240,13 +2242,36 @@ function bm3dFallback(fig){
   fig.querySelector('.bm3d').hidden = true; fig.querySelector('.bm-flat').hidden = false;
   fig.querySelectorAll('[data-act="bmMode"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === '2d'));
 }
-/* ---------- edycja zapisanego treningu (kopia robocza w arkuszu, zapis dopiero po „Zapisz zmiany”) ---------- */
+/* ---------- edycja zapisanego treningu (kopia robocza w arkuszu, zapis dopiero po „Zapisz zmiany”) ----------
+   D3: ten sam formularz służy do wpisania zapomnianego treningu (s.isNew). Arkusz: {type:'session', id, edit: kopia robocza, sig: stan początkowy, isNew}.
+   Ćwiczenie dodane w formularzu ma znacznik _new (nie trafia do zapisu); przy zapisie dostaje n = liczba wierszy serii, jak w zwykłym treningu. */
 const localDT = iso => { const d = new Date(iso); return dayKey(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+// to, co widać w formularzu; porównanie ze stanem początkowym mówi, czy są niezapisane zmiany (D3, E2-14)
+const sedSig = d => JSON.stringify([localDT(d.date), Math.round((d.dur || 0) / 60), d.ex.map(e => [e.exId, e.note || '', e.sets.map(q => [q.kg || null, q.reps ?? null, q.sec ?? null])])]);
+const sedDirty = s => !!(s && s.type === 'session' && s.edit && sedSig(s.edit) !== s.sig);
+const sedAsk = run => openSheet({type:'confirm', title:'Odrzucić zmiany?', text:'Wpisane zmiany nie zostaną zapisane.', ok:'Odrzuć', no:'Nie', danger:true, run, y:$('#sheet').scrollTop});
+// porzucenie kopii roboczej: edycja wraca do podglądu treningu, nowy trening nie ma podglądu, więc znika cały arkusz
+function sedDrop(s){ if (s.isNew) sheets.splice(sheets.indexOf(s), 1); else s.edit = null; }
+const sedEmptySet = mode => mode === 'time' ? {sec:null, kg:null} : {reps:null, kg:null};
+function sedNewEx(exId){
+  const ex = getEx(exId), mode = ex.mode === 'time' ? 'time' : 'reps';
+  return {exId, name:ex.name, mode, sets:[sedEmptySet(mode)], _new:true};
+}
+// kopia robocza nowego treningu: pusta albo z ćwiczeniami planu (powtórzenia i czas z planu, ciężary jak przy starcie treningu – z ostatniego przed tą datą)
+function manualDraft(plan, date){
+  const name = plan ? plan.name || 'Trening' : '';
+  return {id:uid(), date, dur:0, planId:plan ? plan.id : null, planName:name, dayId:plan ? plan.id : null, dayName:name || 'Trening',
+    ex:(plan ? plan.items : []).map(it => {
+      const last = itemPick(plan, it)(lastFor(it.exId, null, null, date)), t = it.mode === 'time';
+      return {exId:it.exId, name:getEx(it.exId).name, mode:it.mode, _new:true,
+        sets:clampSets(it.sets.slice(0, MAX_SETS).map((q, j) => ({...(t ? {sec:q.sec ?? null} : {reps:q.reps ?? null}), kg:startKg(it, j, last) || null})))};
+    })};
+}
 function sessEditHTML(s){
   const d = s.edit;
-  let h = sheetHead('Edycja treningu') + `<div class="sed-meta"><label class="field"><span class="lbl">Data i godzina</span><input class="input" type="datetime-local" data-bind="sedMeta" data-f="date" value="${localDT(d.date)}" max="${localDT(new Date().toISOString())}"></label>
-    <label class="field"><span class="lbl">Czas (min)</span><input class="input" inputmode="numeric" data-bind="sedMeta" data-f="dur" value="${Math.round((d.dur || 0) / 60)}"></label></div>`;
-  if (!d.ex.length) h += `<p class="note">Usunięto wszystkie ćwiczenia. Anuluj albo usuń cały trening.</p>`;
+  let h = sheetHead(s.isNew ? 'Nowy trening' : 'Edycja treningu') + (s.isNew && d.planId ? `<p class="muted" style="margin:0">${esc(d.dayName)}. Serie są wpisane z planu: popraw je na to, co było zrobione, i usuń te, których nie było.</p>` : '') + `<div class="sed-meta"><label class="field"><span class="lbl">Data i godzina</span><input class="input" type="datetime-local" data-bind="sedMeta" data-f="date" value="${localDT(d.date)}" max="${localDT(new Date().toISOString())}"></label>
+    <label class="field"><span class="lbl">Czas (min)</span><input class="input" inputmode="numeric" data-bind="sedMeta" data-f="dur" value="${s.isNew && !d.dur ? '' : Math.round((d.dur || 0) / 60)}"></label></div>`;
+  if (!d.ex.length) h += `<p class="note">${s.isNew ? 'Dodaj ćwiczenia, które były na tym treningu.' : 'Usunięto wszystkie ćwiczenia. Dodaj ćwiczenie, anuluj albo usuń cały trening.'}</p>`;
   d.ex.forEach((e, i) => {
     const t = e.mode === 'time', f = t ? 'sec' : 'reps', g = getEx(e.exId), name = g.missing ? e.name : g.name;
     h += `<div class="stack sed-ex"><div class="row" style="flex-wrap:nowrap">${thumb(e.exId)}<b style="flex:1;min-width:0">${esc(name)}</b><button class="iconbtn sm plain" data-act="sedDelEx" data-i="${i}" aria-label="Usuń ćwiczenie ${esc(name)}">${svg('trash','i s')}</button></div>
@@ -2258,28 +2283,38 @@ function sessEditHTML(s){
       ${e.sets.length < MAX_SETS ? `<button class="btn sm" data-act="sedAddSet" data-i="${i}">+ Seria</button>` : ''}
       <input class="input" data-bind="sedNote" data-i="${i}" value="${esc(e.note || '')}" placeholder="Notatka (opcjonalnie)" aria-label="Notatka do ćwiczenia"></div>`;
   });
-  return h + `<div class="row sed-f"><button class="btn" data-act="sedCancel">Anuluj</button><button class="btn primary" data-act="sedSave">Zapisz zmiany</button></div>`;
+  h += `<button class="btn" data-act="sedAddEx">${svg('plus','i s')}Dodaj ćwiczenie</button>`;
+  return h + `<div class="row sed-f"><button class="btn" data-act="sedCancel">Anuluj</button><button class="btn primary" data-act="sedSave">${s.isNew ? 'Zapisz trening' : 'Zapisz zmiany'}</button></div>`;
 }
 // przerysowanie arkusza bez skoku na górę (dodawanie/usuwanie serii niżej na liście)
 function reSheet(){ const el = $('#sheet'), y = el.scrollTop; renderSheet(); el.scrollTop = y; }
 async function sessEditSave(){
   const s = topSheet(), d = s && s.edit; if (!d) return;
-  const ex = d.ex.map(e => ({...e, sets:e.sets.filter(q => (e.mode === 'time' ? q.sec : q.reps) || q.kg)})).filter(e => e.sets.length);
-  if (!ex.length){ toast('Trening musi mieć co najmniej jedną serię. Jeśli chcesz, usuń cały trening.'); return; }
+  let skipped = 0;   // D3 (E2-13): puste serie (bez powtórzeń / czasu i bez ciężaru) nie są zapisywane – mówimy o tym
+  const ex = d.ex.map(({_new, ...e}) => {
+    const f = e.mode === 'time' ? 'sec' : 'reps', full = e.sets.filter(q => q[f] || q.kg);
+    skipped += e.sets.length - full.length;
+    // kształt serii jak w buildSession, limity jak w całej aplikacji
+    return {...e, ...(_new && f === 'reps' ? {n:e.sets.length} : {}), sets:clampSets(full.map(q => ({...q, [f]:Math.round(q[f] ?? 0), kg:q.kg || null})))};
+  }).filter(e => e.sets.length);
+  if (!ex.length){ toast(s.isNew ? 'Wpisz co najmniej jedną serię: powtórzenia (albo sekundy) lub ciężar.' : 'Trening musi mieć co najmniej jedną serię. Jeśli chcesz, usuń cały trening.'); return; }
   if (new Date(d.date) > new Date()){ toast('Data treningu nie może być w przyszłości.'); return; }
   for (const e of ex) if (!e.note) delete e.note;
-  const out = {...d, ex, editedAt:Date.now()};
+  const isNew = !!s.isNew, out = isNew ? {...d, ex} : {...d, ex, editedAt:Date.now()};
   await saveSession(out);
   SESS.sort((a, b) => new Date(b.date) - new Date(a.date));   // po zmianie daty trening trafia na właściwe miejsce
   const k = lsKey('sessions'); if (k) LS.set(k, SESS);
-  s.edit = null; renderSheet(); render(); toast('Zmiany zapisane.');
+  s.edit = null; s.isNew = false; renderSheet(); render();
+  const msg = isNew ? 'Trening dodany.' : 'Zmiany zapisane.';
+  if (skipped) toast(`${msg} Pominięto ${skipped} ${pl(skipped, 'pustą serię', 'puste serie', 'pustych serii')} (bez powtórzeń lub czasu i bez ciężaru).`, 6000);
+  else toast(msg);
 }
 function sessVol(s){ return (s.ex || []).reduce((a, x) => a + (x.sets || []).reduce((b, t) => b + (x.mode === 'time' ? 0 : (t.kg || 0) * (t.reps || 0)), 0), 0); }
 function sessSets(s){ return (s.ex || []).reduce((a, x) => a + (x.sets || []).length, 0); }
 function sessRow(s){
   const title = s.dayName || s.planName || 'Trening', sub = s.planName && s.planName !== title ? s.planName : '';
   return `<button class="sess" data-act="sessOpen" data-id="${esc(s.id)}"><span><span class="d" style="display:block">${esc(title)} · ${fmtDate(s.date, {weekday:'short', day:'numeric', month:'short'})}</span>
-    <span class="m">${esc(sub)}${sub ? ' · ' : ''}${fmtDur(s.dur || 0)} · ${sessSets(s)} ${pl(sessSets(s),'seria','serie','serii')}</span></span>
+    <span class="m">${esc(sub)}${sub ? ' · ' : ''}${s.dur ? fmtDur(s.dur) + ' · ' : ''}${sessSets(s)} ${pl(sessSets(s),'seria','serie','serii')}</span></span>
     </button>`;
 }
 // D1 (E2-04): serie na powtórzenia i na czas liczone osobno; pokazywany jest rodzaj z ostatniego treningu z tym ćwiczeniem.
@@ -2646,24 +2681,28 @@ function planReviewCard(p){
     ${r.none.length ? `<p class="small muted" style="margin:0"><b>Nie pracują:</b> ${esc(r.none.join(', ').toLowerCase())}.</p>` : ''}
     <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
 }
+const HIST_STEP = 30;   // D3 (E6-03): tyle treningów na liście od razu i po każdym „Pokaż starsze”; kalendarz i Postępy liczą wszystkie
+const manBtn = () => `<button class="btn" data-act="manNew">${svg('plus','i s')}Dodaj trening ręcznie</button>`;
 function vHistory(){
   let h = `<div class="seg" role="group" aria-label="Widok historii"><button data-act="hist" data-v="treningi" aria-pressed="${ui.hist === 'treningi'}">Treningi</button><button data-act="hist" data-v="tydzien" aria-pressed="${ui.hist === 'tydzien'}">Tydzień</button><button data-act="hist" data-v="postepy" aria-pressed="${ui.hist === 'postepy'}">Postępy</button></div>`;
   if (ui.hist === 'tydzien') return `<div class="wrap stack">${h}${vWeek()}</div>`;
   if (!SESS.length){
     h += `<div class="empty"><h2>Jeszcze pusto</h2><p>Po zapisaniu pierwszego treningu zobaczysz tu jego przebieg, a w zakładce Postępy wykresy ciężarów dla każdego ćwiczenia.</p></div>`;
-    if (ui.hist === 'treningi') h += wtCard();
+    if (ui.hist === 'treningi') h += manBtn() + wtCard();
     return `<div class="wrap stack">${h}</div>`;
   }
   if (ui.hist === 'treningi'){
-    h += wtCard() + calendarCard();
+    h += wtCard() + calendarCard() + manBtn();
     let month = '';
     let list = '';
-    for (const s of SESS){
+    const shown = ui.histN || HIST_STEP;
+    for (const s of SESS.slice(0, shown)){
       const m = fmtDate(s.date, {month:'long', year:'numeric'});
       if (m !== month){ if (list) h += `<div class="exlist">${list}</div>`; list = ''; month = m; h += `<h2 class="sec-h">${esc(m)}</h2>`; }
       list += sessRow(s);
     }
     if (list) h += `<div class="exlist">${list}</div>`;
+    if (SESS.length > shown) h += `<button class="btn" data-act="histMore">Pokaż starsze (${SESS.length - shown})</button>`;
     return `<div class="wrap stack">${h}</div>`;
   }
   const done = [...new Set(SESS.flatMap(s => (s.ex || []).map(x => x.exId)))];
@@ -2706,12 +2745,12 @@ function vHistory(){
       h += chartCard('Najdłuższa seria (s)', {type:'line', unit:'s', pts:prR.map(p => ({x:p.date, y:p.best}))});
     } else if (weighted){
       h += chartCard('Najcięższa seria (kg)', {type:'line', unit:'kg', pts:prR.map(p => ({x:p.date, y:p.bestKg, sub:`× ${p.bestReps} powt.`}))});
-      h += chartCard('Objętość: kg × powtórzenia', {type:'bar', unit:'kg', pts:prR.map(p => ({x:p.date, y:Math.round(p.vol)}))});
+      h += chartCard('Objętość: kg × powtórzenia', {type:'bar', unit:'kg', base:'Objętość: kg × powtórzenia', pts:prR.map(p => ({x:p.date, y:Math.round(p.vol)}))});
     } else if (added){
       h += chartCard('Dodatkowe obciążenie w najcięższej serii (kg)', {type:'line', unit:'kg', pts:prR.map(p => ({x:p.date, y:p.bestKg, sub:`× ${p.bestReps} powt.`}))});
-      h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', pts:prR.map(p => ({x:p.date, y:p.reps}))});
+      h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', base:'Suma powtórzeń', pts:prR.map(p => ({x:p.date, y:p.reps}))});
     } else {
-      h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', pts:prR.map(p => ({x:p.date, y:p.reps}))});
+      h += chartCard('Suma powtórzeń na treningu', {type:'bar', unit:'powt.', base:'Suma powtórzeń', pts:prR.map(p => ({x:p.date, y:p.reps}))});
     }
   }
   const rows = [...pr].reverse().slice(0, 12).map(p => `<tr><td>${fmtDate(p.date, {day:'numeric', month:'short', year:'2-digit'})}</td><td>${p.sets.map(t => setShort(t, p.mode, bw)).join(', ')}</td><td>${time ? fmtClock(p.total) : weighted ? fmtN(Math.round(p.vol)) : p.reps}</td></tr>`).join('');
@@ -2779,7 +2818,7 @@ function progTempo(pr, prR, time, weighted){
 
 /* ---------- wykresy (SVG rysowane do szerokości kontenera) ---------- */
 const CHARTS = new Map(); let chartSeq = 0;
-function chartCard(title, spec){ const id = 'c' + (++chartSeq); CHARTS.set(id, spec); return `<section class="chart-card"><h3>${esc(title)}</h3><div class="chart" data-chart="${id}" role="img" aria-label="${esc(title)}"></div></section>`; }
+function chartCard(title, spec){ const id = 'c' + (++chartSeq); CHARTS.set(id, {...spec, title}); return `<section class="chart-card"><h3>${esc(title)}</h3><div class="chart" data-chart="${id}" role="img" aria-label="${esc(title)}"></div></section>`; }
 function niceTicks(lo, hi, count){
   const span = hi - lo || 1; const raw = span / count; const mag = 10 ** Math.floor(Math.log10(raw)); const nr = raw / mag;
   const step = (nr < 1.5 ? 1 : nr < 3 ? 2 : nr < 7 ? 5 : 10) * mag;
@@ -2788,49 +2827,94 @@ function niceTicks(lo, hi, count){
   return out;
 }
 const fmtTick = v => Math.abs(v) >= 10000 ? fmtN(Math.round(v / 100) / 10) + ' tys.' : fmtN(v);
+/* D3 (E2-16): słupki na osi dat. Gdy przy tej szerokości nie zmieściłyby się obok siebie, sumujemy je w tygodnie, miesiące, a przy wielu latach w kwartały lub lata.
+   Dni liczymy z daty kalendarzowej (dayNum), więc zmiana czasu nie przesuwa słupków. */
+const dayNum = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+const dayNumDate = n => { const u = new Date(n * 864e5); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()); };
+const BAR_UNITS = {day:'w dniu', week:'w tygodniu', month:'w miesiącu', quarter:'w kwartale', year:'w roku'};
+const BAR_START = {day:d => d, week:d => weekStart(d), month:d => new Date(d.getFullYear(), d.getMonth(), 1),
+  quarter:d => new Date(d.getFullYear(), d.getMonth() - d.getMonth() % 3, 1), year:d => new Date(d.getFullYear(), 0, 1)};
+const BAR_GAP = 1.5, BAR_MIN = 2.5, BAR_MAX = 24;   // piksele
+function barLabel(unit, t){
+  const d = dayNumDate(t);
+  return unit === 'week' ? 'tydzień od ' + fmtDate(d, {day:'numeric', month:'short', year:'numeric'}) : unit === 'month' ? fmtDate(d, {month:'long', year:'numeric'})
+    : unit === 'quarter' ? `${['I', 'II', 'III', 'IV'][d.getMonth() / 3]} kwartał ${d.getFullYear()}` : String(d.getFullYear());
+}
+function barGroups(pts, iw){
+  let out = null;
+  for (const unit of Object.keys(BAR_START)){
+    const g = [];
+    for (const p of pts){   // pts od najstarszego
+      const t = dayNum(BAR_START[unit](new Date(p.x))), l = g[g.length - 1];
+      if (l && l.t === t){ l.y += p.y; l.count++; delete l.sub; } else g.push({t, x:p.x, y:p.y, sub:p.sub, count:1});
+    }
+    // szerokość tak, żeby dwa najbliższe słupki dzieliła przerwa BAR_GAP: odstęp środków = k × (iw − szerokość)
+    let w = BAR_MAX;
+    if (g.length > 1){
+      const k = Math.min(...g.slice(1).map((q, i) => q.t - g[i].t)) / (g[g.length - 1].t - g[0].t);
+      w = Math.min(BAR_MAX, (k * iw - BAR_GAP) / (1 + k));
+    }
+    out = {unit, pts:g, bw:Math.max(1, w)};
+    if (w >= BAR_MIN) break;
+  }
+  return out;
+}
 function drawCharts(){ $$('[data-chart]').forEach(h => { const s = CHARTS.get(h.dataset.chart); if (s) drawChart(h, s); }); }
 function drawChart(host, spec){
   if (spec.type === 'wt') return drawWt(host, spec);
   const W = Math.max(260, Math.floor(host.clientWidth || 320)), H = 196, m = {l:46, r:16, t:22, b:26};
-  const iw = W - m.l - m.r, ih = H - m.t - m.b, n = spec.pts.length, ys = spec.pts.map(p => p.y);
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, bar = spec.type === 'bar';
+  const G = bar ? barGroups(spec.pts, iw) : null, P = G ? G.pts : spec.pts, n = P.length, ys = P.map(p => p.y), bw = G ? G.bw : 0;
+  if (G){
+    const h3 = host.previousElementSibling, title = G.unit === 'day' && P.every(p => p.count === 1) ? spec.title : `${spec.base}, suma ${BAR_UNITS[G.unit]}`;
+    if (h3){ h3.textContent = title; host.setAttribute('aria-label', title); }
+  }
   let lo = spec.type === 'bar' ? 0 : Math.min(...ys), hi = Math.max(...ys);
   if (spec.type !== 'bar'){ const pad = (hi - lo) * 0.2 || Math.max(1, hi * 0.1); lo = Math.max(0, lo - pad); hi += pad; }
   if (hi <= lo) hi = lo + 1;
   const ticks = niceTicks(lo, hi, 4), y0 = ticks[0], y1 = ticks[ticks.length - 1];
-  const band = iw / n;
-  const X = i => spec.type === 'bar' ? m.l + (i + 0.5) * band : (n === 1 ? m.l + iw / 2 : m.l + i * iw / (n - 1));
+  // D3 (E2-16): oś pozioma według dat, jak na wykresie masy ciała (przerwa w treningach to przerwa na wykresie)
+  const T = P.map(p => G ? p.t : Date.parse(p.x) / 864e5), t0 = T[0], span = T[n - 1] - t0;
+  const x0 = m.l + bw / 2, xw = iw - bw;
+  const XT = t => span > 0 ? x0 + (t - t0) / span * xw : m.l + iw / 2;
+  const X = i => XT(T[i]);
   const Y = v => m.t + ih - (v - y0) / (y1 - y0) * ih;
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><g class="grid">`;
   s += ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}"/>`).join('') + '</g>';
   s += ticks.map(t => `<text x="${m.l - 8}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${fmtTick(t)}</text>`).join('');
-  const maxLabels = Math.max(2, Math.floor(iw / 72)); const idx = [];
-  if (n <= maxLabels) for (let i = 0; i < n; i++) idx.push(i); else for (let k = 0; k < maxLabels; k++) idx.push(Math.round(k * (n - 1) / (maxLabels - 1)));
-  s += [...new Set(idx)].map(i => { const anc = spec.type === 'bar' || n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'; return `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="${anc}">${fmtDate(spec.pts[i].x)}</text>`; }).join('');
+  const nl = span >= 1 ? Math.max(2, Math.min(Math.floor(iw / 72), Math.round(span) + 1)) : 1, long = span > 330 || (G && G.unit !== 'day' && G.unit !== 'week');
+  const labels = [];
+  for (let k = 0; k < nl; k++){
+    const t = nl === 1 ? t0 : t0 + span * k / (nl - 1), d = G ? dayNumDate(Math.round(t)) : new Date(t * 864e5);
+    const txt = fmtDate(d, long ? {month:'short', year:'2-digit'} : {day:'numeric', month:'short'});
+    if (!labels.some(l => l.txt === txt)) labels.push({txt, x:nl === 1 ? m.l + iw / 2 : XT(t), k});
+  }
+  s += labels.map(l => `<text x="${(nl === 1 ? l.x : l.k === 0 ? l.x - bw / 2 : l.k === nl - 1 ? l.x + bw / 2 : l.x).toFixed(1)}" y="${H - 6}" text-anchor="${nl === 1 ? 'middle' : l.k === 0 ? 'start' : l.k === nl - 1 ? 'end' : 'middle'}">${l.txt}</text>`).join('');
   s += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" visibility="hidden"/>`;
   if (spec.type === 'bar'){
-    const bw = Math.max(4, Math.min(24, band - 2)), base = Y(y0);
-    spec.pts.forEach((p, i) => {
+    const base = Y(y0);
+    P.forEach((p, i) => {
       const x = X(i) - bw / 2, y = Y(p.y), r = Math.min(4, bw / 2, base - y);
       if (base - y < 0.5) return;
       s += `<path fill="var(--accent)" d="M${x.toFixed(1)},${base.toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)}H${(x + bw - r).toFixed(1)}Q${(x + bw).toFixed(1)},${y.toFixed(1)} ${(x + bw).toFixed(1)},${(y + r).toFixed(1)}V${base.toFixed(1)}Z"/>`;
     });
   } else {
-    const d = spec.pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(p.y).toFixed(1)).join('');
+    const d = P.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(''), dense = n > 40;
     s += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-    s += spec.pts.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`).join('');
+    s += P.map((p, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${dense ? 2 : 4}" fill="var(--accent)" stroke="var(--surface)" stroke-width="${dense ? 0 : 2}"/>`).join('');
   }
-  const li = n - 1, ly = Y(spec.pts[li].y), bwEnd = spec.type === 'bar' ? Math.max(4, Math.min(24, band - 2)) / 2 : 0;
-  s += `<text class="end" x="${Math.min(X(li) + bwEnd, W - 2).toFixed(1)}" y="${(ly - 9 < m.t - 6 ? ly + 18 : ly - 9).toFixed(1)}" text-anchor="end">${fmtTick(spec.pts[li].y)}</text>`;
+  const li = n - 1, ly = Y(P[li].y);
+  s += `<text class="end" x="${Math.min(X(li) + bw / 2, W - 2).toFixed(1)}" y="${(ly - 9 < m.t - 6 ? ly + 18 : ly - 9).toFixed(1)}" text-anchor="end">${fmtTick(P[li].y)}</text>`;
   s += `<circle class="hl" r="6" fill="none" stroke="var(--ink)" stroke-width="2" visibility="hidden"/></svg><div class="ctip" hidden></div>`;
   host.innerHTML = s;
   const tip = $('.ctip', host), xh = $('.xh', host), hl = $('.hl', host);
   const show = e => {
     const r = host.getBoundingClientRect(); const px = e.clientX - r.left;
     let i = 0, best = Infinity; for (let k = 0; k < n; k++){ const dd = Math.abs(X(k) - px); if (dd < best){ best = dd; i = k; } }
-    const p = spec.pts[i], x = X(i), y = Y(p.y);
+    const p = P[i], x = X(i), y = Y(p.y);
     xh.setAttribute('x1', x); xh.setAttribute('x2', x); xh.setAttribute('visibility', 'visible');
     if (spec.type !== 'bar'){ hl.setAttribute('cx', x); hl.setAttribute('cy', y); hl.setAttribute('visibility', 'visible'); }
-    tip.hidden = false; tip.innerHTML = `<b>${fmtN(p.y)} ${esc(spec.unit)}</b>${p.sub ? ' ' + esc(p.sub) : ''}<br>${fmtDate(p.x, {weekday:'short', day:'numeric', month:'short'})}`;
+    tip.hidden = false; tip.innerHTML = `<b>${fmtN(p.y)} ${esc(spec.unit)}</b>${p.sub ? ' ' + esc(p.sub) : ''}<br>${G && G.unit !== 'day' ? esc(barLabel(G.unit, p.t)) : fmtDate(p.x, {weekday:'short', day:'numeric', month:'short'})}${p.count > 1 ? ` · ${p.count} ${pl(p.count, 'trening', 'treningi', 'treningów')}` : ''}`;
     tip.style.left = Math.min(Math.max(x, 70), W - 70) + 'px'; tip.style.top = Math.max(y, 40) + 'px';
   };
   const hide = () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); hl.setAttribute('visibility', 'hidden'); };
@@ -2904,7 +2988,12 @@ let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(
 
 /* ====================== arkusze ====================== */
 function openSheet(s){ sheets.push(s); renderSheet(); }
-function closeSheet(){ const t = topSheet(); if (t && t.type === 'dietCalc') calcSaveProf(); sheets.pop(); renderSheet(); }
+function closeSheet(){
+  const t = topSheet(); if (t && t.type === 'dietCalc') calcSaveProf();
+  if (sedDirty(t)) return sedAsk(() => sheets.pop());   // D3 (E2-14): tło, „X” i Esc nie kasują wpisanych poprawek bez pytania
+  sheets.pop(); renderSheet();
+  if (t && t.y != null) $('#sheet').scrollTop = t.y;   // powrót do arkusza pod spodem w to samo miejsce
+}
 const topSheet = () => sheets[sheets.length - 1];
 function sheetHead(title){ return `<div class="sheet-h"><h2>${esc(title)}</h2><button class="iconbtn" data-act="closeSheet" aria-label="Zamknij">${svg('x')}</button></div>`; }
 function renderSheet(){
@@ -3033,10 +3122,11 @@ const SHEETS = {
       <div class="exlist">${list.map(x => sessRow(x).replace('<span class="m">', `<span class="m">${new Date(x.date).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'})} · `)).join('')}</div>`;
   },
   session(s){
-    const x = SESS.find(q => q.id === s.id); if (!x) return sheetHead('Trening') + '<p class="muted">Ten trening został usunięty.</p>';
+    if (s.edit && s.isNew) return sessEditHTML(s);
+    const x = SESS.find(q => q.id === s.id); if (!x){ s.edit = null; return sheetHead('Trening') + '<p class="muted">Ten trening został usunięty.</p>'; }
     if (s.edit) return sessEditHTML(s);
     let h = sheetHead(x.dayName || 'Trening') + `<p class="muted" style="margin:0">${fmtDate(x.date, {weekday:'long', day:'numeric', month:'long', year:'numeric'})}${x.planName && x.planName !== x.dayName ? ' · ' + esc(x.planName) : ''}</p>
-      <div class="tiles"><div class="tile"><div class="l">Czas</div><div class="v">${fmtDur(x.dur || 0)}</div></div><div class="tile"><div class="l">Serie</div><div class="v">${sessSets(x)}</div></div>
+      <div class="tiles"><div class="tile"><div class="l">Czas</div><div class="v">${x.dur ? fmtDur(x.dur) : '–'}</div></div><div class="tile"><div class="l">Serie</div><div class="v">${sessSets(x)}</div></div>
       <div class="tile"><div class="l">Objętość</div><div class="v">${fmtN(Math.round(sessVol(x)))} <small>kg</small></div></div><div class="tile"><div class="l">Ćwiczenia</div><div class="v">${(x.ex || []).length}</div></div></div>`;
     for (const e of x.ex || []){
       h += `<div class="stack" style="gap:6px"><div class="row" style="flex-wrap:nowrap">${thumb(e.exId)}<b style="flex:1;min-width:0">${esc(getEx(e.exId).missing ? e.name : getEx(e.exId).name)}</b></div>
@@ -3129,8 +3219,15 @@ const SHEETS = {
       + (m === 'enter' ? `<p class="note" style="margin:0">Ze względów bezpieczeństwa możesz spróbować ${GATE_15} razy w ciągu 15 minut i ${GATE_DAY} razy w ciągu doby.</p><p class="note" style="margin:0">Nie pamiętasz PIN-u? Właściciel aplikacji może ustawić nowy – dane zostaną.</p>` : '<p class="note" style="margin:0">Zapamiętaj go – przyda się na każdym nowym telefonie lub przeglądarce.</p>')
       + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn primary" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Sprawdzam…' : m === 'enter' ? 'Otwórz' : 'Ustaw PIN'}</button></div>`;
   },
+  manual(s){
+    const plans = S.plans.filter(p => p.items.length);
+    return sheetHead('Trening ręcznie') + `<p class="muted" style="margin:0">Wpisz zapomniany trening: ustaw, kiedy był, a potem wybierz plan albo pusty trening.</p>
+      <label class="field"><span class="lbl">Data i godzina</span><input class="input" type="datetime-local" data-bind="manDate" value="${esc(s.date)}" max="${localDT(new Date().toISOString())}"></label>
+      ${plans.length ? `<span class="lbl">Ćwiczenia z planu</span><div class="exlist">${plans.map(p => `<button class="sess" data-act="manGo" data-plan="${esc(p.id)}"><span><span class="d" style="display:block">${esc(p.name || 'Plan bez nazwy')}</span><span class="m">${p.items.length} ${pl(p.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span></span></button>`).join('')}</div>` : ''}
+      <button class="btn${plans.length ? '' : ' primary'}" data-act="manGo">Pusty trening</button>`;
+  },
   confirm(s){
-    return sheetHead(s.title) + `<p style="margin:0">${esc(s.text)}</p><div class="sheet-f"${s.ok2 ? ' style="flex-wrap:wrap"' : ''}><button class="btn" data-act="closeSheet">Anuluj</button>${s.ok2 ? `<button class="btn" data-act="confirmOk2">${esc(s.ok2)}</button>` : ''}<button class="btn ${s.danger ? 'danger fill' : 'primary'}" data-act="confirmOk">${esc(s.ok)}</button></div>`;
+    return sheetHead(s.title) + `<p style="margin:0">${esc(s.text)}</p><div class="sheet-f"${s.ok2 ? ' style="flex-wrap:wrap"' : ''}><button class="btn" data-act="closeSheet">${esc(s.no || 'Anuluj')}</button>${s.ok2 ? `<button class="btn" data-act="confirmOk2">${esc(s.ok2)}</button>` : ''}<button class="btn ${s.danger ? 'danger fill' : 'primary'}" data-act="confirmOk">${esc(s.ok)}</button></div>`;
   },
 };
 function confirmBox(title, text, ok, run, danger=true){ openSheet({type:'confirm', title, text, ok, run, danger}); }
@@ -3809,6 +3906,11 @@ const ACT = {
   pickAdd(){
     const s = topSheet(); if (!s.sel.length) return;
     if (s.target.kind === 'plan'){ const p = planById(s.target.plan); s.sel.forEach(id => planAppend(p, newItem(id))); sheets.pop(); renderSheet(); commit(); toast(`Dodano ${s.sel.length} ${pl(s.sel.length,'ćwiczenie','ćwiczenia','ćwiczeń')}.`); }
+    else if (s.target.kind === 'session'){
+      sheets.pop(); const d = topSheet()?.edit, at = d ? d.ex.length : 0;
+      if (d) s.sel.forEach(id => d.ex.push(sedNewEx(id)));
+      renderSheet(); $$('#sheet .sed-ex')[at]?.scrollIntoView({block:'start'});
+    }
     else { s.sel.forEach(id => ACTIVE.ex.push(newWorkoutEx(id))); saveActive(); sheets.pop(); renderSheet(); renderWorkout(); }
   },
   /* ćwiczenia */
@@ -3850,11 +3952,21 @@ const ACT = {
   calDay(el){ openSheet({type:'day', key:el.dataset.day}); },
   progRange(el){ ui.progRange = el.dataset.v; render(); },
   calNav(el){ ui.calOff = Math.min(0, (ui.calOff || 0) + +el.dataset.d); render(); },
-  sedOpen(){ const s = topSheet(), x = s && SESS.find(q => q.id === s.id); if (!x) return; s.edit = clone(x); s.edit.ex = (s.edit.ex || []).map(e => ({...e, sets:e.sets || []})); renderSheet(); },
-  sedCancel(){ const s = topSheet(); if (s){ s.edit = null; renderSheet(); } },
+  sedOpen(){ const s = topSheet(), x = s && SESS.find(q => q.id === s.id); if (!x) return; s.edit = clone(x); s.edit.ex = (s.edit.ex || []).map(e => ({...e, sets:e.sets || []})); s.sig = sedSig(s.edit); renderSheet(); },
+  sedCancel(){ const s = topSheet(); if (!s || !s.edit) return; if (sedDirty(s)) return sedAsk(() => sedDrop(s)); sedDrop(s); renderSheet(); },
+  sedAddEx(){ if (topSheet()?.edit) openSheet({type:'pick', target:{kind:'session'}, q:'', group:'', sel:[], y:$('#sheet').scrollTop}); },
+  manNew(){ openSheet({type:'manual', date:localDT(new Date().toISOString())}); },
+  manGo(el){
+    const s = topSheet(); if (!s || s.type !== 'manual') return;
+    const at = new Date(s.date); if (!s.date || isNaN(at)){ toast('Wpisz datę i godzinę treningu.'); return; }
+    if (at > new Date()){ toast('Data treningu nie może być w przyszłości.'); return; }
+    const plan = el.dataset.plan ? planById(el.dataset.plan) : null, d = manualDraft(plan, at.toISOString());
+    sheets.pop(); openSheet({type:'session', id:d.id, isNew:true, edit:d, sig:sedSig(d)});
+  },
+  histMore(){ ui.histN = (ui.histN || HIST_STEP) + HIST_STEP; render(); },
   sedSave(){ sessEditSave(); },
   sedAddSet(el){ const e = topSheet()?.edit?.ex[+el.dataset.i]; if (!e || e.sets.length >= MAX_SETS) return; const l = e.sets[e.sets.length - 1];
-    e.sets.push(l ? {...l} : e.mode === 'time' ? {sec:null, kg:null} : {reps:null, kg:null}); reSheet(); },
+    e.sets.push(l ? {...l} : sedEmptySet(e.mode)); reSheet(); },
   sedDelSet(el){ const e = topSheet()?.edit?.ex[+el.dataset.i]; if (!e) return; e.sets.splice(+el.dataset.j, 1); reSheet(); },
   sedDelEx(el){ const d = topSheet()?.edit; if (!d) return; d.ex.splice(+el.dataset.i, 1); reSheet(); },
   sessOpen(el){ openSheet({type:'session', id:el.dataset.id}); },
@@ -4147,7 +4259,8 @@ const BIND = {
   sedNote(t){ const e = topSheet()?.edit?.ex[+t.dataset.i]; if (e) e.note = t.value.trim(); },
   sedMeta(t){ const d = topSheet()?.edit; if (!d) return;
     if (t.dataset.f === 'date'){ const v = new Date(t.value); if (!isNaN(v)) d.date = v.toISOString(); }
-    else { const m = num(t.value); if (m != null) d.dur = Math.max(0, Math.min(600, Math.round(m))) * 60; } },
+    else { const m = num(t.value); if (m != null) d.dur = Math.max(0, Math.min(600, Math.round(m))) * 60; else if (topSheet().isNew && !t.value.trim()) d.dur = 0; } },
+  manDate(t){ const s = topSheet(); if (s) s.date = t.value; },
   wnote(t){ const x = ACTIVE?.ex[+t.dataset.i]; if (!x) return; x.wnote = t.value; saveActive(); },
   wset(t){ const i = +t.dataset.i; const s = ACTIVE?.ex[i]?.sets[+t.dataset.j]; if (!s) return; const f = t.dataset.f, x = ACTIVE.ex[i], j = +t.dataset.j;
     // ciężar / powtórzenia / sekundy od razu we WSZYSTKICH kolejnych, jeszcze niezrobionych seriach (zmiana w serii 1 → zmienia się wszystko niżej;

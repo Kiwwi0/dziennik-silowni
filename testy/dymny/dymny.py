@@ -1817,6 +1817,184 @@ def scenariusz(r):
         page.evaluate('() => { ACTIVE = null; saveActive(); ui.showWorkout = false; render(); renderWorkout(); }')
     r.krok('D1: przerwany trening (1 z 3 serii) nie daje rady „spróbuj więcej”', d1_przerwany, 'd1-przerwany')
 
+    # ---- D3: historia (E2-13, E2-14, E2-16, E6-03) ----
+    def d3_start(js):
+        page.evaluate('() => { sheets.length = 0; renderSheet(); ui.histN = 0; ui.calOff = 0; ui.progRange = "all"; ' + js + ' ui.hist = "treningi"; location.hash = "historia"; render(); }')
+    D3_SESS = """window.d3 = (id, ago, ...ex) => ({id, date:new Date(Date.now() - ago * 864e5 - 36e5).toISOString(), dur:1800, planId:'P3', planName:'Plan D3', dayId:'P3', dayName:'Plan D3',
+        ex:ex.length ? ex : [{exId:'Barbell_Squat', name:'x', mode:'reps', n:2, sets:[{reps:8, kg:10}, {reps:8, kg:10}]}]});"""
+    sed = lambda i, j, f: page.locator(f'#sheet input[data-bind="sedSet"][data-i="{i}"][data-j="{j}"][data-f="{f}"]')
+    pytanie = lambda: expect(page.locator('#sheet h2')).to_have_text('Odrzucić zmiany?')
+    edycja = lambda: expect(page.locator('#sheet h2')).to_have_text('Edycja treningu')
+
+    def nad_arkuszem():
+        # stuknięcie w przyciemnione tło nad arkuszem
+        x, y = page.viewport_size['width'] / 2, 12
+        assert page.evaluate('([x, y]) => document.elementFromPoint(x, y).className', [x, y]) == 'scrim', 'w tym miejscu nie ma tła arkusza'
+        page.touchscreen.tap(x, y)
+
+    def otworz_edycje():
+        r.klik('.sess'); r.klik('#sheet [data-act="sedOpen"]'); edycja()
+
+    def d3_odrzuc():
+        d3_start(D3_SESS + " SESS = [d3('e1', 0)];")
+        otworz_edycje()
+        data, czas = [page.locator(f'#sheet input[data-bind="sedMeta"][data-f="{f}"]').bounding_box() for f in ('date', 'dur')]
+        assert data['x'] + data['width'] <= czas['x'], f'pole daty wchodzi na pole czasu: {data} / {czas}'
+        nad_arkuszem(); ukryte('#sheet-wrap')   # bez zmian: zamyka się bez pytania
+        otworz_edycje()
+        r.klik(sed(0, 0, 'kg')); page.keyboard.type('15')
+        nad_arkuszem(); pytanie()
+        r.zrzut('d3-pytanie')
+        r.klik(page.locator('#sheet .sheet-f button', has_text='Nie'))
+        edycja(); expect(sed(0, 0, 'kg')).to_have_value('15')
+        r.klik('#sheet .sheet-h [data-act="closeSheet"]'); pytanie()
+        page.keyboard.press('Escape'); edycja()
+        page.keyboard.press('Escape'); pytanie()
+        r.klik('#sheet [data-act="confirmOk"]'); ukryte('#sheet-wrap')
+        assert page.evaluate('() => SESS[0].ex[0].sets.map(s => s.kg)') == [10, 10], 'odrzucone zmiany nie mogą trafić do treningu'
+        otworz_edycje(); r.klik(sed(0, 0, 'reps')); page.keyboard.type('9')
+        r.klik('#sheet [data-act="sedCancel"]'); pytanie(); r.klik('#sheet [data-act="confirmOk"]')
+        expect(page.locator('#sheet [data-act="sedOpen"]')).to_be_visible()   # „Anuluj” + „Odrzuć” wraca do podglądu
+        zamknij()
+        otworz_edycje(); page.fill('#sheet input[data-f="dur"]', '45'); nad_arkuszem(); pytanie()
+        r.klik('#sheet [data-act="confirmOk"]'); ukryte('#sheet-wrap')
+    r.krok('D3 (E2-14): niezapisane zmiany w edycji treningu – tło, „X”, Esc i „Anuluj” pytają „Odrzucić zmiany?”', d3_odrzuc, 'd3-po-odrzuceniu')
+
+    def wybierz_cwiczenie(ex):
+        r.klik(f'#sheet [data-act="pickToggle"][data-id="{ex}"]'); r.klik('#pickAddBtn')
+
+    def d3_dodaj_cwiczenie():
+        d3_start(D3_SESS + " SESS = [d3('e1', 0)];")
+        otworz_edycje()
+        r.klik('#sheet [data-act="sedAddEx"]'); wybierz_cwiczenie('Barbell_Curl'); edycja()
+        expect(page.locator('#sheet .sed-ex')).to_have_count(2)
+        r.klik(sed(1, 0, 'kg')); page.keyboard.type('20')
+        r.klik(sed(1, 0, 'reps')); page.keyboard.type('10')
+        r.klik('#sheet [data-act="sedAddSet"][data-i="1"]')
+        r.klik(sed(1, 1, 'kg')); page.keyboard.press('Backspace'); r.klik('#sheet .sed-row.head >> nth=0')
+        r.klik(sed(1, 1, 'reps')); page.keyboard.type('0')
+        r.zrzut('d3-edycja-z-nowym-cwiczeniem')
+        r.klik('#sheet [data-act="sedSave"]')
+        expect(page.locator('#toast')).to_contain_text('Pominięto 1 pustą serię')
+        ex = page.evaluate('() => SESS[0].ex[1]')
+        assert ex == {'exId': 'Barbell_Curl', 'name': ex['name'], 'mode': 'reps', 'n': 2, 'sets': [{'reps': 10, 'kg': 20}]}, f'dodane ćwiczenie w zapisie: {ex}'
+        assert page.evaluate("() => LS.get(lsKey('sessions'))[0].ex.length") == 2, 'dodane ćwiczenie nie trafiło do pamięci'
+        expect(page.locator('#sheet .set-list')).to_have_count(2)
+        zamknij()
+    r.krok('D3 (E2-13): „Dodaj ćwiczenie” w edycji zapisanego treningu, komunikat o pominiętej pustej serii', d3_dodaj_cwiczenie, 'd3-po-dodaniu-cwiczenia')
+
+    def d3_recznie():
+        d3_start(D3_SESS + """ S.plans = [{id:'P3', name:'Plan D3', items:[{id:'i1', exId:'Barbell_Squat', mode:'reps', rest:60, restAfter:90, note:'', sets:[{reps:5, kg:40}, {reps:5, kg:40}, {reps:5, kg:40}]}]}];
+            SESS = [d3('e1', 0), d3('e0', 20, {exId:'Barbell_Squat', name:'x', mode:'reps', n:3, sets:[{reps:8, kg:50}, {reps:8, kg:50}, {reps:8, kg:55}]})];""")
+        tydzien = page.evaluate('() => { const d = new Date(Date.now() - 7 * 864e5); d.setHours(18, 30, 0, 0); return localDT(d.toISOString()); }')
+        r.klik('#view [data-act="manNew"]')
+        page.fill('#sheet input[data-bind="manDate"]', page.evaluate('() => localDT(new Date(Date.now() + 2 * 864e5).toISOString())'))
+        r.klik('#sheet [data-act="manGo"][data-plan="P3"]')
+        expect(page.locator('#toast')).to_contain_text('nie może być w przyszłości')
+        page.fill('#sheet input[data-bind="manDate"]', tydzien)
+        r.zrzut('d3-recznie-wybor')
+        r.klik('#sheet [data-act="manGo"][data-plan="P3"]')
+        expect(page.locator('#sheet h2')).to_have_text('Nowy trening')
+        assert [sed(0, j, 'kg').input_value() for j in range(3)] == ['50', '50', '55'], 'ciężary jak przy starcie treningu (z ostatniego przed datą)'
+        assert [sed(0, j, 'reps').input_value() for j in range(3)] == ['5'] * 3, 'powtórzenia z planu'
+        nad_arkuszem(); ukryte('#sheet-wrap')   # nic nie zmienione: bez pytania
+        r.klik('#view [data-act="manNew"]'); page.fill('#sheet input[data-bind="manDate"]', tydzien)
+        r.klik('#sheet [data-act="manGo"]:not([data-plan])')
+        expect(page.locator('#sheet .sed-ex')).to_have_count(0)
+        r.klik('#sheet [data-act="sedSave"]')
+        expect(page.locator('#toast')).to_contain_text('co najmniej jedną serię')
+        r.klik('#sheet [data-act="sedAddEx"]'); wybierz_cwiczenie('Barbell_Squat')
+        nad_arkuszem(); pytanie(); r.klik(page.locator('#sheet .sheet-f button', has_text='Nie'))
+        r.klik(sed(0, 0, 'kg')); page.keyboard.type('500')
+        r.klik(sed(0, 0, 'reps')); page.keyboard.type('6')
+        r.klik('#sheet [data-act="sedAddSet"][data-i="0"]')
+        r.zrzut('d3-recznie-formularz')
+        r.klik('#sheet [data-act="sedSave"]')
+        expect(page.locator('#toast')).to_contain_text('Trening dodany')
+        expect(page.locator('#sheet .set-list span')).to_have_count(2)
+        expect(page.locator('#sheet')).not_to_contain_text('0 min')
+        zamknij()
+        expect(page.locator('.sess')).to_have_count(3)
+        s = page.evaluate('() => SESS[1]')   # na liście między dzisiejszym a sprzed 20 dni
+        assert list(s) == ['id', 'date', 'dur', 'planId', 'planName', 'dayId', 'dayName', 'ex'], f'pola zapisu jak w zwykłym treningu: {list(s)}'
+        assert (s['dur'], s['planId'], s['planName'], s['dayId'], s['dayName']) == (0, None, '', None, 'Trening'), s
+        assert s['ex'][0]['sets'] == [{'reps': 6, 'kg': 200}] * 2 and s['ex'][0]['n'] == 2, f'limit 200 kg i serie: {s["ex"]}'
+        assert page.evaluate("() => LS.get(lsKey('sessions')).length") == 3, 'ręczny trening nie trafił do pamięci'
+        assert page.evaluate('d => localDT(d)', s['date']) == tydzien, 'data ręcznego treningu'
+        r.zrzut('d3-historia-po-dodaniu')
+        if page.evaluate('d => new Date(d).getMonth() !== new Date().getMonth()', s['date']):
+            r.klik('[data-act="calNav"][data-d="-1"]')
+        expect(page.locator(f'.cal-g [data-act="sessOpen"][data-id="{s["id"]}"]')).to_be_visible()
+        r.klik('[data-act="hist"][data-v="postepy"]'); page.locator('#progex').select_option('Barbell_Squat')
+        expect(page.locator('#view .tile', has=page.locator('.l', has_text='Treningi')).locator('.v')).to_have_text('3')
+        expect(page.locator('#view .tbl')).to_contain_text('200×6')
+        # plan: zapis ma id i nazwę planu jak trening rozpoczęty z planu
+        r.klik('[data-act="hist"][data-v="treningi"]'); r.klik('#view [data-act="manNew"]'); r.klik('#sheet [data-act="manGo"][data-plan="P3"]')
+        r.klik('#sheet [data-act="sedSave"]')
+        s = page.evaluate('() => SESS[0]')
+        assert (s['planId'], s['dayId'], s['planName'], s['dayName'], s['ex'][0]['n'], len(s['ex'][0]['sets'])) == ('P3', 'P3', 'Plan D3', 'Plan D3', 3, 3), s
+        zamknij()
+        d3_start('SESS = [];')
+        expect(page.locator('#view')).to_contain_text('Jeszcze pusto'); widoczne('#view [data-act="manNew"]')
+    r.krok('D3 (E2-13): „Dodaj trening ręcznie” (data, plan albo pusty), ten sam zapis i limity; widać w Historii, kalendarzu i Postępach', d3_recznie, 'd3-recznie-pusta-historia')
+
+    def postepy_d3(js):
+        d3_start(D3_SESS + js + " ui.progEx = 'Barbell_Squat';")
+        r.klik('[data-act="hist"][data-v="postepy"]')
+        expect(page.locator('#view .chart svg').first).to_be_visible()
+    slupki = lambda: page.evaluate("() => [...document.querySelectorAll('#view .chart svg path[fill=\"var(--accent)\"]')].map(p => { const b = p.getBBox(); return [b.x, b.width]; })")
+
+    def d3_os_dat():
+        postepy_d3(" SESS = [d3('o3', 7), d3('o2', 98), d3('o1', 105)];")
+        for co, xs in (('linia', page.evaluate("() => [...document.querySelectorAll('#view .chart svg circle:not(.hl)')].map(c => +c.getAttribute('cx'))")),
+                       ('słupki', [x + w / 2 for x, w in slupki()])):
+            assert len(xs) == 3, f'{co}: {xs}'
+            stosunek = (xs[2] - xs[1]) / (xs[1] - xs[0])
+            assert 12 < stosunek < 14, f'{co}: odstępy 7 i 91 dni mają się mieć jak 1:13, jest 1:{stosunek:.2f} ({xs})'
+        expect(page.locator('#view .chart-card h3').nth(1)).to_have_text('Objętość: kg × powtórzenia')
+    r.krok('D3 (E2-16): oś wykresów Postępów według dat (tydzień i trzy miesiące przerwy)', d3_os_dat, 'd3-os-dat')
+
+    def d3_duzo():
+        for ile, co, tytul in ((130, 3, 'suma w tygodniu'), (130, 1, 'suma w tygodniu'), (400, 4, 'suma w miesiącu'), (900, 4, 'suma w kwartale')):
+            postepy_d3(f" SESS = Array.from({{length:{ile}}}, (_, i) => d3('m' + i, i * {co}));")
+            b = slupki()
+            assert len(b) > 5, f'{ile} co {co} dni: {len(b)} słupków'
+            zle = [(p, n) for p, n in zip(b, b[1:]) if n[0] < p[0] + p[1] + 0.5]
+            assert not zle, f'{ile} treningów co {co} dni: słupki nachodzą na siebie: {zle[:3]}'
+            szer = page.evaluate("() => +document.querySelectorAll('#view .chart svg')[1].getAttribute('width')")
+            assert min(w for _, w in b) >= 2.4 and b[0][0] >= 45.9 and b[-1][0] + b[-1][1] <= szer - 15.9, f'słupki poza wykresem albo za wąskie: {b[:2]} {b[-1]} / {szer}'
+            expect(page.locator('#view .chart-card h3').nth(1)).to_contain_text(tytul)
+            suma = page.evaluate("() => { const s = [...CHARTS.values()].find(c => c.type === 'bar'); return [s.pts.reduce((a, p) => a + p.y, 0), barGroups(s.pts, 250).pts.reduce((a, p) => a + p.y, 0)]; }")
+            assert suma[0] == suma[1] == ile * 160, f'suma słupków po zgrupowaniu: {suma}'
+            if ile == 130:
+                r.zrzut(f'd3-slupki-130-co-{co}')
+        postepy_d3(" SESS = Array.from({length:130}, (_, i) => d3('m' + i, i * 3));")
+        page.locator('#view .chart').nth(1).scroll_into_view_if_needed()
+        box = page.locator('#view .chart').nth(1).bounding_box()
+        page.touchscreen.tap(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        expect(page.locator('#view .chart').nth(1).locator('.ctip')).to_contain_text('tydzień od')
+    r.krok('D3 (E2-16): 130 i więcej treningów – słupki sumowane po tygodniach / miesiącach, nie nachodzą na siebie', d3_duzo, 'd3-slupki-dymek')
+
+    def d3_lista():
+        d3_start(D3_SESS + " SESS = Array.from({length:300}, (_, i) => d3('l' + i, i));")
+        expect(page.locator('.sess')).to_have_count(30)
+        w_miesiacu = page.evaluate('() => SESS.filter(s => new Date(s.date).getMonth() === new Date().getMonth() && new Date(s.date).getFullYear() === new Date().getFullYear()).length')
+        expect(page.locator('.cal-f b').first).to_have_text(str(w_miesiacu))
+        for _ in range(3):
+            r.klik('[data-act="calNav"][data-d="-1"]')
+        expect(page.locator('.cal-g button.on, .cal-g button').first).to_be_visible()   # starsze miesiące w kalendarzu mimo krótkiej listy
+        przycisk = page.locator('[data-act="histMore"]')
+        expect(przycisk).to_have_text('Pokaż starsze (270)')
+        przycisk.scroll_into_view_if_needed()
+        r.zrzut('d3-lista-30')
+        r.klik(przycisk)
+        expect(page.locator('.sess')).to_have_count(60)
+        expect(przycisk).to_have_text('Pokaż starsze (240)')
+        assert page.evaluate('() => scrollY') > 500, 'po „Pokaż starsze” lista nie wraca na górę'
+        r.klik('[data-act="hist"][data-v="postepy"]'); page.locator('#progex').select_option('Barbell_Squat')
+        expect(page.locator('#view .tile', has=page.locator('.l', has_text='Treningi')).locator('.v')).to_have_text('300')
+    r.krok('D3 (E6-03): 300 treningów – lista pokazuje 30 i „Pokaż starsze”, kalendarz i Postępy liczą wszystkie', d3_lista, 'd3-lista')
+
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():
         page.wait_for_timeout(1500)
