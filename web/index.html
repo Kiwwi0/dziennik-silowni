@@ -2537,20 +2537,25 @@ const LS = {
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k){ try { localStorage.removeItem(k); } catch {} },
 };
-let toastT, undoFn = null;
+let toastT, undoFn = null, toastErrOn = false, toastQ = null;
 // D8 (E5-11): czas zwykłego komunikatu zależy od długości tekstu (ok. 18 znaków na sekundę + zapas, od 2,6 do 8 s);
-// komunikat o błędzie (toastErr) zostaje, aż ktoś go stuknie, a bez stuknięcia znika po 30 s.
+// komunikat o błędzie (toastErr) zostaje, aż ktoś go stuknie, a bez stuknięcia znika po 30 s. Zwykły komunikat nie zasłania widocznego błędu:
+// czeka (zostaje ostatni) i pokazuje się po zamknięciu błędu.
 const TOAST_ERR_MS = 30000;
 const toastMs = msg => Math.min(8000, Math.max(2600, 1600 + 55 * String(msg).length));
-function toast(msg, ms){ const t = $('#toast'); undoFn = null; t.classList.remove('act', 'err'); delete t.dataset.act; t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms ?? toastMs(msg)); }
+function toastNow(msg, ms){ const t = $('#toast'); toastErrOn = false; undoFn = null; t.classList.remove('act', 'err'); delete t.dataset.act; t.setAttribute('role', 'status'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms ?? toastMs(msg)); }
+function toast(msg, ms){ if (toastErrOn){ toastQ = () => toastNow(msg, ms); return; } toastNow(msg, ms); }
+function toastErrEnd(){ const t = $('#toast'); clearTimeout(toastT); toastErrOn = false; t.classList.remove('show', 'err'); delete t.dataset.act; t.setAttribute('role', 'status'); const q = toastQ; toastQ = null; if (q) q(); }
 function toastErr(msg){
+  toastErrOn = false; toastQ = null;
   toast(msg, TOAST_ERR_MS);   // przez toast(), żeby testy podsłuchujące toast widziały też błędy
-  const t = $('#toast'); t.classList.add('err'); t.dataset.act = 'toastClose'; t.setAttribute('role', 'alert'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show', 'err'), TOAST_ERR_MS);
+  const t = $('#toast'); t.classList.add('err'); t.dataset.act = 'toastClose'; t.setAttribute('role', 'alert'); toastErrOn = true; clearTimeout(toastT); toastT = setTimeout(toastErrEnd, TOAST_ERR_MS);
 }
 // toast z przyciskiem „Cofnij” (kopiowanie w diecie): dłużej widoczny i klikalny
 function toastUndo(msg, fn){
+  if (toastErrOn){ toastQ = () => toastUndo(msg, fn); return; }
   const t = $('#toast'); undoFn = fn; t.innerHTML = `<span>${esc(msg)}</span><button class="toast-btn" data-act="toastUndo">Cofnij</button>`;
-  t.classList.remove('err'); delete t.dataset.act; t.classList.add('show', 'act'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show', 'act'); undoFn = null; }, 7000);
+  t.classList.remove('err'); delete t.dataset.act; t.setAttribute('role', 'status'); t.classList.add('show', 'act'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show', 'act'); undoFn = null; }, 7000);
 }
 
 /* ====================== stan ====================== */
@@ -2722,8 +2727,8 @@ function persist(){
 const zStateRef = fid => FB.doc(FB.db, 'folders', fid, 'data', 'state');
 const zCur = fid => (FOLDER && FOLDER.id === fid ? Z : null);   // bieżące Z konta fid; konto zamknięte albo otwarte od nowa = null (stare Z nie dotyka localStorage)
 const zUnDel = v => v && typeof v === 'object' ? (v.__del ? FB.deleteField() : Array.isArray(v) ? v.map(zUnDel) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, zUnDel(x)]))) : v;
-function zFailed(fid, quiet){
-  zBusy.free(fid);
+function zFailed(fid, quiet, e){
+  techErr('zapis planów', e); zBusy.free(fid);
   if (!quiet && !zWarned){ zWarned = true; toastErr('Nie udało się zapisać zmian na koncie. Spróbuję ponownie.'); }
   clearTimeout(zRetryT); zRetryT = setTimeout(flushFire, ZP.backoff(zRetryN++));
 }
@@ -2734,9 +2739,9 @@ function zFailed(fid, quiet){
 let ZTX_MS = 20000;
 function zRun(fid, fn, done, quiet){
   let live = true;
-  const t = setTimeout(() => { if (live){ live = false; zFailed(fid, quiet); } }, ZTX_MS);
+  const t = setTimeout(() => { if (live){ live = false; zFailed(fid, quiet, {code:'timeout'}); } }, ZTX_MS);
   FB.runTransaction(FB.db, fn).then(r => { clearTimeout(t); const now = live; live = false; done(r, now); },
-    () => { clearTimeout(t); if (live){ live = false; zFailed(fid, quiet); } });
+    e => { clearTimeout(t); if (live){ live = false; zFailed(fid, quiet, e); } });
 }
 function zHoldToast(){ if (zHoldWarned) return; zHoldWarned = true; toastErr('To konto ma nieznany układ danych. Nie zapisuję do niego; plany zostają w tej przeglądarce, spróbuję po kolejnym odczycie.'); }
 function flushFire(){
@@ -2795,6 +2800,7 @@ async function flush(){
   store.writing = true; store.dirty = false;
   try { await store.ref.set(clone(S)); }
   catch (e){
+    techErr('zapis planów', e);
     if (e && e.code === 'unavailable'){ store.dirty = true; store.t = setTimeout(flush, 1500 + Math.random() * 1500); }
     else toastErr('Nie udało się zapisać zmian na koncie. Zostały w tej przeglądarce.');
   }
@@ -2883,8 +2889,8 @@ function sessSend(s, fid){
   sessFlight.add(s.id);
   FB.setDoc(FB.doc(FB.db, 'folders', fid, 'sessions', s.id), clone(s)).then(() => {
     sessFlight.delete(s.id); sessFails = 0; sessWarned = false; sessUnmark(fid, s.id);
-  }, () => {
-    sessFlight.delete(s.id);
+  }, e => {
+    sessFlight.delete(s.id); techErr('zapis treningu', e);
     if (!sessWarned){ sessWarned = true; toastErr('Trening zapisany w tej przeglądarce. Wyślę go na konto, gdy się uda.'); }
     clearTimeout(sessRetryT); sessRetryT = setTimeout(() => sessResend(fid), ZP.backoff(sessFails++));
   });
@@ -3039,6 +3045,7 @@ function openFolder(f){
     if (first && topSheet() && topSheet().type === 'shareImp') renderSheet();
     if (!hold && !ZP.emptyQ(Z.q)){ clearTimeout(store.t); store.t = setTimeout(flush, 100); }   // przy nieznanym kształcie czekamy na kolejny odczyt (transakcja i tak by go wstrzymała)
   }, err => {
+    techErr('odczyt planów', err);
     if (err && err.code === 'permission-denied' && FOLDER && FOLDER.id === fid){
       const ag = accGen(fid), lf = FOLDERS.find(x => x.id === fid), changed = ag !== null && !!lf && ag !== (lf.gen || 0);
       LS.del(accKey(fid)); const f = FOLDER; closeFolder(); render(); askPin(f, false, {changed});
@@ -3054,7 +3061,7 @@ function openFolder(f){
     const list = sortSess(m.list);
     if (JSON.stringify(list) !== JSON.stringify(SESS)){ SESS = list; LS.set(lsKey('sessions'), SESS); render(); }
     if (m.resend.length) sessResend(fid, m.resend);
-  }, () => {});
+  }, e => techErr('odczyt treningów', e));
   watchActive(fid);
   render();
   if (SHARE_PENDING){ const c = SHARE_PENDING; SHARE_PENDING = null; setTimeout(() => openShareImport(c), 300); }
@@ -3263,13 +3270,19 @@ async function requestFolder(f, skipCheck=false){
   const lf = FOLDERS.find(x => x.id === f.id) || f, gen = lf.gen || 0, ag = accGen(f.id);
   if (!skipCheck && ag !== null && ag === gen){ openFolder(f); return; }
   if (!skipCheck && FB.uid){
+    // D8 (E5-07): okno PIN-u otwieramy od razu, w obsłudze stuknięcia (fokus w askPin) – iPhone otwiera klawiaturę tylko wtedy, a niżej czekamy na odpowiedź bazy.
+    // Po odpowiedzi tylko dopasowujemy okno: dostęp już jest = zamykamy je i wchodzimy; PIN zmieniony na innym urządzeniu = napis o zmianie.
+    askPin(f);
+    const mine = () => { const s = topSheet(); return s && s.type === 'pin' && s.id === f.id && !s.busy && !s.isNew && !s.change && !s.setOwn && !s.del ? s : null; };
     try {
       const m = await FB.getDoc(FB.doc(FB.db, 'folders', f.id, 'members', FB.uid));
+      const s = mine(); if (!s) return;   // okno zamknięte albo zajęte czym innym: nie przeszkadzamy
       if (m.exists()){
-        if ((m.data().gen || 0) === gen){ LS.set(accKey(f.id), accVal(gen)); openFolder(f); return; }
-        askPin(f, false, {changed:true}); return;   // PIN zmieniony na innym urządzeniu
+        if ((m.data().gen || 0) === gen){ LS.set(accKey(f.id), accVal(gen)); clearSheets(); renderSheet(); openFolder(f); return; }
+        s.changed = true; const wpis = $('#pin1'); if (!wpis || !wpis.value){ renderSheet(); $('#pin1')?.focus(); }   // PIN zmieniony na innym urządzeniu
       }
     } catch {}
+    return;
   }
   askPin(f);
 }
@@ -3352,7 +3365,7 @@ function focusSave(){
   return {root:root.id, sel, i:[...root.querySelectorAll(sel)].indexOf(a), pos};
 }
 function focusRestore(k){
-  if (!k || document.activeElement?.isConnected && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (!k || topSheet() || (ACTIVE && ui.showWorkout) || document.activeElement?.isConnected && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
   const el = k.i >= 0 && document.getElementById(k.root)?.querySelectorAll(k.sel)[k.i]; if (!el) return;
   el.focus({preventScroll:true});
   if (k.pos && k.pos.s != null) try { el.setSelectionRange(k.pos.s, k.pos.e, k.pos.d || 'none'); } catch {}
@@ -8036,7 +8049,7 @@ SHEETS.dietTplEdit = s => `${sheetHead(s.tid ? 'Edytuj gotowy posiłek' : 'Nowy 
   ${errLine(s)}
   <div class="sheet-f"><button class="btn primary" data-act="tplSave">Zapisz</button></div>`;
 Object.assign(ACT, {
-  toastClose(){ const t = $('#toast'); clearTimeout(toastT); t.classList.remove('show', 'err'); delete t.dataset.act; },
+  toastClose(){ toastErrEnd(); },
   toastUndo(){ const fn = undoFn; undoFn = null; const t = $('#toast'); t.classList.remove('show', 'act'); if (fn) fn(); },
   dietMealMenu(el){ openSheet({type:'dietMealMenu', meal:el.dataset.meal, day:dietKey()}); },
   mealCopy(){

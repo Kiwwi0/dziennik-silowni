@@ -2199,6 +2199,11 @@ def scenariusz(r):
         # render() bez pola w fokusie nie kradnie fokusu
         page.evaluate("() => { document.activeElement.blur(); render(); }")
         assert page.evaluate("() => document.activeElement.tagName") == 'BODY'
+        # przy otwartym arkuszu render() pod spodem nie oddaje fokusu polu w widoku (zabrałby go z arkusza)
+        zakladka('cwiczenia'); page.locator('#exq').focus()
+        page.evaluate("() => { openSheet({type:'settings'}); render(); }")
+        assert page.evaluate("() => document.activeElement.id") != 'exq', 'render() oddał fokus polu pod arkuszem'
+        page.evaluate('() => { clearSheets(); renderSheet(); }')
     r.krok('D8 (E6-07): render() przy fokusie w polu zostawia fokus i kursor', d8_fokus_render)
 
     def d8_lista_kont():
@@ -2226,6 +2231,27 @@ def scenariusz(r):
         page.evaluate('() => { clearSheets(); renderSheet(); }')
     r.krok('D8 (E5-07): pola PIN-u i kodu planu dostają fokus od razu', d8_pin_fokus)
 
+    def d8_wejscie_na_konto():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        # wejście na konto z listy: baza odpowiada z opóźnieniem, a pole PIN-u ma fokus już w obsłudze stuknięcia
+        page.evaluate("""() => { window.__wej = {gen:null, wolanie:0, otwarte:[]};
+          FOLDERS = [{id:'f2', name:'Dwa', pin:true, gen:1}]; FB.uid = 'u1'; FB.db = {}; FB.doc = () => 0;
+          FB.getDoc = () => { __wej.wolanie++; return new Promise(res => setTimeout(() => res({exists:() => __wej.gen !== null, data:() => ({gen:__wej.gen})}), 500)); };
+          window.openFolder = f => { __wej.otwarte.push(f.id); }; }""")
+        assert page.evaluate("() => { ACT.folderOpen({dataset:{id:'f2'}}); return [document.activeElement.id, topSheet().type]; }") == ['pin1', 'pin'], 'pole PIN-u bez fokusu w obsłudze stuknięcia (przed odpowiedzią bazy)'
+        page.wait_for_timeout(800)
+        assert page.evaluate('() => [__wej.wolanie, __wej.otwarte, topSheet() && topSheet().type]') == [1, [], 'pin'], 'brak dostępu: okno PIN-u ma zostać'
+        # PIN zmieniony na innym urządzeniu: to samo okno dostaje napis o zmianie
+        page.evaluate("() => { __wej.gen = 0; ACT.folderOpen({dataset:{id:'f2'}}); }"); page.wait_for_timeout(800)
+        assert page.evaluate('() => topSheet().changed === true') and 'zmieniony na innym urządzeniu' in page.locator('#sheet').inner_text()
+        # dostęp już jest (ta sama generacja): okno się zamyka, konto się otwiera
+        page.evaluate("() => { __wej.gen = 1; ACT.folderOpen({dataset:{id:'f2'}}); }"); page.wait_for_timeout(800)
+        assert page.evaluate('() => [__wej.otwarte, sheets.length]') == [['f2'], 0], 'po odpowiedzi „jest dostęp” okno PIN-u ma zniknąć, a konto się otworzyć'
+        # zamknięte okno w czasie oczekiwania: odpowiedź niczego nie otwiera
+        page.evaluate("() => { __wej.otwarte = []; LS.del(accKey('f2')); ACT.folderOpen({dataset:{id:'f2'}}); clearSheets(); renderSheet(); }"); page.wait_for_timeout(800)
+        assert page.evaluate('() => [__wej.otwarte, sheets.length]') == [[], 0]
+    r.krok('D8 (E5-07): wejście na konto – okno PIN-u od razu z fokusem, po odpowiedzi bazy tylko dopasowane', d8_wejscie_na_konto)
+
     # ---- D8: komunikaty (E5-11) ----
     def d8_komunikaty():
         nowy_trening([{'sets': [(10, 20)]}], start=False)
@@ -2236,18 +2262,25 @@ def scenariusz(r):
         page.wait_for_timeout(2900)
         expect(page.locator('#toast.show.err')).to_have_count(1)
         pole = page.locator('#toast').bounding_box(); assert pole['height'] >= 44, f'komunikat błędu za niski do stuknięcia: {pole}'
-        r.klik('#toast'); expect(page.locator('#toast.show')).to_have_count(0)
-        # zwykły komunikat po wcześniejszym błędzie nie jest już „błędem” (klasa i akcja zdjęte)
-        page.evaluate("() => { toastErr('Błąd.'); toast('Zapisano.'); }")
-        assert page.evaluate("() => [document.getElementById('toast').classList.contains('err'), document.getElementById('toast').dataset.act]") == [False, None]
+        assert page.evaluate("() => document.getElementById('toast').getAttribute('role')") == 'alert'
+        # zwykły komunikat nie zasłania widocznego błędu: czeka i pokazuje się po jego zamknięciu
+        page.evaluate("() => toast('Zapisano.')")
+        expect(page.locator('#toast.err')).to_contain_text('Nie udało się zapisać')
+        r.klik('#toast'); expect(page.locator('#toast.show')).to_contain_text('Zapisano.')
+        assert page.evaluate("() => [document.getElementById('toast').getAttribute('role'), document.getElementById('toast').classList.contains('err')]") == ['status', False], 'po błędzie role ma wrócić do status'
+        page.evaluate("() => toastErr('Błąd 2.')"); r.klik('#toast'); expect(page.locator('#toast.show')).to_have_count(0)
         # kod techniczny tylko w Ustawieniach, w komunikacie jest słowo „konto”, bez „bazy” i „folderu”
         page.evaluate("() => { dietWarned = false; dietListenErr({code:'unavailable'}); }")
         tekst = page.locator('#toast').inner_text()
         assert 'konto' in tekst or 'kontem' in tekst, tekst
         assert not re.search(r'unavailable|kod|baz|folder', tekst, re.I), f'w komunikacie jest kod albo „baza”: {tekst}'
         r.klik('#toast')
-        page.evaluate("() => openSheet({type:'settings'})")
-        expect(page.locator('#sheet')).to_contain_text('unavailable')
+        page.evaluate("() => { techErr('zapis planów', {code:'aborted'}); openSheet({type:'settings'}); }")
+        expect(page.locator('#sheet')).to_contain_text('aborted')
+        page.evaluate("() => { zFailed('x', true, {code:'deadline-exceeded'}); }")
+        assert page.evaluate("() => lastErr.code") == 'deadline-exceeded', 'zFailed nie zapisuje kodu błędu'
+        page.evaluate("() => { clearTimeout(zRetryT); sheets.length = 0; clearSheets(); renderSheet(); openSheet({type:'settings'}); }")
+        expect(page.locator('#sheet')).to_contain_text('deadline-exceeded')
         page.evaluate('() => { clearSheets(); renderSheet(); }')
     r.krok('D8 (E5-11): błąd zapisu zostaje do stuknięcia, czas komunikatu zależy od długości, kod techniczny tylko w Ustawieniach', d8_komunikaty)
 
