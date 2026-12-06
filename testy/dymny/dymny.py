@@ -2083,6 +2083,21 @@ def scenariusz(r):
         historia.evaluate("el => el.scrollIntoView({block:'start'})")
     r.krok('D5: karta ćwiczenia z historią (miniatura filmu, rekord, 5 treningów, mały wykres)', d5_karta, 'd5-karta-historia')
 
+    def d5_wlasne():
+        page.evaluate('() => { sheets.length = 0; renderSheet(); ACT.customNew(); }')
+        page.locator('#sheet #cf-name').fill('Maszyna testowa')
+        r.klik('#sheet details.cf-mus summary')
+        r.klik('#sheet [data-act="cfMus"][data-r="primary"][data-m="klatka piersiowa"]')
+        r.klik('#sheet [data-act="cfMus"][data-r="secondary"][data-m="triceps"]')
+        expect(page.locator('#sheet .cf-sum')).to_have_text('główne: klatka piersiowa · pomocnicze: triceps')
+        r.zrzut('d5-wlasne-formularz')
+        r.klik('#sheet [data-act="customSave"]')
+        expect(page.locator('#sheet-wrap')).to_be_hidden()
+        assert page.evaluate('() => { const c = S.custom[S.custom.length - 1]; return [c.primary, c.secondary]; }') == [['klatka piersiowa'], ['triceps']]
+        page.evaluate("() => openSheet({type:'swap', ctx:'p', plan:'x', item:'x', exId:'Barbell_Bench_Press_-_Medium_Grip'})")
+        expect(page.locator('#sheet .exlist').first).to_contain_text('Maszyna testowa')
+    r.krok('D5 (E7-04, E3-22): własne ćwiczenie z wyborem mięśni i na liście zamienników', d5_wlasne, 'd5-wlasne-zamiennik')
+
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():
         page.wait_for_timeout(1500)

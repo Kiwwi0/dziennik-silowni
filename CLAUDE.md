@@ -89,6 +89,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   – nie licz ich w karcie osobno.
   E3-22: zamienniki (`swapCandidates`) – punkty za wspólne mięśnie plus premia za tę samą partię i poziom `ORDER_TIERS` (`SWAP_*`), w tej samej partii wystarczy dopasowanie przez mięsień
   pomocniczy kandydata, własne ćwiczenia są kandydatami (do `SWAP_OWN` z partii ma zawsze miejsce), cardio tylko za cardio. Zmiana punktów = przypadek tam.
+  E7-04: mięśnie własnego ćwiczenia (formularz `cfMuscles`, lista `CF_MUSCLES` = klucze `MUSCLE_COARSE`) zapisują się w istniejących polach `primary` / `secondary`
+  (przechodzą przez `normalize`, `importSanitize`, `shareSanitize`); puste `primary` = mięśnie z partii. Nowa nazwa w `MUSCLE_COARSE` = dopisz ją do `CF_MUSCLES` (pilnuje test).
 - Test startu bez sieci (A7a): `python3 testy/offline/offline.py --silniki chromium[,webkit]` (z katalogu repozytorium; potrzebuje Node i npm – przy pierwszym uruchomieniu buduje do katalogu tymczasowego prawdziwe moduły Firebase 10.14.1 z npm pod adresem udającym gstatic).
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,
   Firebase startuje (`FB.db`) i logowanie się rozwiązuje, zmiana planu i trening zapisują się lokalnie (stan, kolejka, lista niewysłanych); osobny scenariusz: internet jest, ale skrypt reCAPTCHA niedostępny (bloker).

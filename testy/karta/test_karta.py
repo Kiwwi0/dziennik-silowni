@@ -259,6 +259,71 @@ przypadek('E3-22-4: własne ćwiczenie jest zamiennikiem w swojej partii (bez wy
 }""")
 
 
+# ---------- E7-04: mięśnie własnych ćwiczeń ----------
+POMOC_CF = r"""
+window.nowe = (nazwa, group, main = [], aux = []) => { ui.exGroup = ''; sheets.length = 0; ACT.customNew(); const f = topSheet().f; f.name = nazwa; f.group = group; renderSheet();
+  for (const [r, l] of [['primary', main], ['secondary', aux]]) for (const m of l) arkusz().querySelector(`[data-act="cfMus"][data-r="${r}"][data-m="${m}"]`).click();
+  arkusz().querySelector('[data-act="customSave"]').click(); return S.custom[S.custom.length - 1]; };
+window.seriami = (id, n) => { SESS = [{id:'s', date:new Date().toISOString(), dur:600, ex:[{exId:id, mode:'reps', sets:Array.from({length:n}, () => ({kg:20, reps:10}))}]}];
+  return Object.fromEntries(weekStats().filter(q => q.sets).map(q => [q.name, q.sets])); };
+"""
+KLATKA_TRICEPS = {'Klatka – góra': 4, 'Klatka – środek i dół': 4, 'Triceps': 2}
+
+
+def przypadek_cf(nazwa):
+    def reg(js):
+        przypadek(nazwa)(lambda page, zap, js=js: (page.evaluate('() => {' + POMOC_CF + '}'), page.evaluate(js, KLATKA_TRICEPS)))
+        return js
+    return reg
+
+
+przypadek_cf('E7-04-1: klatka główna, triceps pomocniczy: 4 serie dają klatce 4 i tricepsowi 2 (mapa tygodnia i plan); karta pokazuje wybór')(r"""cel => {
+  const c = nowe('Hammer', 'Klatka piersiowa', ['klatka piersiowa'], ['triceps']);
+  eq([c.primary, c.secondary, c.custom], [['klatka piersiowa'], ['triceps'], true], 'zapis');
+  eq(seriami(c.id, 4), cel, 'mapa tygodnia');
+  eq(Object.fromEntries(planGroupSets([poz(c.id, 4)]).filter(q => q.sets).map(q => [q.name, q.sets])), cel, 'plan');
+  sheets.length = 0; openSheet({type:'ex', id:c.id});
+  const t = napis(arkusz().querySelector('dl.muscles')); ok(t.includes('Główne mięśnie') && t.includes('klatka (cała)') && t.includes('Pomocnicze') && t.includes('triceps'), t);
+}""")
+
+przypadek_cf('E7-04-2: bez wyboru jak dotąd (puste listy, mięśnie z partii, bez pomocniczych); mięsień nie może być naraz główny i pomocniczy; edycja pamięta wybór')(r"""cel => {
+  const c = nowe('Bez wyboru', 'Klatka piersiowa');
+  eq([c.primary, c.secondary], [[], []], 'puste');
+  eq(seriami(c.id, 4), {'Klatka – góra':4, 'Klatka – środek i dół':4}, 'z partii');
+  const d = nowe('Zmiana roli', 'Barki', ['triceps', 'barki'], ['triceps', 'klatka piersiowa']);
+  eq([d.primary, d.secondary], [['barki'], ['klatka piersiowa', 'triceps']], 'rola');
+  sheets.length = 0; openSheet({type:'ex', id:d.id}); arkusz().querySelector('[data-act="customEdit"]').click();
+  const wcisniete = () => [...arkusz().querySelectorAll('[data-act="cfMus"][aria-pressed="true"]')].map(b => b.dataset.r + ':' + b.dataset.m);
+  eq(wcisniete(), ['primary:barki', 'secondary:klatka piersiowa', 'secondary:triceps'], 'formularz edycji');
+  ok(arkusz().querySelector('details.cf-mus').open, 'wybór widoczny przy edycji');
+  arkusz().querySelector('[data-act="cfMus"][data-r="secondary"][data-m="triceps"]').click();
+  arkusz().querySelector('[data-act="customSave"]').click();
+  eq(S.custom.find(x => x.id === d.id).secondary, ['klatka piersiowa'], 'po edycji');
+  sheets.length = 0; ACT.customNew(); ok(!arkusz().querySelector('details.cf-mus').open, 'nowe ćwiczenie: wybór zwinięty');
+  eq(CF_MUSCLES.slice().sort(), Object.keys(MUSCLE_COARSE).sort(), 'lista = nazwy znane manekinowi');
+}""")
+
+przypadek_cf('E7-04-3: eksport i import kopii, odczyt stanu i udostępniony plan zachowują mięśnie; stara kopia bez pól działa')(r"""async cel => {
+  const c = nowe('Hammer', 'Klatka piersiowa', ['klatka piersiowa'], ['triceps']);
+  S.plans = [{id:'P', name:'P', items:[poz(c.id, 4)]}];
+  const pary = x => [x.primary, x.secondary], chce = [['klatka piersiowa'], ['triceps']];
+  openSheet({type:'settings'}); await ACT.exportPrep(); const kopia = JSON.parse(topSheet().exp);
+  eq(pary(kopia.state.custom[0]), chce, 'eksport');
+  eq(pary(importSanitize(kopia.state, kopia.sessions).state.custom[0]), chce, 'czyszczenie kopii');
+  eq(pary(normalize(JSON.parse(JSON.stringify(kopia.state))).custom[0]), chce, 'normalize');
+  S = blankState(); sheets.length = 0; openSheet({type:'settings'});
+  const pole = document.querySelector('#imp'); ok(pole, 'pole importu'); pole.value = JSON.stringify(kopia); ACT.importAsk(); ACT.confirmOk(); await new Promise(r => setTimeout(r, 50));
+  eq(pary(S.custom[0]), chce, 'po przywróceniu'); eq(seriami(c.id, 4), cel, 'liczenie po przywróceniu');
+  eq(pary(JSON.parse(localStorage.getItem('dz.state')).custom[0]), chce, 'zapis w pamięci przeglądarki');
+  FOLDER = {id:'f', name:'Test'};
+  const plan = shareSanitize(JSON.parse(JSON.stringify(sharePayload(S.plans[0])))); FOLDER = null;
+  eq(pary(plan.custom[0]), chce, 'udostępniony plan');
+  const stara = {id:'c_stare', name:'Stare', group:'Biceps', equipment:'Hantle', mode:'reps', custom:true};
+  const st = normalize(importSanitize({custom:[stara], plans:[]}, []).state); eq(pary(st.custom[0]), [[], []], 'stara kopia');
+  S = st; eq(seriami('c_stare', 3), {'Biceps':3}, 'stare ćwiczenie liczy się z partii');
+}""")
+
+
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'
     if not plik.exists():

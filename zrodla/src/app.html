@@ -171,6 +171,10 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.4}
 .search .input{padding-left:42px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips::-webkit-scrollbar{display:none}
+.cf-mus summary{min-height:44px;padding:4px 0;cursor:pointer}
+.cf-mus .cf-sum{display:block;font-size:13px;color:var(--muted);line-height:1.35}
+.cf-mus .stack{padding-top:8px}
+.cf-mus .chip{min-height:44px}
 .chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:13.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
@@ -2204,6 +2208,18 @@ const MUSCLE_REGIONS = {
 const GROUP_MUSCLES = {'Klatka piersiowa':['klatka piersiowa'], 'Plecy':['najszerszy grzbietu','środek pleców'], 'Barki':['barki'],
   'Biceps':['biceps'], 'Triceps':['triceps'], 'Czworogłowe uda':['czworogłowe uda'], 'Dwugłowe uda':['dwugłowe uda'],
   'Pośladki i biodra':['pośladki'], 'Łydki':['łydki'], 'Brzuch':['brzuch']};
+// E7-04: mięśnie do wyboru w formularzu własnego ćwiczenia – te same ogólne nazwy, które manekin przelicza na szczegółowe (MUSCLE_COARSE).
+// Wybór zapisuje się w polach primary / secondary (jak w ćwiczeniach z bazy); puste primary = mięśnie z partii (GROUP_MUSCLES), jak dotąd.
+const CF_MUSCLES = ['klatka piersiowa', 'najszerszy grzbietu', 'środek pleców', 'kaptury', 'prostowniki grzbietu', 'barki', 'biceps', 'triceps', 'przedramiona',
+  'brzuch', 'czworogłowe uda', 'dwugłowe uda', 'pośladki', 'przywodziciele', 'odwodziciele', 'łydki', 'szyja'];
+const cfPicked = list => CF_MUSCLES.filter(m => (list || []).includes(m));
+const cfMusSum = f => f.primary.length || f.secondary.length ? [f.primary.length ? 'główne: ' + cfPicked(f.primary).join(', ') : 'główne: z partii', f.secondary.length ? 'pomocnicze: ' + cfPicked(f.secondary).join(', ') : ''].filter(Boolean).join(' · ') : 'z partii, bez pomocniczych';
+function cfMuscles(f){
+  const group = (r, label) => `<div class="field"><span class="lbl">${label}</span><div class="chips" role="group" aria-label="${label}">${CF_MUSCLES.map(m => `<button class="chip" data-act="cfMus" data-r="${r}" data-m="${m}" aria-pressed="${f[r].includes(m)}">${m}</button>`).join('')}</div></div>`;
+  return `<details class="cf-mus" ${f.primary.length || f.secondary.length ? 'open' : ''}><summary><span class="lbl">Mięśnie (opcjonalnie)</span><span class="cf-sum">${esc(cfMusSum(f))}</span></summary>
+    <div class="stack">${group('primary', 'Główne')}${group('secondary', 'Pomocnicze')}
+    <p class="note" style="margin:0">Mięsień główny to 1 seria na mapie tygodnia i w ocenie planu, pomocniczy pół. Bez wyboru głównych liczę mięśnie z partii.</p></div></details>`;
+}
 function musclesOf(e){
   const primary = (e.primary || []).length ? e.primary : (GROUP_MUSCLES[e.group] || []);
   return {primary, secondary:e.secondary || []};
@@ -3229,6 +3245,7 @@ const SHEETS = {
       <div class="row" style="align-items:flex-start"><div class="field" style="flex:1;min-width:140px"><label class="lbl" for="cf-group">Partia mięśniowa</label><select class="input" id="cf-group" data-bind="cf" data-f="group">${GROUPS.map(g => `<option ${f.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
       <div class="field" style="flex:1;min-width:140px"><label class="lbl" for="cf-eq">Sprzęt</label><select class="input" id="cf-eq" data-bind="cf" data-f="equipment">${EQUIPS.map(g => `<option ${f.equipment === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div></div>
       <div class="field"><span class="lbl">Rodzaj serii</span><div class="seg" role="group"><button data-act="cfMode" data-mode="reps" aria-pressed="${f.mode !== 'time'}">Powtórzenia</button><button data-act="cfMode" data-mode="time" aria-pressed="${f.mode === 'time'}">Czas</button></div></div>
+      ${cfMuscles(f)}
       <div class="field"><label class="lbl" for="cf-steps">Technika (każdy krok w nowej linii)</label><textarea class="input" id="cf-steps" maxlength="3000" data-bind="cf" data-f="steps">${esc(f.steps)}</textarea></div>
       <div class="field"><label class="lbl" for="cf-tips">Na co uważać (opcjonalnie)</label><textarea class="input" id="cf-tips" maxlength="3000" data-bind="cf" data-f="tips">${esc(f.tips)}</textarea></div>
       <div class="sheet-f"><button class="btn primary" data-act="customSave">Zapisz ćwiczenie</button></div>`;
@@ -4053,13 +4070,20 @@ const ACT = {
   exAddToPlan(el){ openSheet({type:'addToPlan', id:el.dataset.id}); },
   addToPlanGo(el){ const p = planById(el.dataset.plan); planAppend(p, newItem(el.dataset.id)); persist(); sheets.length = 0; renderSheet(); render(); toast(`Dodano do: ${p.name || 'Plan bez nazwy'}`); },
   newPlanWith(el){ const p = {id:uid(), name:nextPlanName(), items:[newItem(el.dataset.id)]}; S.plans.push(p); persist(); sheets.length = 0; renderSheet(); ui.planId = p.id; location.hash = 'plany'; render(); },
-  customNew(){ openSheet({type:'custom', f:{name:'', group:ui.exGroup || GROUPS[0], equipment:'Maszyna', mode:'reps', steps:'', tips:''}}); },
-  customEdit(el){ const e = getEx(el.dataset.id); sheets.pop(); openSheet({type:'custom', editId:e.id, f:{name:e.name, group:e.group, equipment:e.equipment, mode:e.mode, steps:(e.steps || []).join('\n'), tips:(e.tips || []).join('\n')}}); },
+  customNew(){ openSheet({type:'custom', f:{name:'', group:ui.exGroup || GROUPS[0], equipment:'Maszyna', mode:'reps', primary:[], secondary:[], steps:'', tips:''}}); },
+  customEdit(el){ const e = getEx(el.dataset.id); sheets.pop(); openSheet({type:'custom', editId:e.id, f:{name:e.name, group:e.group, equipment:e.equipment, mode:e.mode, primary:cfPicked(e.primary), secondary:cfPicked(e.secondary), steps:(e.steps || []).join('\n'), tips:(e.tips || []).join('\n')}}); },
   cfMode(el){ const s = topSheet(); s.f.mode = el.dataset.mode; $$('[data-act="cfMode"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === s.f.mode)); },
+  cfMus(el){
+    const s = topSheet(), r = el.dataset.r, m = el.dataset.m, other = r === 'primary' ? 'secondary' : 'primary';
+    if (s.f[r].includes(m)) s.f[r] = s.f[r].filter(x => x !== m);
+    else { s.f[r] = [...s.f[r], m]; s.f[other] = s.f[other].filter(x => x !== m); }   // mięsień jest albo główny, albo pomocniczy
+    $$('#sheet [data-act="cfMus"]').forEach(b => b.setAttribute('aria-pressed', s.f[b.dataset.r].includes(b.dataset.m)));
+    $('#sheet .cf-sum').textContent = cfMusSum(s.f);
+  },
   customSave(){
     const s = topSheet(); const f = s.f; if (!f.name.trim()){ toast('Wpisz nazwę ćwiczenia.'); $('#cf-name')?.focus(); return; }
     const lines = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
-    const data = {name:f.name.trim(), group:f.group, equipment:f.equipment, mode:f.mode, steps:lines(f.steps), tips:lines(f.tips), primary:[], secondary:[], custom:true, level:''};
+    const data = {name:f.name.trim(), group:f.group, equipment:f.equipment, mode:f.mode, steps:lines(f.steps), tips:lines(f.tips), primary:cfPicked(f.primary), secondary:cfPicked(f.secondary), custom:true, level:''};
     if (s.editId){ Object.assign(S.custom.find(c => c.id === s.editId), data); }
     else S.custom.push({id:'c_' + uid(), ...data});
     sheets.pop(); renderSheet(); commit(); toast('Zapisano ćwiczenie.');
