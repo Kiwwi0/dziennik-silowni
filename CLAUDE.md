@@ -67,6 +67,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   Cele (B7): `wkGoal` (`WK_TARGET`, ok. 10 serii tygodniowo; części klatki i barków po połowie `WK_PART`); partie z `f < 1` tylko informacyjnie (`wkExtra`).
   Gotowe programy (`TEMPLATES`) przy treningach = liczbie dni muszą mieć odznakę, zero braków, zero zmian kolejności i dzień ≤ 25 serii (test B7-2;
   przegląd liczb: `testy/ocena/analiza_szablonow.py`). Kolejność: zgłaszamy tylko wyraźne zamiany (`ordBefore`).
+  Mapa tygodnia (D2, przypadki w tym samym teście; zmiana `weekStats`, `weekCard`, `vWeek` = przypadek tam): partia z ≥ `WK_RECENT_SETS` (6) seriami w `WK_RECENT_H` (36) godzinach
+  ma tylko informację „trenowane dziś / wczoraj / przedwczoraj” (`wkWhen`), bez poleceń odpoczynku; obie liczby to heurystyka.
 - Test logiki Postępów i podsumowania (D1): `python3 testy/postepy/test_postepy.py` po `build.py` (Chromium, sztuczne dane); rusza w `test.yml`.
   Zmiana w `sessEx`, `repStats`, `progress`, `progTempo`, `lastFor`/`matchView`, `newRecords`, `cmpLast` albo liczbach w Postępach i podsumowaniu = przypadek tam.
   Zasady: ćwiczenie wpisane w treningu kilka razy liczy się razem (`sessEx`); karta treningu bierze z ostatniego razu jeden dopasowany zestaw serii (`matchView`:

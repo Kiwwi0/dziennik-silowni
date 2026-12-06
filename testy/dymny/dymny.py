@@ -402,6 +402,27 @@ def scenariusz(r):
                 expect(page.locator('#view')).to_contain_text('Wykres pojawi się po drugim treningu')
         r.krok(f'Historia: {nazwa}', widok, 'historia-' + v)
 
+    def tydzien_niedawno():
+        # D2: sztuczne treningi tylko w pamięci strony (nic nie zapisujemy); wczoraj 23:59 mieści się w oknie o każdej porze dnia
+        page.evaluate("""() => {
+          window.__d2 = [SESS, S.settings.perWeek]; S.settings.perWeek = 5;
+          const t = (ms, l) => ({id:'d2' + ms, date:new Date(ms).toISOString(), ex:l.map(([exId, n]) => ({exId, mode:'reps', sets:Array.from({length:n}, () => ({kg:0, reps:10}))}))});
+          const inne = EX.filter(e => !isCardio(e.id) && !['p', 's'].some(k => wkExpand(exMuscles(e)[k]).some(m => m.startsWith('quad'))));
+          SESS = [t(new Date().setHours(0, 0, 0, 0) - 60000, [['Leg_Extensions', 8]]), t(Date.now() - 100 * 36e5, inne.map(e => [e.id, 10]))];
+          render();
+        }""")
+        r.klik('[data-act="hist"][data-v="tydzien"]')
+        expect(page.locator('.wk-item', has_text='Czworogłowe uda')).to_contain_text('trenowane wczoraj')
+        expect(page.locator('#view')).not_to_contain_text('odpoczywa')
+        zakladka('trening')
+        karta = page.locator('.wk-card')
+        expect(karta).to_contain_text('Trenowane wczoraj: Czworogłowe uda')
+        expect(karta).not_to_contain_text('Odpuść dziś')
+        expect(karta).not_to_contain_text('Wszystkie główne partie mają cel')
+        page.evaluate('() => { [SESS, S.settings.perWeek] = window.__d2; render(); }')
+        zakladka('historia')
+    r.krok('mapa tygodnia: „trenowane wczoraj” zamiast „Odpuść dziś”, bez fałszywego „wszystkie partie mają cel” (D2)', tydzien_niedawno, 'tydzien-niedawno')
+
     def odswiez_historia():
         page.reload(wait_until='load')
         expect(page.locator('#tabbar a.tab')).to_have_count(5)
