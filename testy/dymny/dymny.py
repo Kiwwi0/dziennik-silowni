@@ -2180,6 +2180,52 @@ def scenariusz(r):
             page.evaluate('() => { clearSheets(); renderSheet(); }'); cicho()
     r.krok('D8 (E6-09c): kalkulator diety zapisuje profil po zamknięciu każdym sposobem', d8_kalkulator)
 
+    # ---- D8: fokus (E6-07, E5-07) ----
+    def d8_fokus_render():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        zakladka('cwiczenia')
+        pole = page.locator('#exq'); pole.fill('wios'); pole.focus()
+        page.evaluate("() => { const e = document.getElementById('exq'); e.setSelectionRange(1, 3); }")
+        stan = lambda: page.evaluate("() => { const e = document.activeElement; return [e.id, e.selectionStart, e.selectionEnd, e.value]; }")
+        assert stan() == ['exq', 1, 3, 'wios']
+        page.evaluate("() => { document.getElementById('exq').dataset.stare = '1'; render(); }")
+        assert page.evaluate("() => document.getElementById('exq').dataset.stare") is None, 'render() nie przerysował pola – test nic nie sprawdza'
+        assert stan() == ['exq', 1, 3, 'wios'], f'po render() fokus albo kursor zginęły: {stan()}'
+        # pole bez id (po atrybutach): nazwa ćwiczenia w edytorze planu
+        zakladka('plany'); page.evaluate("() => { S.plans = [{id:'P8', name:'Plan osiem', items:[]}]; ui.planId = 'P8'; render(); }")
+        nazwa = page.locator('#pn-P8'); nazwa.focus(); page.evaluate("() => document.getElementById('pn-P8').setSelectionRange(2, 2)")
+        page.evaluate("() => render()")
+        assert page.evaluate("() => [document.activeElement.id, document.activeElement.selectionStart]") == ['pn-P8', 2]
+        # render() bez pola w fokusie nie kradnie fokusu
+        page.evaluate("() => { document.activeElement.blur(); render(); }")
+        assert page.evaluate("() => document.activeElement.tagName") == 'BODY'
+    r.krok('D8 (E6-07): render() przy fokusie w polu zostawia fokus i kursor', d8_fokus_render)
+
+    def d8_lista_kont():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        page.evaluate("""() => { FB.collection = () => 0; FB.db = {}; FB.onSnapshot = (ref, cb) => { window.__fcb = cb; return () => {}; }; watchFolders();
+          FOLDER = {id:'a', name:'Ala'}; window.__dok = (n) => ({docs:[{id:'a', data:() => ({name:n, pin:true})}, {id:'b', data:() => ({name:'Bob', pin:true})}], metadata:{fromCache:false, hasPendingWrites:false}}); }""")
+        zakladka('cwiczenia'); page.locator('#exq').fill('x'); page.locator('#exq').focus()
+        page.evaluate("() => { document.getElementById('exq').dataset.stare = '1'; __fcb(__dok('Ala')); }")   # lista kont zmieniła się u kogoś innego
+        assert page.evaluate("() => document.getElementById('exq').dataset.stare") == '1', 'nasłuch listy kont przerysował widok po wejściu na konto'
+        assert page.evaluate("() => document.activeElement.id") == 'exq'
+        page.evaluate("() => { document.getElementById('exq').dataset.stare = '1'; __fcb(__dok('Ala Nowa')); }")   # zmiana nazwy własnego konta: pasek aplikacji ma ją pokazać, więc widok się rysuje
+        assert page.evaluate("() => [FOLDER.name, document.getElementById('exq').dataset.stare]") == ['Ala Nowa', None]
+        page.evaluate("() => { FOLDER = null; document.getElementById('exq').dataset.stare = '1'; __fcb(__dok('Ala Nowa')); }")   # bez konta (wybór konta) lista jest widoczna: jej zmiana rysuje widok
+        assert page.evaluate("() => document.getElementById('exq').dataset.stare") is None, 'bez konta zmiana listy nie odświeża widoku'
+    r.krok('D8 (E6-07): zmiana listy kont po wejściu na konto nie przerysowuje widoku', d8_lista_kont)
+
+    def d8_pin_fokus():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        akt = lambda: page.evaluate('() => document.activeElement.id')
+        # fokus ustawiony od razu (w tym samym wywołaniu co otwarcie okna), bez opóźnienia – tylko tak iPhone otwiera klawiaturę
+        assert page.evaluate("() => { FOLDER = {id:'f1', name:'Test'}; ACT.pinChange(); return document.activeElement.id; }") == 'pin0', 'zmiana PIN-u: pole bez fokusu od razu'
+        assert page.evaluate("() => { clearSheets(); renderSheet(); ACT.pinSetOwn(); return document.activeElement.id; }") == 'pin1', 'ustawienie PIN-u: pole bez fokusu od razu'
+        assert page.evaluate("() => { clearSheets(); renderSheet(); FOLDERS = [{id:'f2', name:'Dwa', pin:true}]; askPin({id:'f2', name:'Dwa'}); return document.activeElement.id; }") == 'pin1', 'PIN przy wejściu: pole bez fokusu od razu'
+        assert page.evaluate("() => { clearSheets(); renderSheet(); openShareImport(''); return document.activeElement.id; }") == 'shcode', 'kod planu: pole bez fokusu od razu'
+        page.evaluate('() => { clearSheets(); renderSheet(); }')
+    r.krok('D8 (E5-07): pola PIN-u i kodu planu dostają fokus od razu', d8_pin_fokus)
+
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():
         page.wait_for_timeout(1500)

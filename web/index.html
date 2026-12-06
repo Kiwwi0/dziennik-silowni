@@ -2969,18 +2969,19 @@ function watchFolders(){
   FB.onSnapshot(FB.collection(FB.db, 'folders'), snap => {
     FOLDERS = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pl'));
     if (!snap.metadata.fromCache || FOLDERS.length) store.foldersReady = true;
+    let redraw = !FOLDER;   // D8 (E6-07): po wejściu na konto lista kont nie jest widoczna, więc jej zmiana nie przerysowuje widoku (nie zabiera fokusu z pola)
     if (FOLDER){
       const f = FOLDERS.find(x => x.id === FOLDER.id);
-      if (f && f.name !== FOLDER.name){ FOLDER = {id:f.id, name:f.name}; LS.set('dz.folder', FOLDER); }
+      if (f && f.name !== FOLDER.name){ FOLDER = {id:f.id, name:f.name}; LS.set('dz.folder', FOLDER); redraw = true; }
       // PIN zmieniony na innym urządzeniu (inna generacja dostępu): wyloguj i poproś o nowy PIN. Własna zmiana PIN-u (pinBusy) nie wylogowuje.
       const ag = f ? accGen(f.id) : null;
       // Wylogowanie tylko, gdy generacja z bazy jest wyższa od zapisanej albo migawka pochodzi z serwera (starsza kopia z pamięci podręcznej nie wylogowuje).
       const fg = f ? (f.gen || 0) : 0;
       if (f && ag !== null && fg > ag && LS.get(`dz.pinPend.${f.id}`, 0) === fg){ LS.set(accKey(f.id), accVal(fg)); LS.del(`dz.pinPend.${f.id}`); }   // własna zmiana PIN-u, która doszła po przerwie
       else if (f && !store.pinBusy && !store.creating && ag !== null && (fg > ag || (!snap.metadata.fromCache && ag !== fg))){ const nf = {id:f.id, name:f.name}; closeFolder(); LS.del(accKey(nf.id)); render(); askPin(nf, false, {changed:true}); return; }
-      if (!f && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites && !store.creating){ closeFolder(); toast('To konto zostało usunięte.'); }
+      if (!f && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites && !store.creating){ closeFolder(); toast('To konto zostało usunięte.'); redraw = true; }
     }
-    render();
+    if (redraw) render();
     if (topSheet() && (topSheet().type === 'folders' || (topSheet().type === 'pin' && !topSheet().busy && pinMode(topSheet()) !== topSheet().shown))) renderSheet();
   }, () => { store.fireError = true; render(); });
 }
@@ -3126,7 +3127,7 @@ function shareExName(d, id){
 }
 function openShareImport(code){
   clearSheets(); openSheet({type:'shareImp', code:code || '', err:'', busy:false, d:null});
-  if (code) ACT.shareFind(); else setTimeout(() => $('#shcode')?.focus(), 80);
+  if (code) ACT.shareFind(); else $('#shcode')?.focus();   // od razu, w obsłudze stuknięcia: z opóźnieniem iPhone nie otwiera klawiatury (D8, E5-07)
 }
 /* ---------- PIN folderu ----------
    folders/{id}.pin = true, gdy folder ma PIN; skrót PIN-u w folders/{id}/secret/pin (nikt go nie odczyta).
@@ -3245,7 +3246,7 @@ function pinMode(s){
 }
 function askPin(f, isNew=false, opt={}){
   clearSheets(); openSheet({type:'pin', id:f.id, name:f.name, isNew, changed:!!opt.changed, err:'', busy:false});
-  setTimeout(() => $('#pin1')?.focus(), 80);
+  $('#pin1')?.focus();   // jak wyżej: od razu
 }
 async function requestFolder(f, skipCheck=false){
   const lf = FOLDERS.find(x => x.id === f.id) || f, gen = lf.gen || 0, ag = accGen(f.id);
@@ -3330,7 +3331,23 @@ async function initStore(){
 }
 
 /* ====================== render główny ====================== */
-function render(){
+// D8 (E6-07): render() przerysowuje cały widok, więc pole, w którym ktoś pisze, znikało razem z fokusem (zmiana z bazy, lista kont innej osoby).
+// Zapamiętujemy pole (tag + atrybuty id, name, type i data-bind/f/i/j/k/id/day/meal, numer wśród takich samych) i kursor, po przerysowaniu oddajemy fokus nowemu polu.
+function focusSave(){
+  const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return null;
+  const root = a.closest('#view, #appbar'); if (!root) return null;
+  const sel = a.tagName.toLowerCase() + [...a.attributes].filter(x => /^(id|name|type|data-(bind|f|i|j|k|id|day|meal))$/.test(x.name)).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
+  let pos = null; try { pos = {s:a.selectionStart, e:a.selectionEnd, d:a.selectionDirection}; } catch {}
+  return {root:root.id, sel, i:[...root.querySelectorAll(sel)].indexOf(a), pos};
+}
+function focusRestore(k){
+  if (!k || document.activeElement?.isConnected && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  const el = k.i >= 0 && document.getElementById(k.root)?.querySelectorAll(k.sel)[k.i]; if (!el) return;
+  el.focus({preventScroll:true});
+  if (k.pos && k.pos.s != null) try { el.setSelectionRange(k.pos.s, k.pos.e, k.pos.d || 'none'); } catch {}
+}
+function render(){ const k = focusSave(); try { renderAll(); } finally { focusRestore(k); } }
+function renderAll(){
   CHARTS.clear();
   const t = TABS.find(t => t.id === ui.tab);
   const picking = FIRE && !FOLDER;
@@ -5685,12 +5702,12 @@ const ACT = {
   pinChange(){
     if (!FOLDER) return;
     openSheet({type:'pin', id:FOLDER.id, name:FOLDER.name, change:true, err:'', busy:false});
-    setTimeout(() => $('#pin0')?.focus(), 80);
+    $('#pin0')?.focus();
   },
   pinSetOwn(){
     if (!FOLDER) return;
     openSheet({type:'pin', id:FOLDER.id, name:FOLDER.name, setOwn:true, err:'', busy:false});
-    setTimeout(() => $('#pin1')?.focus(), 80);
+    $('#pin1')?.focus();
   },
   folderRename(){
     const name = ($('#rnfolder').value || '').trim(); if (!name || !FOLDER) return;
@@ -5706,7 +5723,7 @@ const ACT = {
     }
     confirmBox(`Usunąć konto „${f.name}”?`, 'Znikną wszystkie plany i cała historia treningów tej osoby, na wszystkich urządzeniach. Tej operacji nie można cofnąć. W następnym kroku potwierdzisz to PIN-em.', 'Dalej', () => {
       openSheet({type:'pin', id:f.id, name:f.name, del:true, err:'', busy:false});
-      setTimeout(() => $('#pin1')?.focus(), 80);
+      $('#pin1')?.focus();
     });
   },
   async folderDeleteGo(f){
