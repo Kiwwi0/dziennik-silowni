@@ -2535,9 +2535,24 @@ function relDay(iso){
   if (diff <= 0) return 'dziś'; if (diff === 1) return 'wczoraj'; if (diff < 7) return diff + ' dni temu';
   return fmtDate(iso);
 }
+/* LS.set zwraca true (zapisano) albo false (nie zapisano: pamięć przeglądarki pełna albo zablokowana). Przy pełnej pamięci najpierw sprzątamy to, co wolno
+   (lsGc: konta nieotwierane od 90 dni) i próbujemy raz jeszcze; jeśli nadal się nie da, jeden komunikat na uruchomienie strony – aplikacja działa dalej,
+   dane w bazie są bezpieczne, tylko ta przeglądarka ich nie zapamięta (E6-05). */
+let lsWarned = false, lsBusy = false;
+function lsFull(){
+  if (lsWarned) return; lsWarned = true;
+  try { toast('Pamięć tej przeglądarki jest pełna – nowe zmiany mogą nie zostać zapamiętane na tym urządzeniu. Zrób kopię zapasową w Ustawieniach i zwolnij miejsce.', 9000); } catch {}
+}
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v){
+    let s; try { s = JSON.stringify(v); } catch { return false; }
+    try { localStorage.setItem(k, s); return true; }
+    catch {
+      if (!lsBusy){ lsBusy = true; try { if (lsGc(true)){ try { localStorage.setItem(k, s); return true; } catch {} } } catch {} finally { lsBusy = false; } }
+      lsFull(); return false;
+    }
+  },
   del(k){ try { localStorage.removeItem(k); } catch {} },
 };
 let toastT, undoFn = null;
@@ -3032,8 +3047,9 @@ function watchFolders(){
       const fg = f ? (f.gen || 0) : 0;
       if (f && ag !== null && fg > ag && LS.get(`dz.pinPend.${f.id}`, 0) === fg){ LS.set(accKey(f.id), accVal(fg)); LS.del(`dz.pinPend.${f.id}`); }   // własna zmiana PIN-u, która doszła po przerwie
       else if (f && !store.pinBusy && !store.creating && ag !== null && (fg > ag || (!snap.metadata.fromCache && ag !== fg))){ const nf = {id:f.id, name:f.name}; closeFolder(); LS.del(accKey(nf.id)); render(); askPin(nf, false, {changed:true}); return; }
-      if (!f && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites && !store.creating){ closeFolder(); toast('To konto zostało usunięte.'); }
+      if (!f && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites && !store.creating){ const gone = FOLDER.id; closeFolder(); accPurge(gone, true); delPendClear(gone); toast('To konto zostało usunięte.'); }
     }
+    if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites && store.foldersReady && !store.creating && !store.pinBusy) accGone();   // E1-14: konta usunięte gdzie indziej znikają też stąd
     render();
     if (topSheet() && (topSheet().type === 'folders' || (topSheet().type === 'pin' && !topSheet().busy && pinMode(topSheet()) !== topSheet().shown))) renderSheet();
   }, () => { store.fireError = true; render(); });
@@ -3046,7 +3062,7 @@ function closeFolder(){
 function openFolder(f){
   if (FOLDER && FOLDER.id !== f.id) dietClose();   // przełączenie konta: czekające zmiany diety idą jeszcze do starego (E4-12)
   if (unsubState) unsubState(); if (unsubSess) unsubSess();
-  FOLDER = {id:f.id, name:f.name}; LS.set('dz.folder', FOLDER);
+  FOLDER = {id:f.id, name:f.name}; LS.set('dz.folder', FOLDER); LS.set(`dz.f.${f.id}.seen`, Date.now());
   S = normalize(LS.get(ZP.stateKey(f.id), null)); SESS = sortSess(LS.get(lsKey('sessions'), []));   // stan konta: ten sam klucz, do którego pisze ZP.store
   Z = ZP.fixZ(LS.get(zKey(f.id), null)); zLast = ZP.snap(S); zRetryN = 0; zWarned = false; zMirrorAt = 0; zHoldWarned = false; zSizeWarned = false; clearTimeout(zRetryT); clearTimeout(zRenderT);
   store.ready = false; store.dirty = false; ui.planId = null; ui.openItem = null; shareKnown = null; shareSent.clear();
@@ -3200,6 +3216,52 @@ function openShareImport(code){
     4) jeśli konto jest zablokowane limitem – usuń dokument folders/{id}/secret/gate. */
 const GATE_15 = 5, GATE_DAY = 10, GATE_15_MS = 15 * 60e3, GATE_DAY_MS = 864e5;   // zmieniać razem z regułami
 const accKey = fid => `dz.acc.${fid}`;
+/* ---------- porządek w pamięci przeglądarki: dane kont (E6-05, E1-14) ----------
+   Czyścimy tylko pamięć TEJ przeglądarki, nigdy bazy. Konto nieotwierane tu od ACC_STALE_DAYS dni traci lokalne dane (kopia jest w bazie), chyba że czekają w nim
+   niewysłane zmiany. Konto usunięte w bazie (na tym albo innym urządzeniu) traci lokalne dane od razu, gdy serwer potwierdzi, że go nie ma (accGone).
+   Przerwane usuwanie konta zostawia znacznik `dz.delPend` – kolejna próba dokończy to, czego brakowało (folderOpen, folderDeleteGo). */
+const ACC_STALE_DAYS = 90;
+const DELPEND = 'dz.delPend';
+const delPendAll = () => { const v = LS.get(DELPEND, {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+const delPendSet = (id, o) => LS.set(DELPEND, {...delPendAll(), [id]:o});
+function delPendClear(id){ const a = delPendAll(); if (id in a){ delete a[id]; if (Object.keys(a).length) LS.set(DELPEND, a); else LS.del(DELPEND); } }
+function accLocalIds(dataOnly){   // dataOnly: tylko konta z danymi (dz.f.*), bez samego zapisu dostępu
+  const ids = new Set(), re = dataOnly ? /^dz\.f\.([A-Za-z0-9_-]+)\./ : /^dz\.(?:f|acc|pinPend)\.([A-Za-z0-9_-]+)(?:\.|$)/;
+  try { for (let i = 0; i < localStorage.length; i++){ const m = re.exec(localStorage.key(i) || ''); if (m) ids.add(m[1]); } } catch {}
+  return ids;
+}
+function accPurge(fid, access){   // access: także zapis „to urządzenie zna PIN” (dla konta, którego już nie ma)
+  const pre = `dz.f.${fid}.`, keys = [];
+  try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k && k.startsWith(pre)) keys.push(k); } } catch {}
+  for (const k of [...keys, ...ZP.accountKeys(fid), `dz.pinPend.${fid}`, ...(access ? [accKey(fid)] : [])]) LS.del(k);
+}
+// → liczba kont, którym zdjęto lokalne dane; noWrite: wołane z LS.set przy pełnej pamięci, więc nic nie zapisujemy
+function lsGc(noWrite){
+  const now = Date.now(); let n = 0;
+  for (const id of accLocalIds(true)){
+    const seenK = `dz.f.${id}.seen`;
+    if (FOLDER && FOLDER.id === id){ if (!noWrite) LS.set(seenK, now); continue; }
+    const seen = LS.get(seenK, 0);
+    if (!seen){ if (!noWrite) LS.set(seenK, now); continue; }   // pierwsze spotkanie z kontem po tej aktualizacji: 90 dni liczymy od teraz
+    if (now - seen < ACC_STALE_DAYS * 864e5) continue;
+    if (sessUnsent(id).length || !ZP.emptyQ(ZP.fixZ(LS.get(zKey(id), null)).q)) continue;   // niewysłane zmiany: zostają
+    accPurge(id); n++;
+  }
+  return n;
+}
+let delStuckWarned = false;
+// migawka listy kont z serwera: konta, których już nie ma, tracą lokalne dane; przerwane usuwanie przypomina o sobie raz
+function accGone(){
+  let n = 0;
+  const pend = delPendAll();
+  for (const id of new Set([...accLocalIds(), ...Object.keys(pend)])){
+    if (FOLDERS.some(f => f.id === id) || (FOLDER && FOLDER.id === id)) continue;
+    accPurge(id, true); delPendClear(id); n++;
+  }
+  const stuck = Object.keys(pend).map(id => FOLDERS.find(f => f.id === id)).filter(Boolean);
+  if (stuck.length && !delStuckWarned){ delStuckWarned = true; toast(`Usuwanie konta „${stuck[0].name}” nie zostało dokończone. Wybierz je na liście kont, żeby dokończyć.`, 7000); }
+  return n;
+}
 // Generacja dostępu zapisana na tym urządzeniu: null = brak dostępu; stara wartość true = generacja 0.
 const accGen = fid => { const v = LS.get(accKey(fid), false); return v === true ? 0 : (typeof v === 'number' && v > 0 ? v : null); };
 const accVal = g => g > 0 ? g : true;
@@ -3329,7 +3391,7 @@ function maybeMoveLocalData(){
 function vFolders(){
   let h = `<p style="margin:0;color:var(--ink-2)">Wybierz swoje konto. Plany i historia każdej osoby zapisują się osobno w internecie, więc nic nie zniknie po zamknięciu strony i otworzysz je na każdym urządzeniu.</p>`;
   if (!store.foldersReady) h += `<div class="card muted">${store.fireError ? 'Nie udało się połączyć z bazą. Sprawdź połączenie z internetem.' : 'Wczytuję konta…'}</div>`;
-  else h += `<section class="plan">${FOLDERS.map(f => `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div class="dn">${esc(f.name)}</div>${svg('chev','i s chev')}</button>`).join('') || '<div class="dayrow"><span class="muted">Nie ma jeszcze żadnych kont. Dodaj pierwsze poniżej.</span></div>'}</section>`;
+  else h += `<section class="plan">${FOLDERS.map(f => `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div class="dn">${esc(f.name)}${delPendAll()[f.id] ? ' <span class="muted small">· usuwanie przerwane</span>' : ''}</div>${svg('chev','i s chev')}</button>`).join('') || '<div class="dayrow"><span class="muted">Nie ma jeszcze żadnych kont. Dodaj pierwsze poniżej.</span></div>'}</section>`;
   h += newFolderField();
   return `<div class="wrap stack">${h}</div>`;
 }
@@ -3339,7 +3401,7 @@ async function initStore(){
     render();
     try { await initFirebase(); }
     catch { store.fireError = true; render(); return; }
-    watchFolders();
+    watchFolders(); setTimeout(lsGc, 4000);   // E6-05: konta nieotwierane od 90 dni tracą lokalne dane (po otwarciu bieżącego konta)
     // Folder z poprzedniej sesji: lista kont (z generacją) dopiero się wczytuje – otwieramy od razu, a watchFolders sprawdzi generację.
     if (FOLDER){ const f = FOLDER; if (accGen(f.id) !== null) openFolder(f); else { closeFolder(); render(); requestFolder(f); } }
     return;
@@ -5154,7 +5216,7 @@ const SHEETS = {
       <div class="sheet-f" style="flex-wrap:wrap"><button class="btn primary" data-act="finishSave" ${sessSets(sess) ? '' : 'disabled'}>Zapisz trening</button><button class="btn danger" data-act="discardAsk">Odrzuć</button></div>`;
   },
   folders(){
-    let h = sheetHead('Kto ćwiczy?') + `<section class="plan">${FOLDERS.map(f => { const cur = FOLDER && f.id === FOLDER.id; return `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div><div class="dn">${esc(f.name)}</div>${cur ? '<div class="dm">otwarty teraz</div>' : ''}</div>${cur ? svg('check','i s') : svg('chev','i s chev')}</button>`; }).join('')}</section>` + newFolderField();
+    let h = sheetHead('Kto ćwiczy?') + `<section class="plan">${FOLDERS.map(f => { const cur = FOLDER && f.id === FOLDER.id; return `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div><div class="dn">${esc(f.name)}</div>${cur ? '<div class="dm">otwarty teraz</div>' : delPendAll()[f.id] ? '<div class="dm">usuwanie przerwane – stuknij, żeby dokończyć</div>' : ''}</div>${cur ? svg('check','i s') : svg('chev','i s chev')}</button>`; }).join('')}</section>` + newFolderField();
     if (FOLDER) h += `<h3 class="h3">Konto „${esc(FOLDER.name)}”</h3>
       <div class="field"><label class="lbl" for="rnfolder">Zmień nazwę</label><div class="row" style="flex-wrap:nowrap"><input class="input" id="rnfolder" maxlength="40" value="${esc(FOLDER.name)}" autocomplete="off"><button class="btn" data-act="folderRename">Zapisz</button></div></div>
       ${(cf => !cf ? '' : cf.pin
@@ -5660,6 +5722,13 @@ const ACT = {
   folderSwitch(){ openSheet({type:'folders'}); },
   folderOpen(el){
     const f = FOLDERS.find(x => x.id === el.dataset.id); if (!f) return;
+    if (delPendAll()[f.id] && !(FOLDER && FOLDER.id === f.id)){   // E1-14: usuwanie tego konta zostało przerwane – proponujemy dokończenie
+      openSheet({type:'confirm', title:`Dokończyć usuwanie konta „${f.name}”?`, danger:true, ok:'Dokończ usuwanie',
+        text:'Poprzednie usuwanie tego konta zostało przerwane (np. zabrakło internetu), więc część danych mogła już zniknąć. Dokończyć usuwanie? Potwierdzisz je PIN-em.',
+        run:() => { openSheet({type:'pin', id:f.id, name:f.name, del:true, err:'', busy:false}); setTimeout(() => $('#pin1')?.focus(), 80); },
+        ok2:'Nie usuwaj, otwórz konto', run2:() => { delPendClear(f.id); sheets.length = 0; renderSheet(); requestFolder(f); }});
+      return;
+    }
     if (!(FOLDER && f.id === FOLDER.id) && activeBlocksSwitch()) return;
     if (FOLDER && f.id === FOLDER.id){ sheets.length = 0; renderSheet(); return; }
     sheets.length = 0; renderSheet(); requestFolder(f).then(() => { if (FOLDER && FOLDER.id === f.id){ if (location.hash !== '#trening') location.hash = 'trening'; scrollTo(0, 0); } });
@@ -5791,8 +5860,10 @@ const ACT = {
     });
   },
   async folderDeleteGo(f){
+      const pend = delPendAll()[f.id] || {};   // E1-14: kolejna próba po przerwanym usuwaniu – kody z poprzedniej próby też trzeba skasować (stanu konta może już nie być)
       const ids = SESS.map(x => x.id);
-      const codes = S.plans.filter(p => p.share).map(p => p.share);
+      const codes = [...new Set([...S.plans.filter(p => p.share).map(p => p.share), ...(Array.isArray(pend.codes) ? pend.codes : [])])];
+      delPendSet(f.id, {name:f.name, codes, at:Date.now()});   // znacznik zdejmuje dopiero pełny sukces
       closeFolder(); sheets.length = 0; renderSheet(); render();
       try {
         // najpierw udostępnione kody (reguły wymagają jeszcze dostępu do konta)
@@ -5810,10 +5881,11 @@ const ACT = {
           await FB.deleteDoc(FB.doc(FB.db, 'folders', f.id, 'members', FB.uid)).catch(() => {});
           await FB.deleteDoc(FB.doc(FB.db, 'folders', f.id, 'tries', FB.uid)).catch(() => {});
         }
-        LS.del(accKey(f.id)); LS.del(`dz.f.${f.id}.sessions`); LS.del(`dz.f.${f.id}.diet`); LS.del(`dz.f.${f.id}.dietDays`);
-        ZP.accountKeys(f.id).forEach(k => LS.del(k));   // kolejka zapisu (.zq), lista niewysłanych treningów (.unsent) i stan (.state) usuniętego konta
+        accPurge(f.id, true);   // wszystko lokalne usuniętego konta: dostęp, treningi, dieta, znaczniki i każdy klucz dz.f.<id>.*
+        ZP.accountKeys(f.id).forEach(k => LS.del(k));   // kolejka zapisu (.zq), lista niewysłanych treningów (.unsent) i stan (.state) usuniętego konta (pilnuje tego test 31 – accPurge robi to samo)
+        delPendClear(f.id);
         toast('Usunięto konto.');
-      } catch { toast('Nie udało się usunąć wszystkiego. Spróbuj ponownie z internetem.'); }
+      } catch { toast('Usuwanie konta nie zostało dokończone. Wybierz je na liście kont i potwierdź usunięcie jeszcze raz (z internetem).'); }
   },
   closeSheet(){ closeSheet(); },
   a2hsClose(){ $('#a2hs').hidden = true; LS.set('dz.a2hs', Date.now()); },
@@ -6729,8 +6801,10 @@ function flushDiet(){
 }
 // put = id wpisów dodanych/zmienionych, del = id usuniętych. Zapis scala (merge), więc wpisy z innych urządzeń
 // i dni spoza wczytanych 60 dni zostają nienaruszone.
+// E6-05: kopia lokalna dni diety na koncie w bazie trzyma tylko okno DIET_WINDOW dni (starsze dni są w bazie i w kopii zapasowej); poza bazą (tryb lokalny) to jedyne miejsce, więc bez przycinania
+const dietLsDays = () => { if (store.mode !== 'fire') return DAYS; const min = shiftKey(dietToday(), -(DIET_WINDOW - 1)); return Object.fromEntries(Object.entries(DAYS).filter(([k]) => k >= min)); };
 function persistDay(k, put = [], del = [], tr, x){   // x: dodatkowe pola dnia ({wa:1250}, {sp:{id:true|null}}); null = usuń pole   // tr: undefined = bez zmian, true/false = ustaw ręcznie, null = wróć do automatu
-  const lk = lsKey('dietDays'); if (lk) LS.set(lk, DAYS);
+  const lk = lsKey('dietDays'); if (lk) LS.set(lk, dietLsDays());
   if (!fireOn()) return;
   const old = DAY_OLD.has(k), e = {};
   for (const m of Object.keys(dayOf(k).meals)) for (const x of dayOf(k).meals[m]) if (old || put.includes(x.id)){
@@ -6763,7 +6837,7 @@ function setWater(key, v, rel){
   const d = dayW(key), was = d.wa || 0; if (v) d.wa = v; else delete d.wa;
   if (rel && !waAbs.has(key)) waDelta.set(key, (waDelta.get(key) || 0) + v - was);
   else if (!rel){ waAbs.add(key); waDelta.delete(key); }
-  const lk = lsKey('dietDays'); if (lk) LS.set(lk, DAYS);
+  const lk = lsKey('dietDays'); if (lk) LS.set(lk, dietLsDays());
   if (!fireOn()) return;
   clearTimeout(waPend.get(key)); waPend.set(key, setTimeout(() => waFlush(key), 600));
 }
@@ -6782,6 +6856,7 @@ function dietClose(){ flushDiet(); waFlushAll(); dietGen++; dietFails = 0; daysS
 function dietOpen(fid){
   waClear(); dietWgDirty = false; supPut.clear(); supDel.clear(); dietUnwatch(); dietDirty = false; dietLoaded = false; dietGen++; dietFails = 0; daysSeen = false; dietWarned = false; DAY_OLD.clear(); clearTimeout(dietT); dietErr = ''; dietPut.clear(); dietDel.clear(); dietGoalsDirty = false; DIET_OLD = false; dietMealsDirty = false; dietProfDirty = false; dietGoalsTDirty = false; wtPut.clear(); wtDel.clear(); tplPut.clear(); tplDel.clear();
   DIET = normalizeDiet(LS.get(lsKey('diet'), null)); syncMeals(); DAYS = normalizeDays(LS.get(lsKey('dietDays'), {})); ui.dietDay = null;
+  { const keep = dietLsDays(); if (Object.keys(keep).length !== Object.keys(DAYS).length) LS.set(lsKey('dietDays'), keep); }   // E6-05: starsze dni (z wersji bez przycinania) schodzą z kopii lokalnej
   // includeMetadataChanges: przy pamięci podręcznej bazy brak dokumentu przychodzi najpierw z pamięci (fromCache:true),
   // a potwierdzenie z serwera to zmiana samych metadanych – bez tej opcji nie wywołałoby funkcji i dietLoaded zostałoby false
   unsubDiet = FB.onSnapshot(FB.doc(FB.db, 'folders', fid, 'data', 'diet'), {includeMetadataChanges:true}, snap => {
@@ -6823,7 +6898,7 @@ function dietOpen(fid){
       if (waPend.has(k)){ const w = (DAYS[k] && DAYS[k].wa) || 0; if (w) inc.wa = w; else delete inc.wa; }   // woda czeka na zapis: zostaje wartość z tego urządzenia
       if (JSON.stringify(inc) !== JSON.stringify(DAYS[k])){ DAYS[k] = inc; ch = true; }
     }
-    if (ch){ LS.set(lsKey('dietDays'), DAYS); dietRefresh(); }
+    if (ch){ LS.set(lsKey('dietDays'), dietLsDays()); dietRefresh(); }
   }, e => { if (FOLDER && FOLDER.id === fid) dietListenErr(e); });
 }
 // nasłuch diety padł (Firestore go nie wznawia): jeden krótki komunikat na otwarcie konta

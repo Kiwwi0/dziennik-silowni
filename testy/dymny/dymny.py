@@ -1761,6 +1761,19 @@ def scenariusz(r):
         expect(page.get_by_role('button', name='Wybierz plik kopii')).to_be_visible()
     r.krok('kopia zapasowa: zapis do pliku, eksport CSV i wybór pliku w Ustawieniach (D7)', kopia_plik_csv, 'kopia-plik-csv')
 
+    # ---- D7 (E6-05): pełna pamięć przeglądarki – jeden komunikat, aplikacja działa dalej ----
+    def pamiec_pelna():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        page.evaluate("() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = function(){ throw new DOMException('pełna', 'QuotaExceededError'); }; }")
+        page.evaluate("() => { saveSession({id:'pelna1', date:new Date().toISOString(), dur:60, planName:'P', dayName:'P', ex:[]}); render(); }")
+        expect(page.locator('#toast')).to_contain_text('Pamięć tej przeglądarki jest pełna')
+        assert page.evaluate("() => SESS.length") == 1, 'trening zostaje w pamięci aplikacji mimo pełnej pamięci przeglądarki'
+        r.klik('[data-act="openSettings"]')
+        expect(page.get_by_role('button', name='Przygotuj kopię')).to_be_visible()
+        page.evaluate("() => { Storage.prototype.setItem = window.__setItem; }")
+    r.krok('pamięć przeglądarki pełna: komunikat, aplikacja działa dalej (D7, E6-05)', pamiec_pelna, 'pamiec-pelna')
+
     # ---- B5 (E5-12): ekran główny pokazuje plan na dziś ----
     def b5_ustaw(nazwy, sesje, aktywny=False):
         """Czysta strona, plany o podanych nazwach (id = P0, P1, …), SESS z listy planId (od najnowszego); None = trening bez planu."""
