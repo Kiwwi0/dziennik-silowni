@@ -1,34 +1,12 @@
-"""Składa dist/index.html z szablonu src/app.html i dist/exercises.json."""
-import json, os
+"""Składa dist/index.html z szablonu src/app.html i dist/exercises.json (wspólny kod: budowanie.py)."""
+import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-tpl = open(os.path.join(HERE, 'src', 'app.html'), encoding='utf-8').read()
+sys.path.insert(0, HERE)   # przy `python3 -I` katalog skryptu nie jest w ścieżce importu
+import budowanie
 
-def foods_json(here):
-    """Wczytuje content/produkty.csv i zwraca JSON (krótkie klucze) do wstawienia w stronę."""
-    import csv
-    rows = list(csv.DictReader(open(os.path.join(here, 'content', 'produkty.csv'), encoding='utf-8'), delimiter=';'))
-    num = lambda s: float(s.replace(',', '.')) if s.strip() else 0.0
-    out, seen = [], set()
-    for r in rows:
-        assert r['id'] not in seen, 'powtórzone id: ' + r['id']
-        seen.add(r['id'])
-        out.append({'id': r['id'], 'n': r['nazwa'], 'c': r['kategoria'], 'u': r['jednostka'], 'k': num(r['kcal']), 'b': num(r['bialko']),
-                    'w': num(r['wegle']), 't': num(r['tluszcz']), 'f': num(r['blonnik']),
-                    'pg': num(r['porcja_g']) if r['porcja_g'].strip() else None, 'po': r['porcja_opis'].strip()})
-    return json.dumps(out, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
-
-def inject_anim(tpl):
-    """Wkleja silnik animacji ćwiczeń (src/anim.js, src/anim_ex.js) i jego style (src/anim.css)."""
-    src = os.path.join(HERE, 'src')
-    css = open(os.path.join(src, 'anim.css'), encoding='utf-8').read()
-    js = open(os.path.join(src, 'anim.js'), encoding='utf-8').read() + '\n' + open(os.path.join(src, 'anim_ex.js'), encoding='utf-8').read() + '\n' + open(os.path.join(src, 'muscles.js'), encoding='utf-8').read() + '\n' + open(os.path.join(src, 'anim_body.js'), encoding='utf-8').read()
-    assert tpl.count('/*__ANIM_CSS__*/') == 1 and tpl.count('/*__ANIM_JS__*/') == 1 and tpl.count('/*__ZAPIS_JS__*/') == 1
-    zapis = open(os.path.join(src, 'zapis.js'), encoding='utf-8').read()   # logika zapisu planów i treningów (A6), ta sama co w testach Node
-    return tpl.replace('/*__ANIM_CSS__*/', css).replace('/*__ANIM_JS__*/', js.replace('</script', '<\\/script')).replace('/*__ZAPIS_JS__*/', zapis.replace('</script', '<\\/script'))
-tpl = inject_anim(tpl)
-data = json.load(open(os.path.join(HERE, 'dist', 'exercises.json'), encoding='utf-8'))
-js = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
+tpl = budowanie.zloz_szablon(HERE)
+js = budowanie.exercises_json(HERE)
 assert tpl.count('__EXERCISES_JSON__') == 1 and tpl.count('__FOODS_JSON__') == 1
-tpl = tpl.replace('__FOODS_JSON__', foods_json(HERE))
+tpl = tpl.replace('__FOODS_JSON__', budowanie.foods_json(HERE))
 open(os.path.join(HERE, 'dist', 'index.html'), 'w', encoding='utf-8').write(tpl.replace('__EXERCISES_JSON__', js))
 print('index.html', os.path.getsize(os.path.join(HERE, 'dist', 'index.html')), 'B')
