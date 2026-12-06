@@ -85,6 +85,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 - Test karty ćwiczenia (D5): `python3 testy/karta/test_karta.py` po `build.py` (Chromium, sztuczne dane, sztuczny YouTube, prawdziwy model 3D z `web/` na programowym WebGL); rusza w `test.yml`.
   Zmiana w `SHEETS.ex`, `ytMount`/`ytStart`, `bm3dMount` = przypadek tam. E6-02: samo otwarcie karty nie łączy się z YouTube i nie ładuje modelu – film startuje po stuknięciu (`ytStart`),
   model w karcie po stuknięciu w manekina albo gdy widać `BM3_SEEN` jego miejsca (`bm3dWatch`); mapa tygodnia ładuje model od razu, jak dotąd.
+  E7-02: karta pokazuje historię ćwiczenia (`exHistCard`, `drawExChart`; bez historii nic). Rekordy, wiersze i główny wykres karty i Postępów idą ze wspólnych `progKind`, `progRecords`, `progMainChart`, `progDate`, `progSets`
+  – nie licz ich w karcie osobno.
 - Test startu bez sieci (A7a): `python3 testy/offline/offline.py --silniki chromium[,webkit]` (z katalogu repozytorium; potrzebuje Node i npm – przy pierwszym uruchomieniu buduje do katalogu tymczasowego prawdziwe moduły Firebase 10.14.1 z npm pod adresem udającym gstatic).
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,
   Firebase startuje (`FB.db`) i logowanie się rozwiązuje, zmiana planu i trening zapisują się lokalnie (stan, kolejka, lista niewysłanych); osobny scenariusz: internet jest, ale skrypt reCAPTCHA niedostępny (bloker).

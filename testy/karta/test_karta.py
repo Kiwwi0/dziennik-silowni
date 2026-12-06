@@ -43,6 +43,29 @@ window.ok = (v, co) => { if (!v) throw new Error(co); };
 window.poz = (exId, n) => ({...newItem(exId), sets:Array.from({length:n}, () => ({reps:10, kg:null}))});
 window.arkusz = () => document.querySelector('#sheet');
 window.napis = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim();
+window.BENCH = 'Barbell_Bench_Press_-_Medium_Grip';
+window.E = (exId, mode, ...sets) => ({exId, name:exId, mode, sets:sets.map(q => mode === 'time' ? {sec:q, kg:null} : {kg:q[0], reps:q[1]})});
+// treningi co tydzień, podane od najstarszego (w aplikacji SESS jest od najnowszego)
+window.historia = (...list) => { SESS = list.map((ex, i) => ({id:'s' + i, date:new Date(Date.UTC(2026, 0, 5 + 7 * i, 17)).toISOString(), dur:600, dayName:'T', ex:Array.isArray(ex) ? ex : [ex]})).reverse(); };
+const kafle = r => Object.fromEntries([...r.querySelectorAll('.tile')].map(t => [napis(t.querySelector('.l')), napis(t.querySelector('.v'))]));
+const wiersze = r => [...r.querySelectorAll('.tbl tbody tr')].map(t => [napis(t.cells[0]), napis(t.cells[1])]);
+const tytuly = r => [...r.querySelectorAll('.chart-card h3')].map(napis);
+const punkty = r => [...r.querySelectorAll('.chart circle:not(.hl), .chart path[fill="var(--accent)"]')].length;
+window.karta = (exId, wiecej = {}) => { sheets.length = 0; openSheet({type:'ex', id:exId, ...wiecej}); const h = arkusz().querySelector('.ex-hist');
+  return h && {kafle:kafle(h), wiersze:wiersze(h), tytuly:tytuly(h), punkty:punkty(h), napis:napis(h)}; };
+window.postepy = exId => { sheets.length = 0; renderSheet(); ui.tab = 'historia'; ui.hist = 'postepy'; ui.progEx = exId; ui.progRange = 'all'; render(); const v = document.querySelector('#view');
+  return {kafle:kafle(v), wiersze:wiersze(v), tytuly:tytuly(v), punkty:v.querySelector('.chart-card') ? punkty(v.querySelector('.chart-card')) : 0}; };
+// karta i Postępy: te same rekordy, te same ostatnie treningi (data i serie) i ten sam pierwszy wykres
+window.jakPostepy = (exId, rekordy) => {
+  const k = karta(exId), p = postepy(exId);
+  ok(k, 'brak historii w karcie ' + exId);
+  eq(Object.keys(k.kafle), rekordy, 'kafelki rekordów w karcie');
+  for (const n of rekordy){ ok(n in p.kafle, 'w Postępach brak kafelka ' + n); eq(k.kafle[n], p.kafle[n], n); }
+  eq(k.wiersze, p.wiersze.slice(0, 5), 'ostatnie treningi');
+  eq(k.tytuly, p.tytuly.slice(0, k.tytuly.length), 'tytuł wykresu');
+  eq(k.punkty, p.punkty, 'punkty wykresu');
+  return k;
+};
 """
 
 PRZYPADKI = []
@@ -154,6 +177,42 @@ def _(page, zap):
       SESS = [{id:'s', date:new Date().toISOString(), ex:[{exId:'Barbell_Squat', mode:'reps', sets:[{kg:50, reps:5}]}]}]; render(); }""")
     czekaj(page, "() => !!BM3.v && BM3.host.closest('#view') && document.querySelector('#view .bm3d-msg').hidden", 'mapa tygodnia', 40000)
     assert page.locator('#view .bm3d-load').count() == 0, 'mapa tygodnia nie powinna czekać na stuknięcie'
+
+
+# ---------- E7-02: historia w karcie ----------
+przypadek('E7-02-1: sztanga, 6 treningów: rekord, 1RM, 5 ostatnich (data i serie) i wykres – te same liczby co Postępy')(r"""() => {
+  historia(...[[40, 10], [45, 8], [50, 8], [55, 5], [60, 3], [50, 12]].map(s => E(BENCH, 'reps', s, [s[0], s[1] - 1])));
+  const k = jakPostepy(BENCH, ['Najcięższa seria', 'Szacowany max (1RM)']);
+  eq(k.wiersze.length, 5, 'pięć treningów'); eq(k.wiersze[0][1], '50×12, 50×11', 'najnowszy na górze');
+  eq(k.kafle['Najcięższa seria'], '60 kg × 3', 'rekord');
+  eq(k.tytuly, ['Najcięższa seria (kg)'], 'jeden mały wykres'); eq(k.punkty, 6, 'wykres z całej historii');
+  ok(k.napis.includes('Ostatnie 5 z 6'), 'opis: ' + k.napis);
+  karta(BENCH); ok(+arkusz().querySelector('.ex-hist svg').getAttribute('height') < 196, 'wykres ma być mały');
+}""")
+
+przypadek('E7-02-2: czas, masa ciała z obciążeniem i same powtórzenia: te same liczby co Postępy')(r"""() => {
+  historia([E('Plank', 'time', 30, 40), E('Pullups', 'reps', [0, 8], [5, 5]), E('Pushups', 'reps', [0, 20])],
+    [E('Plank', 'time', 60, 20), E('Pullups', 'reps', [10, 4]), E('Pushups', 'reps', [0, 25], [0, 15])],
+    [E('Plank', 'time', 45), E('Pullups', 'reps', [0, 11]), E('Pushups', 'reps', [0, 18])]);
+  jakPostepy('Plank', ['Najdłuższa seria']);
+  jakPostepy('Pullups', ['Najwięcej dodatkowo', 'Najwięcej powt. w serii']);
+  jakPostepy('Pushups', ['Najwięcej powt. w serii', 'Rekord łącznie']);
+}""")
+
+przypadek('E7-02-3: bez historii nie ma sekcji; po jednym treningu jest rekord i wiersz, bez wykresu; karta z treningu też ma historię')(r"""() => {
+  SESS = []; eq(karta(BENCH), null, 'pusta historia'); ok(!napis(arkusz()).includes('Twoja historia'), 'pusty nagłówek');
+  historia(E(BENCH, 'reps', [40, 10]));
+  const k = karta(BENCH, {noAdd:true}); eq([k.wiersze.length, k.tytuly], [1, []], 'jeden trening'); ok(!arkusz().querySelector('[data-exchart]'), 'wykres');
+  eq(karta('Barbell_Squat'), null, 'inne ćwiczenie bez historii');
+}""")
+
+przypadek('E7-02-4: wykres w karcie przetrwa odświeżenie widoku pod spodem; dymek po stuknięciu')(r"""() => {
+  historia(E(BENCH, 'reps', [40, 10]), E(BENCH, 'reps', [45, 8]));
+  karta(BENCH); const h = arkusz().querySelector('[data-exchart]');
+  ok(h.querySelector('svg'), 'brak wykresu'); h.innerHTML = ''; render(); drawCharts(); ok(h.querySelector('svg'), 'wykres po render() i zmianie rozmiaru');
+  const r = h.getBoundingClientRect(); h.dispatchEvent(new PointerEvent('pointerdown', {clientX:r.right - 20, clientY:r.top + 40, bubbles:true}));
+  ok(napis(h.querySelector('.ctip')).includes('45 kg'), 'dymek: ' + napis(h.querySelector('.ctip')));
+}""")
 
 
 def main():
