@@ -47,6 +47,9 @@ SZKIELET = ('<!doctype html><html lang="pl"><head><meta charset="utf-8">'
 # Znane błędy aplikacji: (nazwa kroku, kod kontroli) → "numer: opis". Kody: krok, pageerror, przewijanie, napis, firebase.
 ZNANE_BLEDY = {}
 
+# Do pracy nad jednym krokiem: DYMNY_TYLKO="D8,Dieta" uruchamia tylko kroki, w których nazwie jest któryś z tych napisów (w Actions nieustawione = wszystkie).
+TYLKO = [x for x in os.environ.get('DYMNY_TYLKO', '').split(',') if x]
+
 
 # Sztuczny Firebase dla kroków „zapis: …”: dokument stanu, treningi, zapis scalający (mergeFields + deleteField), transakcja, nasłuchy.
 # Nic nie wychodzi do sieci. Prawdziwej bazy (SDK, pamięć podręczna, tryb samolotowy) ten test NIE sprawdza.
@@ -226,6 +229,8 @@ class Przebieg:
 
     def krok(self, nazwa, fn, zrzut=None):
         """Wykonuje krok, potem strażników. Pierwsze naruszenie niezgłoszone jako znane błąd przerywa konfigurację."""
+        if TYLKO and not any(x in nazwa for x in TYLKO):
+            return
         t = time.time()
         naruszenia = []
         try:
@@ -2082,6 +2087,98 @@ def scenariusz(r):
         expect(historia.locator('.chart svg')).to_have_count(1)
         historia.evaluate("el => el.scrollIntoView({block:'start'})")
     r.krok('D5: karta ćwiczenia z historią (miniatura filmu, rekord, 5 treningów, mały wykres)', d5_karta, 'd5-karta-historia')
+
+    # ---- D8: „wstecz” i zamykanie arkuszy (E5-04, E6-09c) ----
+    def cicho():   # kolejka historii (hQ) opróżniona, nic nie czeka na history.go()
+        page.wait_for_timeout(60)
+        page.wait_for_function('() => !hPend && !hQ.length && !hQd')
+
+    def wstecz():
+        page.evaluate('() => history.back()'); cicho()
+
+    typy = lambda: page.evaluate('() => sheets.map(s => s.type)')
+
+    def d8_wstecz_arkusze():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)   # świeża karta: za nią nie ma nic, gest „wstecz” nie ma prawa wyjść ze strony
+        page.evaluate('() => { window.__zywa = 1; }')
+        adres = page.evaluate('() => location.href'); n0 = page.evaluate('() => history.length')
+        r.klik('[data-act="openSettings"]'); cicho()
+        assert typy() == ['settings'] and page.evaluate('() => history.length') == n0 + 1, 'otwarcie arkusza nie dodało wpisu historii'
+        wstecz(); ukryte('#sheet-wrap')
+        assert page.evaluate('() => [window.__zywa, location.href]') == [1, adres], 'gest „wstecz” wyszedł ze strony'
+        page.evaluate("() => { openSheet({type:'settings'}); openSheet({type:'ex', id:'Barbell_Squat'}); }"); cicho()
+        wstecz(); assert typy() == ['settings'], f'przy dwóch arkuszach zamknął się nie górny: {typy()}'
+        wstecz(); ukryte('#sheet-wrap')
+        assert page.evaluate('() => [window.__zywa, location.href]') == [1, adres]
+        # zamknięcie przyciskiem usuwa wpis: stan historii wraca do wyjściowego, „Naprzód” nie otwiera już nic
+        r.klik('[data-act="openSettings"]'); cicho(); r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap'); cicho()
+        assert page.evaluate('() => history.state') is None, 'po zamknięciu przyciskiem zostaje wpis nakładki'
+        page.evaluate('() => history.forward()'); cicho(); assert typy() == [] and page.evaluate('() => history.state') is None, '„Naprzód” po zamknięciu coś otworzył'
+        # Esc, tło i „Gotowe” też sprzątają wpis
+        for jak in ('esc', 'tlo'):
+            r.klik('[data-act="openSettings"]'); cicho()
+            if jak == 'esc': page.keyboard.press('Escape')
+            else: page.evaluate("() => document.querySelector('#sheet-wrap .scrim').click()")
+            ukryte('#sheet-wrap'); cicho(); assert page.evaluate('() => history.state') is None, f'po zamknięciu ({jak}) zostaje wpis'
+    r.krok('D8 (E5-04): „wstecz” zamyka arkusz (górny z dwóch), nie wychodzi ze strony; zamknięcie przyciskiem, Esc i tłem usuwa wpis', d8_wstecz_arkusze)
+
+    def d8_wstecz_zakladki():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        n0 = page.evaluate('() => history.length')
+        zakladka('plany'); cicho()
+        for _ in range(10):
+            r.klik('[data-act="openSettings"]'); cicho(); r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap'); cicho()
+        assert page.evaluate('() => history.length') <= n0 + 2, 'wpisy po 10 otwarciach i zamknięciach się namnażają'
+        wstecz()
+        expect(page.locator('#tabbar a[href="#trening"]')).to_have_attribute('aria-current', 'page')   # jeden krok = jedna zakładka, bez pustych kroków
+        assert page.evaluate('() => [location.hash, history.state]') == ['', None] or page.evaluate('() => location.hash') in ('', '#trening')
+    r.krok('D8 (E5-04): 10 × otwórz i zamknij arkusz przyciskiem, potem „wstecz” = jedna zmiana zakładki', d8_wstecz_zakladki)
+
+    def d8_wstecz_trening():
+        nowy_trening([{'sets': [(10, 20), (10, 20)]}])
+        cicho(); assert page.evaluate('() => ui.showWorkout && history.length') >= 2
+        wstecz(); ukryte('#workout')
+        assert page.evaluate('() => !!ACTIVE && !ui.showWorkout'), 'wstecz odrzucił trening zamiast go zwinąć'
+        expect(page.locator('[data-act="openWorkout"]').first).to_be_visible()
+        r.klik('[data-act="openWorkout"]'); expect(page.locator('#workout .wex').first).to_be_visible(); cicho()
+        page.evaluate("() => openSheet({type:'ex', id:'Barbell_Squat'})"); cicho()
+        wstecz(); assert typy() == [] and page.evaluate('() => ui.showWorkout'), 'wstecz przy arkuszu nad treningiem ma zamknąć tylko arkusz'
+        wstecz(); assert page.evaluate('() => !!ACTIVE && !ui.showWorkout')
+        # po odświeżeniu trening wraca otwarty; „wstecz” znów go zwija, a nie wychodzi ze strony
+        r.klik('[data-act="openWorkout"]'); cicho()
+        page.reload(wait_until='load'); expect(page.locator('#workout .wex').first).to_be_visible(); cicho()
+        page.evaluate('() => { window.__zywa = 1; }'); wstecz()
+        assert page.evaluate('() => [window.__zywa, !!ACTIVE, ui.showWorkout]') == [1, True, False], 'po odświeżeniu „wstecz” nie zwinął treningu'
+        # koniec treningu przy otwartym arkuszu zakończenia zamyka oba wpisy
+        r.klik('[data-act="openWorkout"]'); cicho(); page.evaluate("() => { openSheet({type:'finish', upd:false}); }"); cicho()
+        page.evaluate('() => endWorkout()'); cicho()
+        assert page.evaluate('() => [HD, !!(history.state && history.state.dz === HTOKEN)]') == [0, False], 'po zakończeniu treningu zostały wpisy nakładek'   # wpis z przed odświeżenia ma inny żeton: to zwykły wpis
+    r.krok('D8 (E5-04): „wstecz” zwija trening (zostaje w toku), zamyka arkusz nad nim, działa po odświeżeniu; koniec treningu sprząta wpisy', d8_wstecz_trening)
+
+    def d8_kalkulator():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        zakladka('dieta')
+        dane = "{sex:'m', by:'2000', h:'180', pal:'1.55', goal:'utr', kg:'80'}"
+        def otworz():
+            page.evaluate("() => { DIET.prof = null; ACT.dietCalc(); topSheet().f = %s; }" % dane); cicho()
+            assert typy()[-1] == 'dietCalc'
+        def sprawdz(jak):
+            prof = page.evaluate('() => DIET.prof')
+            assert prof and prof.get('by') == 2000 and prof.get('h') == 180, f'profil kalkulatora niezapisany po zamknięciu ({jak}): {prof}'
+        for jak in ('X', 'tło', 'Esc', 'Anuluj', 'wstecz', 'clearSheets', 'pod innym arkuszem'):
+            if jak == 'pod innym arkuszem':
+                page.evaluate("() => { DIET.prof = null; openSheet({type:'dietGoals', tab:'n', f:{k:'', b:'', w:'', t:''}, fT:{k:'', b:'', w:'', t:''}}); ACT.dietCalc(); topSheet().f = %s; }" % dane); cicho()
+            else:
+                otworz()
+            if jak == 'X': r.klik('#sheet .sheet-h [data-act="closeSheet"]')
+            elif jak == 'tło': page.evaluate("() => document.querySelector('#sheet-wrap .scrim').click()")
+            elif jak == 'Esc': page.keyboard.press('Escape')
+            elif jak == 'Anuluj': r.klik('#sheet .dc-f [data-act="closeSheet"]')
+            elif jak == 'wstecz': wstecz()
+            else: page.evaluate('() => { clearSheets(); renderSheet(); }')
+            cicho(); sprawdz(jak)
+            page.evaluate('() => { clearSheets(); renderSheet(); }'); cicho()
+    r.krok('D8 (E6-09c): kalkulator diety zapisuje profil po zamknięciu każdym sposobem', d8_kalkulator)
 
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():
