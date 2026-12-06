@@ -288,8 +288,6 @@ main{padding-block:2px 28px}
 
 /* plany */
 .plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.plan-h{display:flex;align-items:center;gap:8px;padding:12px 14px}
-.plan-h h3{font-family:var(--f-display);font-weight:800;font-size:24px;line-height:1;text-transform:uppercase;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
 .dayrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
 .dayrow .dn{font-weight:700}
 .plan > .dayrow:first-child,.day > .item:first-child{border-top:0}
@@ -310,8 +308,6 @@ main{padding-block:2px 28px}
 .sw-del .i{stroke:#fff}
 @media (prefers-reduced-motion: reduce){.sw > .sw-in{transition:none}}
 .day{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:4px 14px 14px}
-.day-h{display:flex;gap:6px;align-items:center;padding-block:10px}
-.day-h .input{font-weight:700}
 .item{border-top:1px solid var(--line)}
 .item.ss{box-shadow:inset 4px 0 0 var(--accent);padding-left:8px}
 .item.ss:not(.ss-a){border-top:1px dashed var(--line)}
@@ -387,8 +383,7 @@ main{padding-block:2px 28px}
 .wex.mini{padding-top:10px;padding-bottom:10px}
 .wex.mini .wex-h{align-items:center}
 .wex.mini .meta{display:flex;align-items:center;gap:4px;color:var(--good);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wex.mini.skipped .meta,.wex.mini.todo .meta{color:var(--muted)}
-.wex.mini.skipped .nm{text-decoration:line-through}
+.wex.mini.todo .meta{color:var(--muted)}
 .last{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .cal{display:grid;gap:8px}
 .sum-lead{margin:0;font-weight:600}
@@ -974,7 +969,6 @@ function discD(pr, c, n, r, cls, d, fit){
   const rx = nl < 1e-6 ? r : Math.max(minor, 0.6), ry = r;
   return D(d ?? C[2], [[C[0] - r, C[1] - r, C[2]], [C[0] + r, C[1] + r, C[2]]], M => `<ellipse cx="${f1(M.x(C))}" cy="${f1(M.y(C))}" rx="${f1(Math.max(rx * M.k, 0.8))}" ry="${f1(ry * M.k)}" transform="rotate(${f1(ang)} ${f1(M.x(C))} ${f1(M.y(C))})" class="${cls}"/>`, fit);
 }
-const hullPts = P => hull(P);
 function hull(P){
   const pts = P.map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (pts.length < 3) return pts;
@@ -1254,7 +1248,6 @@ const PRESS = ['Opuszczanie', 'Wyciskanie'];
 const PULL = ['Przyciąganie', 'Opuszczanie'];
 const RAISE = ['Unoszenie', 'Opuszczanie'];
 const CURL = ['Uginanie', 'Opuszczanie'];
-const EXT = ['Prostowanie', 'Uginanie'];
 const angOf = v => Math.atan2(v[1], v[0]) * 180 / Math.PI;
 
 /* ---------- wspólne elementy sprzętu ---------- */
@@ -2668,11 +2661,10 @@ const hasImg = id => EXMAP.has(id);
 const planById = id => S.plans.find(p => p.id === id);
 function ssRange(list, i){ let a = i, b = i; while (a > 0 && list[a - 1].ssNext) a--; while (b < list.length - 1 && list[b].ssNext) b++; return [a, b]; }
 function ssPos(list, i){ const [a, b] = ssRange(list, i); return b > a ? {a, b, n:b - a + 1, k:i - a} : null; }
-// E3-15: w superserii obowiązuje dłuższa z przerw (po rundzie i po całej superserii); poza superserią – własna przerwa ćwiczenia. Pominięte się nie liczą.
+// E3-15: w superserii obowiązuje dłuższa z przerw (po rundzie i po całej superserii); poza superserią – własna przerwa ćwiczenia.
 function ssRest(list, i, f = 'rest'){
   const [a, b] = ssRange(list, i), def = f === 'rest' ? S.settings.restSet : S.settings.restEx;
-  const g = list.slice(a, b + 1).filter(x => !x.skip);
-  return Math.max(0, ...(g.length ? g : [list[i]]).map(x => +(x[f] ?? def) || 0));
+  return Math.max(0, ...list.slice(a, b + 1).map(x => +(x[f] ?? def) || 0));
 }
 function ssUnlink(list, i){ if (i > 0 && list[i - 1]) list[i - 1].ssNext = false; if (list[i]) list[i].ssNext = false; }
 function itemRef(el){ const p = planById(el.dataset.plan); const it = p && p.items.find(i => i.id === el.dataset.item); return {p, it}; }
@@ -3658,13 +3650,6 @@ function templatePlans(t){
   return t.days.map(([day, items]) => ({id:uid(), name:(t.id.startsWith('fbw') ? day : t.name.replace(' · ', ' ') + ' · ' + day),
     items:items.filter(([id]) => EXMAP.has(id)).map(([id, n, reps, sec]) => ({...newItem(id), mode:sec ? 'time' : 'reps', sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, bReps:reps, kg:null})}))}));
 }
-function samplePlans(){
-  const mk = (exId, n, reps, kg, sec) => ({...newItem(exId), sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, bReps:reps, kg})});
-  return [
-    {id:uid(), name:'FBW A (przykład)', items:[mk('Barbell_Squat',3,8,40), mk('Barbell_Bench_Press_-_Medium_Grip',3,8,40), mk('Bent_Over_Barbell_Row',3,10,30), mk('Seated_Dumbbell_Press',3,10,12), mk('Plank',3,null,null,45)]},
-    {id:uid(), name:'FBW B (przykład)', items:[mk('Barbell_Deadlift',3,5,60), mk('Incline_Dumbbell_Press',3,10,16), mk('Dumbbell_Lunges',3,10,10), mk('Wide-Grip_Lat_Pulldown',3,10,40), mk('Hanging_Leg_Raise',3,12,null)]},
-  ];
-}
 
 /* ---------- sugerowana kolejność ćwiczeń ----------
    Poziomy: dynamiczne i wielostawowe (0–28), izolowane na duże partie (30), na małe partie (40, 42), brzuch, kondycja, cardio.
@@ -3977,13 +3962,6 @@ function ytTick(){
 function ytToggle(){ if (!YP.ready){ ytStart(); return; } const st = YP.p.getPlayerState(); (st === 1 || st === 3) ? YP.p.pauseVideo() : YP.p.playVideo(); }
 
 /* ---------- mapa mięśni (sylwetka z przodu i z tyłu) ---------- */
-// nasze nazwy mięśni → obszary manekina (sufiks F/B = tylko przód / tylko tył)
-const MUSCLE_REGIONS = {
-  'klatka piersiowa':['chest'], 'barki':['delts'], 'biceps':['biceps'], 'triceps':['triceps'], 'przedramiona':['forearm'],
-  'brzuch':['abs','obliques'], 'czworogłowe uda':['quads'], 'przywodziciele':['adductors'], 'odwodziciele':['abductors'],
-  'pośladki':['glutes','abductors'], 'dwugłowe uda':['hamstrings'], 'łydki':['calves'], 'najszerszy grzbietu':['lats'],
-  'środek pleców':['midback','trapsB'], 'prostowniki grzbietu':['erectors'], 'kaptury':['traps'], 'szyja':['neck'],
-};
 const GROUP_MUSCLES = {'Klatka piersiowa':['klatka piersiowa'], 'Plecy':['najszerszy grzbietu','środek pleców'], 'Barki':['barki'],
   'Biceps':['biceps'], 'Triceps':['triceps'], 'Czworogłowe uda':['czworogłowe uda'], 'Dwugłowe uda':['dwugłowe uda'],
   'Pośladki i biodra':['pośladki'], 'Łydki':['łydki'], 'Brzuch':['brzuch']};
@@ -5161,11 +5139,11 @@ function syncWorkout(){
   if (!ACTIVE || !ui.showWorkout){ if (!el.hidden){ el.hidden = true; el.innerHTML = ''; } lockBody(); return; }
   if (el.hidden || !el.firstChild) renderWorkout();
 }
-// ćwiczenie „otwarte” = nie pominięte i ma niezrobione serie; „zakończone” = pominięte albo wszystkie serie zrobione
-const exOpen = x => !!x && !x.skip && x.sets.some(s => !s.done);
-const exFin = x => !!x && (x.skip || (x.sets.length > 0 && x.sets.every(s => s.done)));
+// ćwiczenie „otwarte” = ma niezrobione serie; „zakończone” = wszystkie serie zrobione
+const exOpen = x => !!x && x.sets.some(s => !s.done);
+const exFin = x => !!x && x.sets.length > 0 && x.sets.every(s => s.done);
 // czeka pytanie o zapas po ostatniej serii: karta zostaje na swoim miejscu na liście (zwinięta od B1b), aż padnie odpowiedź albo następna seria
-const rirPending = x => !x.skip && S.settings.askRir !== false && ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key && x.sets[ACTIVE.rirAsk.j] && x.sets[ACTIVE.rirAsk.j].done && x.sets[ACTIVE.rirAsk.j].rir == null;
+const rirPending = x => S.settings.askRir !== false && ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key && x.sets[ACTIVE.rirAsk.j] && x.sets[ACTIVE.rirAsk.j].done && x.sets[ACTIVE.rirAsk.j].rir == null;
 // zakończone ćwiczenia (całe superserie razem) na górę listy, reszta w dotychczasowej kolejności.
 // Zmienia kolejność w ACTIVE.ex, więc indeksy minutnika przeliczamy po kluczach. Zwraca true, gdy coś się przesunęło.
 function floatDone(){
@@ -5290,8 +5268,8 @@ const rirTxt = v => v >= 3 ? '3+' : String(v);
 function woProgress(){
   let tot = 0, done = 0, sec = 0; const open = ACTIVE.ex.filter(x => exOpen(x)), lastOpen = open[open.length - 1];
   for (const x of ACTIVE.ex){
-    const o = x.skip ? [] : x.sets.filter(s => !s.done), d = x.sets.filter(s => s.done).length;   // pominięte: liczą się tylko zrobione serie
-    tot += x.skip ? d : x.sets.length; done += d; if (!o.length) continue;
+    const o = x.sets.filter(s => !s.done), d = x.sets.filter(s => s.done).length;
+    tot += x.sets.length; done += d; if (!o.length) continue;
     sec += x.mode === 'time' ? o.reduce((a, s) => a + (+(s.sec ?? s.tSec) || 30), 0) : o.length * 40;
     if (!x.ssNext){ const k = ACTIVE.ex.indexOf(x); sec += ssRest(ACTIVE.ex, k) * (o.length - 1) + (x !== lastOpen ? ssRest(ACTIVE.ex, k, 'restAfter') : 0); }
     sec += 30;
@@ -5305,7 +5283,7 @@ const RIR_GUARD_MS = 400;
 function rirBarHTML(){
   const A = ACTIVE && ACTIVE.rirAsk; if (!A || S.settings.askRir === false) return '';
   const i = ACTIVE.ex.findIndex(x => x.key === A.key), x = ACTIVE.ex[i], s = x && x.sets[A.j];
-  if (!s || !s.done || x.skip || x.mode === 'time') return '';
+  if (!s || !s.done || x.mode === 'time') return '';
   return `<div class="tb-rir" role="group" aria-label="Powtórzenia w zapasie po serii ${A.j + 1}"><div class="wrap"><span>Zapas · seria ${A.j + 1}</span>${[0, 1, 2, 3].map(v => `<button data-act="wRir" data-i="${i}" data-wk="${x.key}" data-j="${A.j}" data-v="${v}" aria-pressed="${s.rir === v}" aria-label="${v === 0 ? 'Zero, do upadku' : rirTxt(v) + ' w zapasie'}">${rirTxt(v)}</button>`).join('')}</div></div>`;
 }
 function wCard(x, i, cur, curR){
@@ -5320,10 +5298,10 @@ function wCard(x, i, cur, curR){
   if (!isCur && !manual){
     const fin = exFin(x), setTxt = s => t ? (s.sec ?? s.tSec ?? '–') + ' s' : ((s.kg ?? s.tKg) != null ? fmtN(s.kg ?? s.tKg) + '×' : '') + (s.reps ?? s.tReps ?? '–');
     const sum = (fin ? x.sets.filter(s => s.done) : x.sets).map(setTxt).join(' · ');
-    const meta = x.skip ? 'Pominięte' + (doneN ? ` · ${doneN} z ${x.sets.length} serii` : '') : fin ? `${svg('check','i s')} ${esc(sum)}` : `${doneN} z ${x.sets.length} · ${esc(sum)}`;
-    return `<article class="wex mini${fin ? ' alldone' : ' todo'}${x.skip ? ' skipped' : ''}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}"><div class="wex-h">${thumb(x.exId)}
+    const meta = fin ? `${svg('check','i s')} ${esc(sum)}` : `${doneN} z ${x.sets.length} · ${esc(sum)}`;
+    return `<article class="wex mini${fin ? ' alldone' : ' todo'}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}"><div class="wex-h">${thumb(x.exId)}
       <div><span class="nm">${esc(ex.name)}</span><div class="meta">${meta}</div></div>
-      <button class="btn sm" data-act="${x.skip ? 'wUnskip' : 'wOpenCard'}" data-i="${i}" data-wk="${x.key}">${x.skip ? 'Przywróć' : 'Pokaż'}</button><button class="iconbtn sm plain" data-act="wDelEx" data-i="${i}" data-wk="${x.key}" aria-label="Usuń ćwiczenie z treningu: ${esc(ex.name)}">${svg('trash','i s')}</button></div></article>`;
+      <button class="btn sm" data-act="wOpenCard" data-i="${i}" data-wk="${x.key}">Pokaż</button><button class="iconbtn sm plain" data-act="wDelEx" data-i="${i}" data-wk="${x.key}" aria-label="Usuń ćwiczenie z treningu: ${esc(ex.name)}">${svg('trash','i s')}</button></div></article>`;
   }
   let h = `${sp && sp.k === 0 ? `<div class="ss-wlbl">Superseria · robisz na zmianę, przerwa po rundzie</div>` : ''}<article class="wex ${i === cur ? 'cur' : ''} ${all ? 'alldone' : ''}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}">
     <div class="wex-h"><button class="iconbtn plain" style="width:auto;height:auto;padding:0" data-act="exInfo" data-id="${esc(x.exId)}" aria-label="Technika: ${esc(ex.name)}">${thumb(x.exId)}</button>
@@ -5536,7 +5514,7 @@ function buildSession(){
   // kolejność w zapisie = kolejność pierwszej odhaczonej serii (firstAt); starsze treningi w toku bez firstAt zostają w kolejności listy
   const ord = ACTIVE.ex.map((x, k) => ({x, k})).sort((a, b) => (a.x.firstAt ?? Infinity) - (b.x.firstAt ?? Infinity) || a.k - b.k).map(o => o.x);
   // n = liczba serii ćwiczenia w tym treningu (także niezrobionych): podpowiedź progresji odróżnia przerwany trening od kompletu
-  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' && !x.skip ? {n:x.sets.length} : {}),
+  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' ? {n:x.sets.length} : {}),
     sets:x.sets.filter(s => s.done).map(s => x.mode === 'time' ? {sec:Math.round(s.sec ?? 0), kg:s.kg || null} : {reps:Math.round(s.reps ?? 0), kg:s.kg || null, ...(s.rir != null ? {rir:s.rir} : {})})})).filter(x => x.sets.length);
   // zawieszony trening: czas liczony do ostatniej serii, a nie do chwili zapisania (np. kilka dni później)
   const end = isStale() ? (ACTIVE.lastSetAt || ACTIVE.startedAt + STALE_MS) : Date.now();
@@ -5718,7 +5696,6 @@ const ACT = {
   openTemplates(){ openSheet({type:'templates'}); },
   tplAdd(el){ const t = TEMPLATES.find(q => q.id === el.dataset.id); if (!t) return; const ps = templatePlans(t); S.plans.push(...ps); commit(); sheets.length = 0; renderSheet(); ui.planId = null;
     if (location.hash !== '#trening') location.hash = 'trening'; else render(); scrollTo(0, 0); toast(`Dodano ${ps.length} ${pl(ps.length, 'plan', 'plany', 'planów')}: ${t.name}. Wpisz swoje ciężary w edycji planu.`); },
-  loadSample(){ S.plans.push(...samplePlans()); commit(); toast('Dodano plany „FBW A” i „FBW B”. Dopasuj ciężary w edycji planu.'); },
   planMove(el){ const p = planById(el.dataset.plan); move(S.plans, S.plans.indexOf(p), +el.dataset.dir); commit(); },
   editPlan(el){ ui.planId = el.dataset.plan; ui.openItem = null; if (ui.tab !== 'plany') location.hash = 'plany'; else render(); scrollTo(0, 0); },
   closePlan(){ ui.planId = null; render(); },
@@ -6089,7 +6066,6 @@ const ACT = {
     if (ui.wOpen) grp.forEach(y => delete ui.wOpen[y.key]);
     saveActive(); renderWorkout(); toast(getEx(x.exId).name + ': przesunięte, teraz ' + getEx(next[0].exId).name + '.');
   },
-  wUnskip(el){ const x = ACTIVE.ex[+el.dataset.i]; delete x.skip; saveActive(); renderWorkout(); },
   wSS(el){ const x = ACTIVE.ex[+el.dataset.i]; x.ssNext = !x.ssNext; ui.wMenu = null; saveActive(); renderWorkout(); },
   wSwap(el){ const x = ACTIVE.ex[+el.dataset.i]; ui.wMenu = null; openSheet({type:'swap', ctx:'w', key:x.key, exId:x.exId}); },
   itemSwap(el){ const {p, it} = itemRef(el); openSheet({type:'swap', ctx:'p', plan:p.id, item:it.id, exId:it.exId}); },
