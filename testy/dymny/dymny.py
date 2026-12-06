@@ -274,7 +274,7 @@ def scenariusz_web(r):
     def start():
         page.goto(BASE + '/', wait_until='load')
         expect(page.locator('body')).to_contain_text('Wybierz swoje konto')
-        expect(page.locator('body')).to_contain_text('Nie udało się połączyć z bazą')
+        expect(page.locator('body')).to_contain_text('Nie udało się wczytać kont')
         assert any('firebase-app.js' in u for u in r.firebase), 'web/index.html nie próbował wczytać Firebase (zła strona w teście?)'
     r.krok('web/: start strony (wybór konta, Firebase odcięty)', start, 'web-start')
 
@@ -2103,7 +2103,7 @@ def scenariusz(r):
         page.evaluate('() => { window.__zywa = 1; }')
         adres = page.evaluate('() => location.href'); n0 = page.evaluate('() => history.length')
         r.klik('[data-act="openSettings"]'); cicho()
-        assert typy() == ['settings'] and page.evaluate('() => history.length') == n0 + 1, 'otwarcie arkusza nie dodało wpisu historii'
+        assert typy() == ['settings'] and page.evaluate('() => history.state && history.state.n') == 1, 'otwarcie arkusza nie dodało wpisu historii'   # długość historii bywa obcięta (limit 50 wpisów), więc patrzymy na stan wpisu
         wstecz(); ukryte('#sheet-wrap')
         assert page.evaluate('() => [window.__zywa, location.href]') == [1, adres], 'gest „wstecz” wyszedł ze strony'
         page.evaluate("() => { openSheet({type:'settings'}); openSheet({type:'ex', id:'Barbell_Squat'}); }"); cicho()
@@ -2225,6 +2225,31 @@ def scenariusz(r):
         assert page.evaluate("() => { clearSheets(); renderSheet(); openShareImport(''); return document.activeElement.id; }") == 'shcode', 'kod planu: pole bez fokusu od razu'
         page.evaluate('() => { clearSheets(); renderSheet(); }')
     r.krok('D8 (E5-07): pola PIN-u i kodu planu dostają fokus od razu', d8_pin_fokus)
+
+    # ---- D8: komunikaty (E5-11) ----
+    def d8_komunikaty():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        czasy = page.evaluate("() => [toastMs('Zapisano.'), toastMs('x'.repeat(60)), toastMs('x'.repeat(200))]")
+        assert czasy[0] == 2600 and 2600 < czasy[1] < czasy[2] <= 8000, f'czas komunikatu ma zależeć od długości: {czasy}'
+        # błąd zapisu: nie znika po 2,6 s ani po 7 s, dopóki go nie stuknąć; stuknięcie go zamyka
+        page.evaluate("() => toastErr('Nie udało się zapisać zmian na koncie. Spróbuję ponownie.')")
+        page.wait_for_timeout(2900)
+        expect(page.locator('#toast.show.err')).to_have_count(1)
+        pole = page.locator('#toast').bounding_box(); assert pole['height'] >= 44, f'komunikat błędu za niski do stuknięcia: {pole}'
+        r.klik('#toast'); expect(page.locator('#toast.show')).to_have_count(0)
+        # zwykły komunikat po wcześniejszym błędzie nie jest już „błędem” (klasa i akcja zdjęte)
+        page.evaluate("() => { toastErr('Błąd.'); toast('Zapisano.'); }")
+        assert page.evaluate("() => [document.getElementById('toast').classList.contains('err'), document.getElementById('toast').dataset.act]") == [False, None]
+        # kod techniczny tylko w Ustawieniach, w komunikacie jest słowo „konto”, bez „bazy” i „folderu”
+        page.evaluate("() => { dietWarned = false; dietListenErr({code:'unavailable'}); }")
+        tekst = page.locator('#toast').inner_text()
+        assert 'konto' in tekst or 'kontem' in tekst, tekst
+        assert not re.search(r'unavailable|kod|baz|folder', tekst, re.I), f'w komunikacie jest kod albo „baza”: {tekst}'
+        r.klik('#toast')
+        page.evaluate("() => openSheet({type:'settings'})")
+        expect(page.locator('#sheet')).to_contain_text('unavailable')
+        page.evaluate('() => { clearSheets(); renderSheet(); }')
+    r.krok('D8 (E5-11): błąd zapisu zostaje do stuknięcia, czas komunikatu zależy od długości, kod techniczny tylko w Ustawieniach', d8_komunikaty)
 
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():

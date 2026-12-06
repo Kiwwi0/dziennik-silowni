@@ -244,7 +244,7 @@ przypadek('E4-12 baza: błąd nasłuchu dni i dokumentu diety daje komunikat (je
   baza(); dietOpen('t1');
   const dni = __nasluch['folders/t1/diet'], t = document.querySelector('#toast');
   ok(dni && dni.length === 2, 'nasłuch dni ma funkcję błędu');
-  t.textContent = ''; dni[1]({code:'unavailable'}); ok(t.textContent.includes('przestała się synchronizować') && t.textContent.includes('unavailable'), 'komunikat: ' + t.textContent);
+  t.textContent = ''; dni[1]({code:'unavailable'}); ok(t.textContent.includes('przestała się synchronizować z kontem') && !t.textContent.includes('unavailable') && !/bazą|folder|kod/.test(t.textContent), 'komunikat bez kodu i bez „bazy”: ' + t.textContent); ok(t.classList.contains('err'), 'błąd zostaje do stuknięcia'); eq(lastErr.code, 'unavailable', 'kod tylko w Ustawieniach');
   t.textContent = ''; __nasluch['folders/t1/data/diet'][1]({code:'permission-denied'}); eq([t.textContent, dietErr], ['', 'permission-denied'], 'drugi raz cicho, kod zapamiętany');
 }""")
 

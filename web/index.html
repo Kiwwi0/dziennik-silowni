@@ -23,7 +23,7 @@
 /* Układ: aplikacja mobilna w jednej kolumnie (max 680 px) z dolnym paskiem zakładek;
    trening to pełnoekranowa nakładka z przyklejonym paskiem timera przerw. */
 :root{
-  --bg:#E8EBEE; --surface:#FFFFFF; --surface-2:#F2F4F6; --ink:#13171B; --ink-2:#434C55; --muted:#646D76; --line:#D2D7DC;
+  --bg:#E8EBEE; --surface:#FFFFFF; --surface-2:#F2F4F6; --ink:#13171B; --ink-2:#434C55; --muted:#5C656E; --line:#D2D7DC;
   --accent:#1D4ED8; --accent-ink:#FFFFFF; --accent-soft:#DDE6FB;
   --good:#15784A; --good-ink:#FFFFFF; --good-soft:#D7EFE2; --bad:#B42318; --bad-soft:#FBE2DE; --warn:#8F5200; --warn-soft:#FCEBCB;
   --tb-bg:#13171B; --tb-ink:#F2F4F6; --tb-muted:#A3ACB5; --tb-line:#3A4148; --tb-warn:#F2C230; --tb-over:#2FA36B; --tb-over-ink:#06150D;
@@ -71,10 +71,10 @@ svg.i.s{width:18px;height:18px}
 .appbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg)}
 .appbar .wrap{display:flex;align-items:flex-end;gap:12px;padding-block:14px 10px}
 .appbar .ttl{flex:1;min-width:0}
-.brand{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:3px}
+.brand{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:3px}
 .appbar h1{font-family:var(--f-display);font-weight:800;font-size:36px;line-height:.95;letter-spacing:.01em;text-transform:uppercase;margin:0}
 .iconbtn{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);flex:none}
-.iconbtn.sm{width:36px;height:36px;border-radius:9px}
+.iconbtn.sm{width:44px;height:44px;border-radius:9px}
 .iconbtn.plain{border-color:transparent;background:transparent}
 .who{display:inline-flex;align-items:center;gap:6px;max-width:42vw;height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;flex:none}
 .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -82,7 +82,7 @@ svg.i.s{width:18px;height:18px}
 /* zakładki */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
 .tabbar .wrap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding-block:6px}
-.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;border:0;background:none;color:var(--muted);font-size:11.5px;font-weight:600;border-radius:10px;text-decoration:none}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;border:0;background:none;color:var(--muted);font-size:12px;font-weight:600;border-radius:10px;text-decoration:none}
 .tab[aria-current="page"]{color:var(--accent)}
 .tab[aria-current="page"] svg{stroke-width:2.3}
 
@@ -123,7 +123,7 @@ svg.i.s{width:18px;height:18px}
 .dt-wk-h[aria-expanded=true] .i{transform:rotate(90deg)}
 .dt-wk-b{display:grid;gap:14px;padding:2px 10px 14px}
 .dt-wk-d{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
-.dt-wk-d button{position:relative;display:grid;justify-items:center;gap:4px;padding:2px 0;background:none;border:0;color:var(--muted);font:inherit;font-size:11.5px;min-height:44px}
+.dt-wk-d button{position:relative;display:grid;justify-items:center;gap:4px;padding:2px 0;background:none;border:0;color:var(--muted);font:inherit;font-size:12px;min-height:44px}
 .dt-wk-d button:disabled{opacity:.4}
 .dt-wk-d .dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);box-sizing:border-box}
 .dt-wk-d .dot.ok{background:var(--accent);border-color:var(--accent)}
@@ -166,7 +166,7 @@ svg.i.s{width:18px;height:18px}
 .dt-out{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center;background:var(--surface-2);border-radius:12px;padding:12px 6px}
 .dt-out div{display:grid;gap:2px;min-width:0}
 .dt-out b{font-family:var(--f-display);font-weight:800;font-size:26px;line-height:1}
-.dt-out span{font-size:11.5px;color:var(--muted);font-weight:600}
+.dt-out span{font-size:12px;color:var(--muted);font-weight:600}
 
 /* przyciski i pola */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap}
@@ -175,10 +175,10 @@ svg.i.s{width:18px;height:18px}
 .btn.danger.fill{background:var(--bad);color:var(--surface)}
 .btn.ghost{background:transparent;border-color:transparent;padding:0 8px}
 .btn.block{width:100%}
-.btn.sm{min-height:36px;padding:0 12px;font-size:13.5px;border-radius:9px}
+.btn.sm{min-height:44px;padding:0 12px;font-size:13.5px;border-radius:9px}
 .btn:disabled{opacity:.45;cursor:default}
 .field{display:grid;gap:6px}
-.lbl{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}
+.lbl{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}
 .input{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:16px}
 textarea.input{min-height:96px;resize:vertical;line-height:1.4}
 .search{position:relative}
@@ -186,10 +186,10 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.4}
 .search .input{padding-left:42px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:13.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;min-height:44px;font-size:13.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
-.seg button{border:0;background:transparent;padding:9px 14px;font-weight:600;font-size:13.5px;color:var(--ink-2);min-height:40px}
+.seg button{border:0;background:transparent;padding:9px 14px;font-weight:600;font-size:13.5px;color:var(--ink-2);min-height:44px}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .stepper{display:inline-flex;align-items:center;gap:4px}
 .stepper b{min-width:72px;text-align:center;font-variant-numeric:tabular-nums}
@@ -274,7 +274,7 @@ main{padding-block:2px 28px}
 .bm-figs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:400px;margin:0 auto}
 .bm-fig{display:grid;gap:2px;justify-items:center}
 .bm-fig svg{display:block;width:100%;height:auto}
-.bm-cap{font:700 10.5px var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.bm-cap{font:700 12px var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .bodymap .ol{fill:var(--surface);stroke:var(--line);stroke-width:2;vector-effect:non-scaling-stroke}
 .bodymap .k{fill:var(--bm-skin)}
 .bodymap .m{fill:var(--bm-muscle)}
@@ -312,14 +312,14 @@ main{padding-block:2px 28px}
 .item{border-top:1px solid var(--line)}
 .item.ss{box-shadow:inset 4px 0 0 var(--accent);padding-left:8px}
 .item.ss:not(.ss-a){border-top:1px dashed var(--line)}
-.ss-lbl{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);padding:10px 0 0}
+.ss-lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);padding:10px 0 0}
 .item-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:10px 0;border:0;background:none;text-align:left}
 .item-h .nm{font-weight:600;line-height:1.25}
 .item-h .meta{font-size:12.5px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
 .item-b{display:grid;gap:14px;padding:4px 0 16px}
 .ptable{display:grid;gap:6px}
 .prow{display:grid;grid-template-columns:58px minmax(0,1fr) minmax(0,1fr) 40px;gap:6px;align-items:center}
-.prow.head{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.prow.head{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .prow .input{text-align:center;font-variant-numeric:tabular-nums;padding:8px}
 .prow .sn{font-weight:600;font-size:13.5px;color:var(--ink-2)}
 .rests{display:grid;gap:8px}
@@ -360,7 +360,7 @@ main{padding-block:2px 28px}
 .wo-t .wo-p{display:block;color:var(--ink-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wo-bar{position:absolute;left:0;bottom:-1px;height:3px;background:var(--accent);transition:width .3s}
 .qstep{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;font-size:13px;color:var(--muted)}
-.qstep .qn{flex-basis:100%;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.qstep .qn{flex-basis:100%;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
 .qstep .stepper b{min-width:44px;color:var(--ink)}
 /* B3 (E5-02): w nakładce treningu każdy przycisk ma pole dotyku co najmniej 44 × 44 px (poza nią rozmiary poprawia osobne zlecenie) */
 #workout .iconbtn.sm{width:44px;height:44px}
@@ -376,7 +376,7 @@ main{padding-block:2px 28px}
 .wex.ss{border-left:4px solid var(--accent)}
 .wex.ss-link{margin-bottom:-6px;border-bottom-left-radius:4px;border-bottom-right-radius:4px}
 .wex.ss-link + .wex.ss{border-top-left-radius:4px;border-top-right-radius:4px}
-.ss-wlbl{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:-4px}
+.ss-wlbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:-4px}
 .wex-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
 .wex-h .nm{font-weight:700;line-height:1.2;background:none;border:0;padding:0;text-align:left}
 .wex-h .meta{font-size:12.5px;color:var(--muted);margin-top:2px}
@@ -429,10 +429,10 @@ main{padding-block:2px 28px}
 .th-seg{display:flex;width:100%}
 .th-seg button{flex:1 1 0;min-width:0;padding:0 6px}
 .wk-freq{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.wk-freq .seg button{min-width:36px;padding:0 8px}
+.wk-freq .seg button{min-width:44px;padding:0 8px}
 .wk-tgt b{color:var(--ink)}
 .next{display:grid;gap:6px;padding:10px 0 4px}
-.next .lbl{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.next .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .next-b{display:flex;align-items:center;gap:10px;text-align:left;border:1px dashed var(--line);background:var(--surface-2);border-radius:10px;padding:8px 10px;color:var(--ink);cursor:pointer;font:inherit}
 .next-b>span{display:grid;min-width:0}
 .next-b b{font-size:14px;font-weight:600}
@@ -469,21 +469,22 @@ main{padding-block:2px 28px}
 .wk-bar{grid-column:1/-1;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
 .wk-bar i{display:block;height:100%;border-radius:99px;background:var(--wk-low)}
 .wk-bar i.ok{background:var(--good)} .wk-bar i.rec{background:var(--hl)}
-.wk-tag{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--surface-2);color:var(--muted)}
+.wk-tag{font-size:12px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--surface-2);color:var(--muted)}
 .wk-tag.rec{background:var(--bad-soft);color:var(--bad)} .wk-tag.ok{background:var(--good-soft);color:var(--good)} .wk-tag.none{color:var(--ink)}
 .wk-sug{grid-column:1/-1;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.wk-ex{border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:99px;padding:4px 10px;font:600 12.5px var(--f-body);cursor:pointer}
+.wk-ex{border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:99px;padding:4px 12px;min-height:44px;font:600 12.5px var(--f-body);cursor:pointer}
 @media (max-width:360px){.wk-row{grid-template-columns:104px minmax(0,1fr)}}
 .cal-h{display:flex;align-items:center;justify-content:space-between}
 .cal-h b{font-size:15px;text-transform:capitalize}
 .cal-h .iconbtn{font-size:22px;line-height:1}
-.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.cal-g>*{aspect-ratio:1;display:grid;place-items:center;border-radius:10px;font:600 14px var(--f-body);font-variant-numeric:tabular-nums;color:var(--ink-2);border:0;background:transparent;padding:0}
-.cal-w>*{aspect-ratio:auto;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:0;text-align:center}
+.cal .cal-g{margin:0 -10px}   /* kalendarz wchodzi w odstęp karty: przy 375 px kolumna ma wtedy ponad 44 px */   /* D8 (E5-10): komórki bez odstępów, żeby pole dotyku miało 44 px; odstęp robi przezroczysta ramka */
+.cal-g>*{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;font:600 14px var(--f-body);font-variant-numeric:tabular-nums;color:var(--ink-2);border:2px solid transparent;background:transparent;background-clip:padding-box;padding:0}
+.cal-w>*{aspect-ratio:auto;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .cal-g .on{background:var(--accent);color:var(--accent-ink);cursor:pointer}
 .cal-g .today{box-shadow:inset 0 0 0 2px var(--ink)}
 .cal-g .on{position:relative}
-.cal-n{position:absolute;top:2px;right:3px;min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:var(--accent-ink);color:var(--accent);font:700 10px/15px var(--f-body);font-style:normal}
+.cal-n{position:absolute;top:2px;right:3px;min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:var(--accent-ink);color:var(--accent);font:700 12px/15px var(--f-body);font-style:normal}
 .prog-rg{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .prog-rg .seg button{padding:9px 11px}
 .tempo{display:grid;gap:6px;font-size:14px}
@@ -494,12 +495,12 @@ main{padding-block:2px 28px}
 .cal-f b{color:var(--ink)}
 .sets{display:grid;gap:6px}
 .srow{display:grid;grid-template-columns:22px minmax(0,1fr) 70px 64px 50px;gap:6px;align-items:center}
-.srow.head{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.srow.head{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;color:var(--muted)}
 .srow.head span:nth-child(n+3){text-align:center}
 .srow .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 .srow .tgt{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:grid;line-height:1.2}
 .srow .tgt>*{overflow:hidden;text-overflow:ellipsis}
-.srow .tgt small{font-size:11.5px;color:var(--ink-2);font-weight:600}
+.srow .tgt small{font-size:12px;color:var(--ink-2);font-weight:600}
 .prog{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);background:var(--surface-2);border-radius:10px;padding:8px 10px}
 .prog.up{color:var(--ink);background:var(--good-soft)}
 .prog.up .i{flex:none;color:var(--good)}
@@ -514,7 +515,7 @@ main{padding-block:2px 28px}
 .chk[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:var(--good-ink)}
 .chk.run{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .plates{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12.5px;color:var(--muted)}
-.plate{display:inline-grid;place-items:center;min-width:32px;height:22px;padding:0 5px;border-radius:4px;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+.plate{display:inline-grid;place-items:center;min-width:32px;height:22px;padding:0 5px;border-radius:4px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
 .p25{background:var(--plate-25)} .p20{background:var(--plate-20)} .p15{background:var(--plate-15);color:#1b1500} .p10{background:var(--plate-10)}
 .p5{background:var(--plate-5);color:#1b1d20;box-shadow:inset 0 0 0 1px var(--line)} .ps{background:var(--plate-s)}
 .wex-f{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -616,17 +617,17 @@ main{padding-block:2px 28px}
 .dc-mac{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .dc-mac .tile .v{font-size:20px}
 .dc-mac .tile .l{overflow-wrap:anywhere}
-.dc-src{font-size:11.5px;color:var(--muted);margin:0}
+.dc-src{font-size:12px;color:var(--muted);margin:0}
 .chart{position:relative;width:100%;touch-action:pan-y}
 .chart svg{display:block;max-width:100%}
 .chart .grid line{stroke:var(--line);stroke-width:1}
-.chart text{fill:var(--muted);font-size:11px;font-family:var(--f-body);font-variant-numeric:tabular-nums}
+.chart text{fill:var(--muted);font-size:12px;font-family:var(--f-body);font-variant-numeric:tabular-nums}
 .chart text.end{fill:var(--ink);font-weight:700;font-size:12px}
 .chart .xh{stroke:var(--ink-2);stroke-width:1}
 .ctip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:7px;font-size:12px;line-height:1.35;white-space:nowrap;transform:translate(-50%,calc(-100% - 10px));z-index:2}
 .tbl{overflow-x:auto}
 .tbl table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
-.tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl th{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 .tbl td{padding:8px;border-bottom:1px solid var(--line)}
 .tbl td:not(:first-child),.tbl th:not(:first-child){text-align:right}
 .set-list{display:flex;flex-wrap:wrap;gap:6px}
@@ -636,13 +637,15 @@ main{padding-block:2px 28px}
 .sed-ex{gap:6px;padding-top:12px;border-top:1px solid var(--line);scroll-margin-top:60px}
 .sed-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center}
 .sed-row .input{text-align:center;padding-inline:6px}
-.sed-row.head{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:center}
+.sed-row.head{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:center}
 .sed-row .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 .sed-f{position:sticky;bottom:0;background:var(--surface);padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));justify-content:flex-end;z-index:2}
 .set-list span{font-size:13px;font-variant-numeric:tabular-nums;padding:3px 8px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line)}
 
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-weight:600;font-size:14px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
+#toast.err{pointer-events:auto;cursor:pointer;min-height:44px;display:flex;align-items:center;padding-right:16px}
+#toast.err::after{content:'×';margin-left:12px;font-size:22px;line-height:1;font-weight:800}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:4px 6px 4px 14px}
 .toast-btn{border:0;background:none;color:inherit;font:inherit;font-weight:800;text-decoration:underline;padding:8px 10px;min-height:44px}
 @media (prefers-reduced-motion: reduce){#toast{transition:none}}
@@ -2535,11 +2538,19 @@ const LS = {
   del(k){ try { localStorage.removeItem(k); } catch {} },
 };
 let toastT, undoFn = null;
-function toast(msg, ms = 2600){ const t = $('#toast'); undoFn = null; t.classList.remove('act'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+// D8 (E5-11): czas zwykłego komunikatu zależy od długości tekstu (ok. 18 znaków na sekundę + zapas, od 2,6 do 8 s);
+// komunikat o błędzie (toastErr) zostaje, aż ktoś go stuknie, a bez stuknięcia znika po 30 s.
+const TOAST_ERR_MS = 30000;
+const toastMs = msg => Math.min(8000, Math.max(2600, 1600 + 55 * String(msg).length));
+function toast(msg, ms){ const t = $('#toast'); undoFn = null; t.classList.remove('act', 'err'); delete t.dataset.act; t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms ?? toastMs(msg)); }
+function toastErr(msg){
+  toast(msg, TOAST_ERR_MS);   // przez toast(), żeby testy podsłuchujące toast widziały też błędy
+  const t = $('#toast'); t.classList.add('err'); t.dataset.act = 'toastClose'; t.setAttribute('role', 'alert'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show', 'err'), TOAST_ERR_MS);
+}
 // toast z przyciskiem „Cofnij” (kopiowanie w diecie): dłużej widoczny i klikalny
 function toastUndo(msg, fn){
   const t = $('#toast'); undoFn = fn; t.innerHTML = `<span>${esc(msg)}</span><button class="toast-btn" data-act="toastUndo">Cofnij</button>`;
-  t.classList.add('show', 'act'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show', 'act'); undoFn = null; }, 7000);
+  t.classList.remove('err'); delete t.dataset.act; t.classList.add('show', 'act'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show', 'act'); undoFn = null; }, 7000);
 }
 
 /* ====================== stan ====================== */
@@ -2713,7 +2724,7 @@ const zCur = fid => (FOLDER && FOLDER.id === fid ? Z : null);   // bieżące Z k
 const zUnDel = v => v && typeof v === 'object' ? (v.__del ? FB.deleteField() : Array.isArray(v) ? v.map(zUnDel) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, zUnDel(x)]))) : v;
 function zFailed(fid, quiet){
   zBusy.free(fid);
-  if (!quiet && !zWarned){ zWarned = true; toast('Nie udało się zapisać zmian w bazie. Spróbuję ponownie.'); }
+  if (!quiet && !zWarned){ zWarned = true; toastErr('Nie udało się zapisać zmian na koncie. Spróbuję ponownie.'); }
   clearTimeout(zRetryT); zRetryT = setTimeout(flushFire, ZP.backoff(zRetryN++));
 }
 /* A6g: transakcja zapisu z limitem czasu. Zawieszona transakcja (sieć bez internetu, uśpiona karta) nie trzyma blokady zBusy do przeładowania strony:
@@ -2727,7 +2738,7 @@ function zRun(fid, fn, done, quiet){
   FB.runTransaction(FB.db, fn).then(r => { clearTimeout(t); const now = live; live = false; done(r, now); },
     () => { clearTimeout(t); if (live){ live = false; zFailed(fid, quiet); } });
 }
-function zHoldToast(){ if (zHoldWarned) return; zHoldWarned = true; toast('Konto w bazie ma nieznany układ danych. Nie zapisuję do niego; plany zostają w tej przeglądarce, spróbuję po kolejnym odczycie.'); }
+function zHoldToast(){ if (zHoldWarned) return; zHoldWarned = true; toastErr('To konto ma nieznany układ danych. Nie zapisuję do niego; plany zostają w tej przeglądarce, spróbuję po kolejnym odczycie.'); }
 function flushFire(){
   if (!fireOn() || ZP.emptyQ(Z.q)) return;
   // A6f: bez sieci nic nie wysyłamy (żadnego zapisu czekającego w IndexedDB SDK, który dotarłby później bez warunku) – kolejka czeka w localStorage, wysyłka po 'online'
@@ -2754,7 +2765,7 @@ function flushFire(){
     ZP.settleTx(LS, fid, zCur(fid), z, r, Date.now(), S); zBusy.free(fid); zRetryN = 0; zWarned = false;
     if (r.kind !== 'none') syncShares();
     if (r.notes.some(n => n.t === 'remote-later')) toast('Zmiana z drugiego urządzenia była nowsza i zastąpiła Twoją zmianę tego samego planu.');
-    if (r.warn && !zSizeWarned){ zSizeWarned = true; toast('Plany zbliżają się do limitu rozmiaru w bazie (1 MB na konto). Zapis może się nie udać – usuń nieużywane plany.'); }   // rozmiar dokumentu z transakcji + dane zapisu (górne oszacowanie)
+    if (r.warn && !zSizeWarned){ zSizeWarned = true; toastErr('Plany zbliżają się do limitu rozmiaru konta (1 MB). Zapis może się nie udać – usuń nieużywane plany.'); }   // rozmiar dokumentu z transakcji + dane zapisu (górne oszacowanie)
     if (r.mirrorSkipped && !zMirrorWarned){ zMirrorWarned = true; toast('Plany są bardzo duże: starsza wersja strony na innym urządzeniu nie zobaczy ich w całości.'); }
     if (r.repaired) toast('Starsza wersja strony zapisała dane na innym urządzeniu. Scaliłem je z danymi na tym urządzeniu.');
     if (FOLDER && FOLDER.id === fid && !ZP.emptyQ(Z.q) && (Z !== z || JSON.stringify(z.q) !== q0)) flushFire();   // dalej tylko, gdy kolejka się zmieniła (bez pętli transakcji)
@@ -2785,7 +2796,7 @@ async function flush(){
   try { await store.ref.set(clone(S)); }
   catch (e){
     if (e && e.code === 'unavailable'){ store.dirty = true; store.t = setTimeout(flush, 1500 + Math.random() * 1500); }
-    else toast('Nie udało się zapisać zmian na koncie. Zostały w tej przeglądarce.');
+    else toastErr('Nie udało się zapisać zmian na koncie. Zostały w tej przeglądarce.');
   }
   finally { store.writing = false; }
 }
@@ -2874,7 +2885,7 @@ function sessSend(s, fid){
     sessFlight.delete(s.id); sessFails = 0; sessWarned = false; sessUnmark(fid, s.id);
   }, () => {
     sessFlight.delete(s.id);
-    if (!sessWarned){ sessWarned = true; toast('Trening zapisany w tej przeglądarce. Wyślę go do bazy, gdy się uda.'); }
+    if (!sessWarned){ sessWarned = true; toastErr('Trening zapisany w tej przeglądarce. Wyślę go na konto, gdy się uda.'); }
     clearTimeout(sessRetryT); sessRetryT = setTimeout(() => sessResend(fid), ZP.backoff(sessFails++));
   });
 }
@@ -2896,14 +2907,14 @@ async function saveSession(s){
   }
   if (store.mode === 'cloud'){
     try { await store.col.doc(s.id).set(s); }
-    catch (e){ toast(e && e.code === 'quota_exceeded' ? 'Brak miejsca na koncie na kolejne treningi.' : 'Trening zapisany tylko w tej przeglądarce.'); }
+    catch (e){ toastErr(e && e.code === 'quota_exceeded' ? 'Brak miejsca na koncie na kolejne treningi.' : 'Trening zapisany tylko w tej przeglądarce.'); }
   }
 }
 async function deleteSession(id){
   SESS = SESS.filter(x => x.id !== id);
   const k = lsKey('sessions'); if (k) LS.set(k, SESS);
-  if (store.mode === 'fire' && FOLDER){ sessUnmark(FOLDER.id, id); if (FB.db) FB.deleteDoc(FB.doc(FB.db, 'folders', FOLDER.id, 'sessions', id)).catch(() => toast('Nie udało się usunąć treningu z bazy.')); return; }   // usunięty trening schodzi z listy niewysłanych, więc nie wróci
-  if (store.mode === 'cloud'){ try { await store.col.doc(id).delete(); } catch { toast('Nie udało się usunąć treningu z konta.'); } }
+  if (store.mode === 'fire' && FOLDER){ sessUnmark(FOLDER.id, id); if (FB.db) FB.deleteDoc(FB.doc(FB.db, 'folders', FOLDER.id, 'sessions', id)).catch(() => toastErr('Nie udało się usunąć treningu z konta.')); return; }   // usunięty trening schodzi z listy niewysłanych, więc nie wróci
+  if (store.mode === 'cloud'){ try { await store.col.doc(id).delete(); } catch { toastErr('Nie udało się usunąć treningu z konta.'); } }
 }
 // powrót sieci albo ukrycie karty: wyślij, co czeka w kolejce (plany i treningi)
 addEventListener('online', () => { if (store.mode === 'fire' && FOLDER){ zRetryN = 0; sessFails = 0; flushFire(); sessResend(FOLDER.id); } });
@@ -3031,7 +3042,7 @@ function openFolder(f){
     if (err && err.code === 'permission-denied' && FOLDER && FOLDER.id === fid){
       const ag = accGen(fid), lf = FOLDERS.find(x => x.id === fid), changed = ag !== null && !!lf && ag !== (lf.gen || 0);
       LS.del(accKey(fid)); const f = FOLDER; closeFolder(); render(); askPin(f, false, {changed});
-    } else toast('Nie udało się wczytać planów z bazy.');
+    } else toastErr('Nie udało się wczytać planów z konta.');
   });
   unsubSess = FB.onSnapshot(FB.query(FB.collection(FB.db, 'folders', fid, 'sessions'), FB.orderBy('date', 'desc'), FB.limit(1000)), snap => {
     if (!FOLDER || FOLDER.id !== fid) return;
@@ -3274,7 +3285,7 @@ function maybeMoveLocalData(){
 }
 function vFolders(){
   let h = `<p style="margin:0;color:var(--ink-2)">Wybierz swoje konto. Plany i historia każdej osoby zapisują się osobno w internecie, więc nic nie zniknie po zamknięciu strony i otworzysz je na każdym urządzeniu.</p>`;
-  if (!store.foldersReady) h += `<div class="card muted">${store.fireError ? 'Nie udało się połączyć z bazą. Sprawdź połączenie z internetem.' : 'Wczytuję konta…'}</div>`;
+  if (!store.foldersReady) h += `<div class="card muted">${store.fireError ? 'Nie udało się wczytać kont. Sprawdź połączenie z internetem.' : 'Wczytuję konta…'}</div>`;
   else h += `<section class="plan">${FOLDERS.map(f => `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div class="dn">${esc(f.name)}</div>${svg('chev','i s chev')}</button>`).join('') || '<div class="dayrow"><span class="muted">Nie ma jeszcze żadnych kont. Dodaj pierwsze poniżej.</span></div>'}</section>`;
   h += newFolderField();
   return `<div class="wrap stack">${h}</div>`;
@@ -3314,7 +3325,7 @@ async function initStore(){
     const inc = normalize(snap.data());
     if (JSON.stringify(inc) !== JSON.stringify(S)){ S = inc; LS.set('dz.state', S); render(); }
     else if (first) render();
-  }, () => { settle(); store.mode = 'local'; store.ready = true; toast('Synchronizacja niedostępna. Dane zapisują się w tej przeglądarce.'); render(); });
+  }, () => { settle(); store.mode = 'local'; store.ready = true; toastErr('Synchronizacja niedostępna. Dane zapisują się w tej przeglądarce.'); render(); });
   store.col.orderBy('date', 'desc').limit(1000).onSnapshot(async snap => {
     if (snap.metadata.fromCache && snap.empty) return;
     const cloud = snap.docs.map(d => ({...d.data(), id:d.id}));
@@ -5107,7 +5118,8 @@ const SHEETS = {
       <div class="field"><label class="lbl" for="st-pw">Treningów w tygodniu (cel serii na mapie mięśni)</label><select class="input" id="st-pw" data-bind="setting" data-f="perWeek">${[1, 2, 3, 4, 5, 6].map(v => `<option value="${v}" ${perWeek() === v ? 'selected' : ''}>${v} · cel ${WK_TARGET[v]} serii na partię</option>`).join('')}</select></div>
       <div class="field"><label class="lbl" for="st-bar">Gryf do kalkulatora talerzy</label><select class="input" id="st-bar" data-bind="setting" data-f="bar">${[20, 15, 10].map(v => `<option value="${v}" ${+st.bar === v ? 'selected' : ''}>${v} kg</option>`).join('')}</select></div>
       <h3 class="h3">Zapis danych</h3>
-      <p class="note">${store.mode === 'fire' ? `Plany i historia folderu „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się w tej przeglądarce, na tym urządzeniu. Nie czyść danych witryny i co jakiś czas zrób kopię zapasową poniżej.'}</p>
+      <p class="note">${store.mode === 'fire' ? `Plany i historia konta „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się w tej przeglądarce, na tym urządzeniu. Nie czyść danych witryny i co jakiś czas zrób kopię zapasową poniżej.'}</p>
+      ${lastErr ? `<p class="note" role="note">Dla pomocy technicznej – ostatni błąd synchronizacji (${esc(lastErr.where)}, ${esc(new Date(lastErr.at).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}))}): ${esc(lastErr.code)}.</p>` : ''}
       <h3 class="h3">Dane produktów</h3>
       <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie). Twoja poprawka produktu działa od razu u ciebie, a zgłoszona do wspólnej bazy – po sprawdzeniu przez właściciela aplikacji.</p>
       ${isOwnerAcc() ? '<h3 class="h3">Zgłoszenia poprawek</h3><p class="note">Poprawki wspólnej bazy zgłoszone przez użytkowników czekają na Twoje sprawdzenie.</p><div class="row"><button class="btn sm" data-act="repOpen">Pokaż zgłoszenia</button></div>' : ''}
@@ -5168,8 +5180,8 @@ const SHEETS = {
       + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn danger fill" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Sprawdzam…' : 'Usuń konto'}</button></div>`;
     if (m === 'change') return sheetHead('Zmień PIN') + `<p style="margin:0">Podaj obecny PIN i nowy. Pozostałe urządzenia zostaną wylogowane z konta „${esc(s.name)}” i będą musiały podać nowy PIN.</p>`
       + inp('pin0', 'Obecny PIN') + inp('pin1', 'Nowy PIN') + inp('pin2', 'Powtórz nowy PIN') + err
-      + (s.wait ? `<p class="note" role="status" style="margin:0">Baza jeszcze nie potwierdziła zmiany (brak połączenia?). PIN nie jest zmieniony, dopóki nie wróci internet – zostaw tę stronę otwartą. Do tego czasu obowiązuje stary PIN.</p>` : '')
-      + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn primary" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? (s.wait ? 'Czekam na bazę…' : 'Sprawdzam…') : 'Zmień PIN'}</button></div>`;
+      + (s.wait ? `<p class="note" role="status" style="margin:0">Konto jeszcze nie potwierdziło zmiany (brak połączenia?). PIN nie jest zmieniony, dopóki nie wróci internet – zostaw tę stronę otwartą. Do tego czasu obowiązuje stary PIN.</p>` : '')
+      + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn primary" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? (s.wait ? 'Czekam na konto…' : 'Sprawdzam…') : 'Zmień PIN'}</button></div>`;
     const txt = m === 'enter' ? (s.changed ? `PIN do konta „${esc(s.name)}” został zmieniony na innym urządzeniu. Podaj nowy PIN.` : `Podaj 4-cyfrowy PIN do konta „${esc(s.name)}”. Na tym urządzeniu wystarczy zrobić to raz.`)
       : m === 'new' ? `Ustaw 4-cyfrowy PIN do nowego konta „${esc(s.name)}”. Bez niego nikt inny nie zobaczy ani nie usunie planów i treningów.`
       : `Konto „${esc(s.name)}” nie ma PIN-u. Ustaw 4 cyfry – od teraz nowe telefony i przeglądarki otworzą je tylko po podaniu PIN-u.`;
@@ -5614,7 +5626,7 @@ const ACT = {
     const a0 = ($('#pin0')?.value || '').trim(), a = ($('#pin1')?.value || '').trim(), b = ($('#pin2')?.value || '').trim();
     const focusId = m === 'change' ? '#pin0' : '#pin1';
     const fail = msg => { s.busy = false; s.err = msg; renderSheet(); setTimeout(() => $(focusId)?.focus(), 50); };
-    const NET = 'Nie udało się połączyć z bazą. Sprawdź internet i spróbuj ponownie.';
+    const NET = 'Nie udało się połączyć z kontem. Sprawdź internet i spróbuj ponownie.';
     // Komunikat po nieudanej próbie przez bramkę (pinCheck); cur = zła „obecny PIN” przy zmianie.
     const pinFail = (r, cur) => r.limit ? `Za dużo prób. Spróbuj za ${waitText(r.limit)}.`
       : r.clock ? 'Sprawdź datę i godzinę w telefonie (ustaw automatyczną) i spróbuj ponownie.'
@@ -5632,7 +5644,7 @@ const ACT = {
       if (!/^\d{4}$/.test(a)) return fail('PIN to dokładnie 4 cyfry.');
       if (m !== 'enter' && m !== 'del' && a !== b) return fail('PIN-y się różnią. Wpisz ten sam dwa razy.');
     }
-    if (!FB.uid) return fail('Brak połączenia z bazą. Sprawdź internet i spróbuj ponownie.');
+    if (!FB.uid) return fail('Brak połączenia z kontem. Sprawdź internet i spróbuj ponownie.');
     if (m === 'change' && navigator.onLine === false) return fail('Brak internetu. PIN można zmienić tylko z połączeniem – spróbuj, gdy będzie sieć.');
     if (m === 'enter' && activeBlocksSwitch()) return;
     s.busy = true; s.err = ''; renderSheet();
@@ -5651,7 +5663,7 @@ const ACT = {
       let keepBusy = false;
       try {
         const r = await pinCheck(s.id, await pinHash(s.id, a0));
-        if (r.legacy) return fail('Zmiana PIN-u zadziała po aktualizacji bazy. Spróbuj później.');
+        if (r.legacy) return fail('Zmiana PIN-u zadziała po aktualizacji aplikacji. Spróbuj później.');
         if (!r.ok) return fail(pinFail(r, true));
         const g = r.gen || 0, bt = FB.writeBatch(FB.db);
         bt.update(fRef, {gen:g + 1, updatedAt:now}); bt.update(pRef, {hash}); bt.set(mRef, {hash, at:now, gen:g + 1});
@@ -5711,7 +5723,7 @@ const ACT = {
   },
   folderRename(){
     const name = ($('#rnfolder').value || '').trim(); if (!name || !FOLDER) return;
-    FB.updateDoc(FB.doc(FB.db, 'folders', FOLDER.id), {name, updatedAt:Date.now()}).catch(() => toast('Nie udało się zmienić nazwy.'));
+    FB.updateDoc(FB.doc(FB.db, 'folders', FOLDER.id), {name, updatedAt:Date.now()}).catch(() => toastErr('Nie udało się zmienić nazwy.'));
     FOLDER = {id:FOLDER.id, name}; LS.set('dz.folder', FOLDER); render(); renderSheet(); toast('Zmieniono nazwę.');
   },
   folderDelete(){
@@ -5749,7 +5761,7 @@ const ACT = {
         LS.del(accKey(f.id)); LS.del(`dz.f.${f.id}.sessions`); LS.del(`dz.f.${f.id}.diet`); LS.del(`dz.f.${f.id}.dietDays`);
         ZP.accountKeys(f.id).forEach(k => LS.del(k));   // kolejka zapisu (.zq), lista niewysłanych treningów (.unsent) i stan (.state) usuniętego konta
         toast('Usunięto konto.');
-      } catch { toast('Nie udało się usunąć wszystkiego. Spróbuj ponownie z internetem.'); }
+      } catch { toastErr('Nie udało się usunąć wszystkiego. Spróbuj ponownie z internetem.'); }
   },
   closeSheet(){ closeSheet(); },
   a2hsClose(){ $('#a2hs').hidden = true; LS.set('dz.a2hs', Date.now()); },
@@ -5785,7 +5797,7 @@ const ACT = {
       const q = planById(id); if (!q) { FB.deleteDoc(FB.doc(FB.db, 'shares', code)).catch(() => {}); return; }
       q.share = code; shareSent.set(code, shareKey(d)); (shareKnown ||= new Set()).add(code);
       commit(); openSheet({type:'share', plan:id});
-    } catch { toast('Nie udało się utworzyć kodu. Sprawdź internet i spróbuj ponownie.'); }
+    } catch { toastErr('Nie udało się utworzyć kodu. Sprawdź internet i spróbuj ponownie.'); }
     finally { shareBusy = false; }
   },
   shareCopy(el){
@@ -5810,7 +5822,7 @@ const ACT = {
     const inp = $('#shcode'); if (inp) s.code = shareClean(inp.value);
     s.d = null; s.err = '';
     if (!SHARE_RE.test(s.code)){ s.err = 'Kod ma 6 znaków (litery i cyfry), np. K7P-2QX.'; renderSheet(); return; }
-    if (!FB.db){ s.err = 'Brak połączenia z bazą. Sprawdź internet.'; renderSheet(); return; }
+    if (!FB.db){ s.err = 'Brak połączenia z kontem. Sprawdź internet.'; renderSheet(); return; }
     s.busy = true; renderSheet();
     let snap = null; try { snap = await FB.getDoc(FB.doc(FB.db, 'shares', s.code)); } catch {}
     s.busy = false;
@@ -5943,7 +5955,7 @@ const ACT = {
       try {
         const snap = await FB.getDocs(FB.collection(FB.db, 'folders', FOLDER.id, 'diet'));
         for (const d of snap.docs) if (dayKeyOk(d.id)){ const inc = normalizeDay(d.data()); days[d.id] = days[d.id] ? mergeDays(days[d.id], inc) : inc; }
-      } catch { warn = ' Nie udało się pobrać wszystkich dni z bazy – w kopii są dni zapisane na tym urządzeniu.'; }
+      } catch { warn = ' Nie udało się pobrać wszystkich dni z konta – w kopii są dni zapisane na tym urządzeniu.'; }
     }
     const nd = Object.keys(days).length;
     s.exp = JSON.stringify({app:'dziennik-silowni', v:1, exported:new Date().toISOString(), state:S, sessions:SESS, diet:DIET, dietDays:days});
@@ -6463,6 +6475,8 @@ function normalizeDays(o){ const out = {}; if (o && typeof o === 'object') for (
 let DIET = normalizeDiet(lsKey('diet') ? LS.get(lsKey('diet'), null) : null); syncMeals();
 let DAYS = normalizeDays(lsKey('dietDays') ? LS.get(lsKey('dietDays'), {}) : {});
 let unsubDiet = null, unsubDays = null, dietDirty = false, dietT = null;
+let lastErr = null;   // ostatni błąd synchronizacji (kod techniczny pokazują tylko Ustawienia, E5-11)
+function techErr(where, e){ lastErr = {where, code:(e && e.code) || 'błąd', at:Date.now()}; }
 let dietErr = '';                // kod błędu odczytu dokumentu diety z bazy (puste = brak błędu)
 const DIET_RETRY_MS = 5000, DIET_RETRY_MAX = 6;   // ponowienie nieudanego zapisu: po 5, 10, 20, 40, 60, 60 s
 let dietFails = 0, dietGen = 0, daysSeen = false, dietWarned = false;   // dietGen rośnie przy każdym otwarciu / zamknięciu konta
@@ -6496,7 +6510,7 @@ function backupBox(s){
   if (s.exp) return `<p class="note">${esc(s.expInfo)} Teraz stuknij „Kopiuj” – na iPhonie schowek działa tylko zaraz po stuknięciu.</p>
     <div class="row"><button class="btn sm primary" data-act="exportCopy">Kopiuj</button><button class="btn sm" data-act="exportReset">Przygotuj od nowa</button></div>
     <textarea class="input" id="exp" readonly>${esc(s.exp)}</textarea>`;
-  return `<p class="note">Kopia zawiera plany, treningi i całą dietę, także dni, których to urządzenie jeszcze nie wczytało z bazy. Najpierw ją przygotuj, potem skopiuj.</p>
+  return `<p class="note">Kopia zawiera plany, treningi i całą dietę, także dni, których to urządzenie jeszcze nie wczytało z konta. Najpierw ją przygotuj, potem skopiuj.</p>
     <div class="row"><button class="btn sm" data-act="exportPrep">Przygotuj kopię</button></div>`;
 }
 const bkRefresh = s => { const el = $('#bk-box'); if (el && topSheet() === s) el.innerHTML = backupBox(s); };
@@ -6601,16 +6615,16 @@ function flushDiet(){
   }
   const gen = dietGen;
   job.then(() => { if (gen === dietGen) dietFails = 0; }, () => {   // nie poszło: zmiany wracają do kolejki i idą ponownie po chwili
-    if (gen !== dietGen){ toast('Nie udało się zapisać diety w bazie.'); return; }   // konto już zamknięte: nie mieszamy kolejki innego konta
+    if (gen !== dietGen){ toastErr('Nie udało się zapisać diety na koncie.'); return; }   // konto już zamknięte: nie mieszamy kolejki innego konta
     put.forEach(id => dietPut.add(id)); del.forEach(id => dietDel.add(id)); if (goals) dietGoalsDirty = true; if (goalsT) dietGoalsTDirty = true; if (meals) dietMealsDirty = true; if (prof) dietProfDirty = true; if (old) DIET_OLD = true;
     wp.forEach(k => { if (!wtDel.has(k)) wtPut.add(k); }); wd.forEach(k => { if (!wtPut.has(k)) wtDel.add(k); });
     tp.forEach(id => { if (!tplDel.has(id)) tplPut.add(id); }); td.forEach(id => { if (!tplPut.has(id)) tplDel.add(id); });
     if (wgF) dietWgDirty = true; sp.forEach(id => { if (!supDel.has(id)) supPut.add(id); }); sd.forEach(id => { if (!supPut.has(id)) supDel.add(id); });
     dietFails++;
     if (dietFails <= DIET_RETRY_MAX){
-      if (dietFails === 1) toast('Nie udało się zapisać diety w bazie. Spróbuję ponownie za chwilę.');
+      if (dietFails === 1) toastErr('Nie udało się zapisać diety na koncie. Spróbuję ponownie za chwilę.');
       dietDirty = true; clearTimeout(dietT); dietT = setTimeout(flushDiet, Math.min(60000, DIET_RETRY_MS * 2 ** (dietFails - 1)));
-    } else { dietDirty = true; toast('Nadal nie udaje się zapisać diety w bazie. Spróbuję przy następnej zmianie.'); }
+    } else { dietDirty = true; toastErr('Nadal nie udaje się zapisać diety na koncie. Spróbuję przy następnej zmianie.'); }
   });
 }
 // put = id wpisów dodanych/zmienionych, del = id usuniętych. Zapis scala (merge), więc wpisy z innych urządzeń
@@ -6633,13 +6647,15 @@ function persistDay(k, put = [], del = [], tr, x){   // x: dodatkowe pola dnia (
     else data[f] = v;
   }
   if (old){ data.meals = FB.deleteField(); DAY_OLD.delete(k); }
-  FB.setDoc(FB.doc(FB.db, 'folders', FOLDER.id, 'diet', k), data, {merge:true}).catch(() => toast('Nie udało się zapisać dnia w bazie.'));
+  FB.setDoc(FB.doc(FB.db, 'folders', FOLDER.id, 'diet', k), data, {merge:true}).catch(() => toastErr('Nie udało się zapisać dnia na koncie.'));
 }
 // zanim przyjdzie dokument z bazy, nie wiadomo, czy nie jest w starym formacie (v:1, tablica `mine`) – zapis scalający
 // zastąpiłby wtedy tablicę i stracilibyśmy produkty; formularze pokazywałyby też nieaktualne cele z tego urządzenia
 function dietCanEdit(){
   if (!fireOn() || dietLoaded) return true;
-  toast(dietErr ? (dietErr === 'permission-denied' ? 'Baza nie wpuszcza do diety (brak dostępu do folderu) – kod: permission-denied.' : `Dieta nie wczytała się z bazy – kod: ${dietErr}.`) : 'Chwila, wczytuję dietę z bazy… Jeśli trwa długo, sprawdź internet.'); return false;
+  if (dietErr) toastErr(dietErr === 'permission-denied' ? 'Brak dostępu do diety na tym koncie. Wejdź na konto ponownie (PIN). Szczegóły są w Ustawieniach.' : 'Dieta nie wczytała się z konta. Sprawdź internet i odśwież stronę. Szczegóły są w Ustawieniach.');
+  else toast('Chwila, wczytuję dietę z konta… Jeśli trwa długo, sprawdź internet.');
+  return false;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden'){ flushDiet(); waFlushAll(); } });
 // woda: zmiana od razu w pamięci, zapis do bazy ok. 600 ms po ostatnim stuknięciu
@@ -6695,7 +6711,7 @@ function dietOpen(fid){
     inc.mine.sort(byId);
     const sig = d => JSON.stringify([d.goals, d.goalsT, d.mine.slice().sort(byId), d.meals, Object.entries(d.wt).sort(), d.prof, Object.entries(d.tpl).sort(), d.wg, Object.entries(d.sup).sort()]);
     if (sig(inc) !== sig(DIET)){ DIET = inc; syncMeals(); LS.set(lsKey('diet'), DIET); dietRefresh(); }
-  }, e => { if (!FOLDER || FOLDER.id !== fid) return; dietErr = (e && e.code) || 'błąd'; dietListenErr(e); });
+  }, e => { if (!FOLDER || FOLDER.id !== fid) return; dietErr = (e && e.code) || 'błąd'; techErr('dieta', e); dietListenErr(e); });
   const q = FB.query(FB.collection(FB.db, 'folders', fid, 'diet'), FB.where('date', '>=', dietMinKey()));
   unsubDays = FB.onSnapshot(q, snap => {
     if (!FOLDER || FOLDER.id !== fid) return;
@@ -6715,7 +6731,8 @@ function dietOpen(fid){
 // nasłuch diety padł (Firestore go nie wznawia): jeden krótki komunikat na otwarcie konta
 function dietListenErr(e){
   if (dietWarned) return; dietWarned = true;
-  toast(`Dieta przestała się synchronizować z bazą (kod: ${(e && e.code) || 'błąd'}). Odśwież stronę.`);
+  techErr('dieta', e);
+  toastErr('Dieta przestała się synchronizować z kontem. Odśwież stronę. Szczegóły są w Ustawieniach.');
 }
 // dane przyszły z bazy: odśwież widok diety (arkusze rysują się osobno, więc otwarty arkusz zostaje bez zmian)
 function dietRefresh(){ if (ui.tab === 'dieta' || ui.tab === 'historia') render(); }
@@ -7246,7 +7263,7 @@ async function fixSend(ean, kind, p){   // → {st:'sent'|'err'}
 }
 function fixToast(res){
   if (!res.length) return;
-  toast(res.some(r => r.st === 'err') ? 'Nie udało się zgłosić poprawki. Spróbuj później.' : 'Zgłoszono – poprawka czeka na sprawdzenie.');
+  (res.some(r => r.st === 'err') ? toastErr : toast)(res.some(r => r.st === 'err') ? 'Nie udało się zgłosić poprawki. Spróbuj później.' : 'Zgłoszono – poprawka czeka na sprawdzenie.');
 }
 async function fixReport(ean, p, kinds){
   const res = []; for (const k of kinds) res.push(await fixSend(ean, k, p));
@@ -7652,7 +7669,7 @@ Object.assign(ACT, {
   fixWithdraw(el){
     const s = topSheet(), p = prodOf(s.pid), kind = el.dataset.kind; if (!p || !FOLDER || !FIX_KINDS.includes(kind)) return;
     withTimeout(FB.deleteDoc(FB.doc(FB.db, 'reports', repId(p.ean, kind, FOLDER.id))))
-      .then(() => { toast('Zgłoszenie wycofane.'); return fixLoad(p.ean, true); }, () => toast('Nie udało się wycofać zgłoszenia. Spróbuj później.'))
+      .then(() => { toast('Zgłoszenie wycofane.'); return fixLoad(p.ean, true); }, () => toastErr('Nie udało się wycofać zgłoszenia. Spróbuj później.'))
       .then(() => fixPaint());
   },
   repOpen(){ if (!isOwnerAcc()) return; REP.items = []; openSheet({type:'reports'}); repLoad(); },
@@ -7661,7 +7678,7 @@ Object.assign(ACT, {
     const id = el.dataset.id; el.disabled = true;
     repApprove(id).then(ok => {
       if (ok){ REP.items = REP.items.filter(i => i.id !== id); toast('Wspólna baza poprawiona.'); renderSheet(); }
-      else { toast('Nie udało się zatwierdzić. Lista zostanie odświeżona.'); repLoad(); }
+      else { toastErr('Nie udało się zatwierdzić. Lista zostanie odświeżona.'); repLoad(); }
     });
   },
   repNo(el){
@@ -7669,7 +7686,7 @@ Object.assign(ACT, {
     confirmBox('Odrzucić zgłoszenie?', 'Zgłoszenie zniknie, a wspólna baza zostanie bez zmian.', 'Odrzuć', () => {
       withTimeout(sharedUser()).then(() => withTimeout(FB.deleteDoc(FB.doc(FB.db, 'reports', id))))
         .then(() => { REP.items = REP.items.filter(i => i.id !== id); toast('Zgłoszenie odrzucone.'); renderSheet(); },
-          () => { toast('Nie udało się odrzucić. Spróbuj ponownie.'); repLoad(); });
+          () => { toastErr('Nie udało się odrzucić. Spróbuj ponownie.'); repLoad(); });
     });
   },
   dpUnit(el){ const s = topSheet(); s.f.u = el.dataset.u; $$('[data-act="dpUnit"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.u === s.f.u))); },
@@ -7757,7 +7774,7 @@ Object.assign(ACT, {
   },
   supDel(el){
     const x = DIET.sup[el.dataset.id]; if (!x) return;
-    confirmBox(`Usunąć suplement „${x.n}”?`, 'Odhaczenia w minionych dniach zostają w bazie, ale nie będą widoczne.', 'Usuń', () => {
+    confirmBox(`Usunąć suplement „${x.n}”?`, 'Odhaczenia w minionych dniach zostają na koncie, ale nie będą widoczne.', 'Usuń', () => {
       delete DIET.sup[x.id]; persistDiet({supDel:[x.id]}); renderSheet(); render();
     });
   },
@@ -8019,6 +8036,7 @@ SHEETS.dietTplEdit = s => `${sheetHead(s.tid ? 'Edytuj gotowy posiłek' : 'Nowy 
   ${errLine(s)}
   <div class="sheet-f"><button class="btn primary" data-act="tplSave">Zapisz</button></div>`;
 Object.assign(ACT, {
+  toastClose(){ const t = $('#toast'); clearTimeout(toastT); t.classList.remove('show', 'err'); delete t.dataset.act; },
   toastUndo(){ const fn = undoFn; undoFn = null; const t = $('#toast'); t.classList.remove('show', 'act'); if (fn) fn(); },
   dietMealMenu(el){ openSheet({type:'dietMealMenu', meal:el.dataset.meal, day:dietKey()}); },
   mealCopy(){
