@@ -340,6 +340,14 @@ przypadek_cf('E7-04-3: eksport i import kopii, odczyt stanu i udostępniony plan
 }""")
 
 
+przypadek_cf('E7-04-4: primary z nazwami, których manekin nie zna (np. z obcej kopii): liczniki biorą mięśnie z partii, pomocnicze zostają')(r"""cel => {
+  const c = wlasne('c_obce', 'Klatka piersiowa', {primary:['chest', 'constructor'], secondary:['triceps', 'toString']});
+  eq(exMuscles(c), {p:['chest'], s:['triceps']}, 'mięśnie');
+  eq(seriami(c.id, 4), cel, 'mapa tygodnia');
+  sheets.length = 0; openSheet({type:'ex', id:c.id}); ok(napis(arkusz().querySelector('dl.muscles')).includes('klatka (cała)'), 'karta');
+}""")
+
+
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'
     if not plik.exists():
