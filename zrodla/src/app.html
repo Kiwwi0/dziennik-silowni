@@ -256,6 +256,9 @@ main{padding-block:2px 28px}
 .bm3d.idle :is(.bm3d-bar,.bm3d-hint){visibility:hidden}
 .bm3d-bar{display:flex;gap:6px;justify-content:center}
 .bm3d-hint{font-size:12px;color:var(--muted);text-align:center}
+.bm3d-credit{font-size:11px;color:var(--muted);text-align:center}
+.src-a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.bm3d.idle .bm3d-credit{visibility:hidden}
 .bm-figs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:400px;margin:0 auto}
 .bm-fig{display:grid;gap:2px;justify-items:center}
 .bm-fig svg{display:block;width:100%;height:auto}
@@ -2233,7 +2236,8 @@ function bodyMap(e){
     <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
     <span class="bm3d idle"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><button class="bm3d-load" data-act="bm3dLoad">${bodyMapFigs(bmShown(m)).replace(/(id="|url\(#)bm/g, '$1bmi')}<span class="bm3d-cta">Stuknij, żeby wczytać model 3D</span></button><span class="bm3d-msg">Wczytuję model 3D…</span>
       <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
-      <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
+      <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span>
+      <span class="bm3d-credit">BodyParts3D (CC BY-SA)</span></span>
     <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(bmShown(m))}</span>
     ${legend}</figure>`;
 }
@@ -2547,7 +2551,8 @@ function vWeek(){
       <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
       <span class="bm3d"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><span class="bm3d-msg">Wczytuję model 3D…</span>
         <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
-        <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
+        <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span>
+      <span class="bm3d-credit">BodyParts3D (CC BY-SA)</span></span>
       <span class="bm-flat"${d3 ? ' hidden' : ''}>${flat}</span>${wkLegend}</figure>`;
   return `${freqSeg()}${fig}
     <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu; części klatki i barków mają po połowie celu, a mniejsze partie (kaptury, prostowniki, przedramiona, przywodziciele) są tylko informacyjnie. Partię z co najmniej ${WK_RECENT_SETS} seriami w ostatnich ${WK_RECENT_H} godzinach oznaczam jako trenowaną niedawno – to orientacyjna informacja, nie zakaz treningu.</p>
@@ -3276,8 +3281,10 @@ const SHEETS = {
       <div class="field"><label class="lbl" for="st-bar">Gryf do kalkulatora talerzy</label><select class="input" id="st-bar" data-bind="setting" data-f="bar">${[20, 15, 10].map(v => `<option value="${v}" ${+st.bar === v ? 'selected' : ''}>${v} kg</option>`).join('')}</select></div>
       <h3 class="h3">Zapis danych</h3>
       <p class="note">${store.mode === 'fire' ? `Plany i historia folderu „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się tylko w tej przeglądarce. Zrób kopię zapasową poniżej.'}</p>
-      <h3 class="h3">Dane produktów</h3>
-      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie). Twoja poprawka produktu działa od razu u ciebie, a zgłoszona do wspólnej bazy – po sprawdzeniu przez właściciela aplikacji.</p>
+      <h3 class="h3">Źródła danych</h3>
+      <p class="note"><span>Model mięśni: BodyParts3D, © The Database Center for Life Science, <a class="src-a" href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.pl" target="_blank" rel="noopener noreferrer">CC BY-SA 2.1 Japan</a> (<a class="src-a" href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noopener noreferrer">lifesciencedb.jp/bp3d</a>). Model uproszczony i przerobiony na potrzeby aplikacji; przeróbka podlega tej samej licencji.</span></p>
+      <p class="note"><span>Płaski manekin z mięśniami: <a class="src-a" href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener noreferrer">react-native-body-highlighter</a>, © 2022 ELABBASSI Hicham, licencja MIT; podział na części: Dziennik siłowni.</span></p>
+      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie). Twoja poprawka produktu działa od razu u ciebie, a zgłoszona do wspólnej bazy – po sprawdzeniu przez właściciela aplikacji. Wspólna baza produktów łączy dane Open Food Facts z poprawkami użytkowników i jest dostępna na tej samej licencji ODbL.</p>
       ${isOwnerAcc() ? '<h3 class="h3">Zgłoszenia poprawek</h3><p class="note">Poprawki wspólnej bazy zgłoszone przez użytkowników czekają na Twoje sprawdzenie.</p><div class="row"><button class="btn sm" data-act="repOpen">Pokaż zgłoszenia</button></div>' : ''}
       <h3 class="h3">Kopia zapasowa</h3>
       <div id="bk-box" class="stack">${backupBox(s)}</div>
@@ -5123,7 +5130,7 @@ SHEETS.dietQty = s => {
       <p class="muted small num" style="margin:6px 0 0">${per}: ${fmtN(r1(p.k))} kcal · B ${fmtN(r1(p.b))} · W ${fmtN(r1(p.w))} · T ${fmtN(r1(p.t))}</p>
       ${pc ? `<p class="muted small num" style="margin:2px 0 0">Porcja: ${esc(p.po || '1 porcja')} · ${fmtN(p.pg)} ${p.u}</p>` : ''}
       ${dryHint(live) ? `<p class="note" style="margin:8px 0 0">${DRY_TXT}</p>` : ''}
-      ${srcLabel(live) ? `<p class="muted small dq-src" style="margin:6px 0 0">${esc(srcLabel(live))}</p>` : ''}
+      ${srcLabel(live) ? `<p class="muted small dq-src" style="margin:6px 0 0">${srcHTML(live)}</p>` : ''}
       ${live && storeEan(live.ean) ? '<p class="muted small" style="margin:6px 0 0">Kod sklepowy – produkt zostaje tylko w „Moich produktach”.</p>' : ''}
       ${live && live.src === 'scan' && sumWarn(p) ? `<p class="small dq-warn" role="status">Wartości się nie sumują – sprawdź etykietę.${sharedOn() && sharedHeld(live) ? ' Do wspólnej bazy trafią dopiero po zapisaniu ich w „Edytuj produkt”.' : ''}</p>` : ''}</div>
     ${(h => `<div id="dq-fix" class="stack"${h ? '' : ' hidden'}>${h}</div>`)(dqCards(s))}
@@ -5256,6 +5263,13 @@ function srcLabel(p){
   if (m && m.verified) return 'Wspólna baza – sprawdzone';
   if (m && m.typed) return 'Wspólna baza – dodane przez użytkownika, niepotwierdzone';
   return m || p.fx ? 'Wspólna baza' + fx : '';
+}
+// E4-02 (źródła danych): przy produkcie pobranym z Open Food Facts napis z odnośnikiem do jego strony (tylko gdy kod to same cyfry)
+const OFF_BASE = 'Dane: Open Food Facts (ODbL)';
+function srcHTML(p){
+  const t = srcLabel(p);
+  if (!t || !p.off || !t.startsWith(OFF_BASE) || !/^\d{8,14}$/.test(p.ean || '')) return esc(t);
+  return `<a class="src-a" href="https://world.openfoodfacts.org/product/${p.ean}" target="_blank" rel="noopener noreferrer">${OFF_BASE}</a>${esc(t.slice(OFF_BASE.length))}`;
 }
 // dane z Open Food Facts, które się nie sumują, czekają ze wspólną bazą na zapisanie formularza produktu (E4-01)
 const sharedHeld = p => !!p && SHARED_NEW.get(p.id) === 'off' && sumWarn(p);

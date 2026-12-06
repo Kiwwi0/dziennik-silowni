@@ -635,6 +635,40 @@ def scenariusz(r):
         r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
     r.krok('Dieta: skan – ostrzeżenie, „niepotwierdzone” i karta Open Food Facts nad „Dodaj” (C3)', dieta_skan_ostrzezenia)
 
+    def zrodla_danych():
+        # E4: autorstwo modelu 3D i manekina w Ustawieniach, napis z odnośnikiem przy produkcie z Open Food Facts (tylko dla pobranego przez to urządzenie)
+        page.evaluate("() => { sheets.length = 0; openSheet({type:'settings'}); }")
+        widoczne('#sheet')
+        t = page.locator('#sheet').inner_text()
+        for fraza in ('Źródła danych', 'Model mięśni: BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 Japan', 'react-native-body-highlighter', 'licencja MIT',
+                      'Wspólna baza produktów łączy dane Open Food Facts z poprawkami użytkowników i jest dostępna na tej samej licencji ODbL'):
+            assert fraza.lower() in t.lower(), f'w Ustawieniach brak: {fraza}'
+        assert 'Dane produktów' not in t, 'stary nagłówek'
+        for a in page.locator('#sheet a.src-a').all():
+            assert a.get_attribute('target') == '_blank' and 'noopener' in a.get_attribute('rel'), 'odnośnik źródła ma otwierać się w nowej karcie'
+        assert page.locator('#sheet a.src-a').count() == 3
+        assert page.evaluate("() => document.querySelector('#sheet').scrollWidth <= document.querySelector('#sheet').clientWidth"), 'Ustawienia przewijają się w bok'
+        page.evaluate("() => { document.querySelector('#sheet a.src-a').scrollIntoView({block:'center'}); }")
+        r.zrzut('ustawienia-zrodla')
+        page.evaluate("""() => { sheets.length = 0; renderSheet();
+            const mk = (e, o) => { const p = cleanProd({id:e, n:'Skyr naturalny', brand:'Sztuczna Mleczarnia', u:'g', k:63, b:11, w:4, t:0.2, f:0, src:'scan', ean:e, ...o}); SCAN_CACHE.set(e, p); return p; };
+            mk('5900000000015', {off:true}); mk('5900000000022', {});
+            openDietQty({meal:'sn', pid:'5900000000015'}); }""")
+        a = page.locator('#sheet .dq-src a')
+        expect(a).to_have_count(1)
+        assert a.get_attribute('href') == 'https://world.openfoodfacts.org/product/5900000000015', a.get_attribute('href')
+        assert a.get_attribute('target') == '_blank' and 'noopener' in a.get_attribute('rel')
+        expect(page.locator('#sheet .dq-src')).to_contain_text('Dane: Open Food Facts (ODbL)')
+        assert page.evaluate("() => { const b = document.querySelector('#sheet .dq-src').getBoundingClientRect(), f = document.querySelector('#sheet .sheet-f').getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= f.top && document.querySelector('#sheet').scrollWidth <= document.querySelector('#sheet').clientWidth; }"), 'napis źródła zasłania przycisk albo przewija w bok'
+        with page.context.expect_page() as nowa:
+            a.click()
+        nowa.value.close()
+        r.zrzut('dieta-zrodlo-off')
+        page.evaluate("() => { sheets.length = 0; renderSheet(); openDietQty({meal:'sn', pid:'5900000000022'}); }")
+        assert page.locator('#sheet .dq-src a').count() == 0 and 'Open Food Facts' not in page.locator('#sheet').inner_text(), 'produkt nie z Open Food Facts nie ma napisu ani odnośnika'
+        r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
+    r.krok('Źródła danych: Ustawienia i odnośnik do produktu w Open Food Facts w nowej karcie (E4)', zrodla_danych)
+
     def dieta_skaner():
         zapytania = []
         notuj = lambda req: zapytania.append(req.url)
