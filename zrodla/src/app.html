@@ -249,6 +249,11 @@ main{padding-block:2px 28px}
 .bm3d-host{display:block;height:min(58vh,440px);min-height:340px;cursor:grab}
 .bm3d-host canvas{display:block}
 .bm3d-msg{position:absolute;left:0;right:0;top:45%;text-align:center;font-size:13px;color:var(--muted);pointer-events:none}
+.bm3d-load{position:absolute;left:0;right:0;top:0;height:min(58vh,440px);min-height:340px;display:grid;align-content:center;justify-items:center;gap:10px;width:100%;border:0;padding:0;background:transparent;color:inherit;cursor:pointer;overflow:hidden}
+.bm3d-load .bm-figs{width:min(100%,300px)}
+.bm3d-cta{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font:600 13.5px var(--f-body)}
+.bm3d.idle .bm3d-msg{display:none}
+.bm3d.idle :is(.bm3d-bar,.bm3d-hint){visibility:hidden}
 .bm3d-bar{display:flex;gap:6px;justify-content:center}
 .bm3d-hint{font-size:12px;color:var(--muted);text-align:center}
 .bm-figs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:400px;margin:0 auto}
@@ -641,6 +646,10 @@ main{padding-block:2px 28px}
 .yt-stage .yt-ph{background:#000 center/cover no-repeat;transition:opacity .3s}
 .media.yt.on .yt-ph{opacity:0;pointer-events:none}
 .yt-shield{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;background:transparent;cursor:pointer;border-radius:0}
+.yt-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:rgba(19,23,27,.78);color:#fff}
+.yt-big svg{width:30px;height:30px;fill:currentColor}
+.media.yt:is(.on,.loading) .yt-big{display:none}
+.media.yt.loading .yt-stage::after{content:'Wczytuję film…';position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12.5px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
 .yt-time{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
 .yt-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 8px 0}
 .yt-row .btn[aria-pressed="true"],.yt-row .iconbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -2035,13 +2044,13 @@ function mediaHTML(id){
 function ytFigure(id){
   const {v, src} = YTV[id], who = YT_SRC[src];
   return `<figure class="media yt" data-yt="${esc(v)}" data-ex="${esc(id)}">
-    <span class="yt-stage"><span class="yt-ph" style="background-image:url(https://i.ytimg.com/vi/${esc(v)}/hqdefault.jpg)"></span><span class="yt-frame"></span><button class="yt-shield" data-act="ytToggle" aria-label="Odtwórz albo zatrzymaj film" tabindex="-1"></button></span>
-    <span class="anim-ctl"><button class="iconbtn sm" data-act="ytToggle" aria-label="Odtwórz" disabled>${svg('play', 'i s')}</button>
+    <span class="yt-stage"><span class="yt-ph" style="background-image:url(https://i.ytimg.com/vi/${esc(v)}/hqdefault.jpg)"></span><span class="yt-frame"></span><button class="yt-shield" data-act="ytToggle" aria-label="Odtwórz albo zatrzymaj film" tabindex="-1"><span class="yt-big" aria-hidden="true">${svg('play')}</span></button></span>
+    <span class="anim-ctl"><button class="iconbtn sm" data-act="ytToggle" aria-label="Odtwórz">${svg('play', 'i s')}</button>
       <input type="range" min="0" max="1000" step="1" value="0" aria-label="Moment filmu" disabled>
       <span class="yt-time">0,0 s</span></span>
-    <span class="yt-row"><span class="yt-lbl">Tempo</span><button class="btn sm" data-act="ytRate" data-r="0.25" aria-pressed="false">¼×</button><button class="btn sm" data-act="ytRate" data-r="0.5" aria-pressed="false">½×</button><button class="btn sm" data-act="ytRate" data-r="1" aria-pressed="true">1×</button>
-      <span class="yt-sp"></span><button class="iconbtn sm" data-act="ytSound" aria-pressed="false" aria-label="Włącz dźwięk">${svg('mute','i s')}</button><a class="iconbtn sm" href="${ytWatch(v)}" target="_blank" rel="noopener" aria-label="Otwórz film na YouTube">${svg('yt','i s')}</a></span>
-    <figcaption class="anim-note">${who ? `Film: ${esc(who)}, YouTube.` : 'Film z YouTube.'} Suwakiem przewiniesz ruch, tempem go zwolnisz.</figcaption></figure>`;
+    <span class="yt-row"><span class="yt-lbl">Tempo</span><button class="btn sm" data-act="ytRate" data-r="0.25" aria-pressed="false" disabled>¼×</button><button class="btn sm" data-act="ytRate" data-r="0.5" aria-pressed="false" disabled>½×</button><button class="btn sm" data-act="ytRate" data-r="1" aria-pressed="true" disabled>1×</button>
+      <span class="yt-sp"></span><button class="iconbtn sm" data-act="ytSound" aria-pressed="false" aria-label="Włącz dźwięk" disabled>${svg('mute','i s')}</button><a class="iconbtn sm" href="${ytWatch(v)}" target="_blank" rel="noopener" aria-label="Otwórz film na YouTube">${svg('yt','i s')}</a></span>
+    <figcaption class="anim-note">${who ? `Film: ${esc(who)}, YouTube.` : 'Film z YouTube.'} Włączy się po stuknięciu w miniaturę. Suwakiem przewiniesz ruch, tempem go zwolnisz.</figcaption></figure>`;
 }
 function animFigure(id){
   if (typeof ANIM !== 'undefined' && ANIM.has(id)){
@@ -2097,9 +2106,10 @@ function animTick(now){
 }
 
 // Odtwarzacz filmu YouTube w karcie ćwiczenia: bez dźwięku, w pętli, z suwakiem i tempem.
+// E6-02: samo otwarcie karty pokazuje tylko miniaturę; odtwarzacz YouTube ładuje się dopiero po stuknięciu w nią (albo w „Odtwórz”).
 // Bez internetu (albo gdy YouTube się nie wczyta) karta wraca do animacji.
 let ytBroken = false, ytApi = null;
-const YP = {el:null, p:null, ready:false, dur:0, drag:false, raf:0};
+const YP = {el:null, p:null, ready:false, loading:false, dur:0, drag:false, raf:0};
 function ytLoadApi(){
   if (window.YT && YT.Player) return Promise.resolve();
   if (ytApi) return ytApi;
@@ -2125,7 +2135,14 @@ function ytMount(){
   r.addEventListener('pointerdown', () => { YP.drag = true; if (YP.ready) YP.p.pauseVideo(); });
   r.addEventListener('input', () => { YP.drag = true; if (YP.ready) YP.p.pauseVideo(); seek(false); });
   r.addEventListener('change', () => { seek(true); YP.drag = false; });
+  if (!navigator.onLine) ytFallback(fig);
+}
+function ytStart(){
+  const fig = YP.el;
+  if (!fig || !fig.isConnected || YP.loading || YP.ready) return;
   if (!navigator.onLine){ ytFallback(fig); return; }
+  YP.loading = true; fig.classList.add('loading');
+  fig.querySelector('.anim-ctl [data-act="ytToggle"]').disabled = true;
   ytLoadApi().then(() => {
     if (YP.el !== fig || !fig.isConnected) return;
     YP.p = new YT.Player(fig.querySelector('.yt-frame'), {
@@ -2136,12 +2153,13 @@ function ytMount(){
           if (YP.el !== fig) return;
           YP.ready = true; YP.dur = YP.p.getDuration() || 0; YP.p.mute();
           fig.querySelectorAll('[disabled]').forEach(x => x.disabled = false);
-          if (!reduced) YP.p.playVideo();
+          fig.classList.remove('loading');
+          YP.p.playVideo();   // użytkownik stuknął, więc film startuje także przy ograniczonym ruchu
           if (!YP.raf) YP.raf = requestAnimationFrame(ytTick);
         },
         onStateChange: ev => {
           if (YP.el !== fig) return;
-          if (ev.data === 1){ fig.classList.add('on'); if (!YP.dur) YP.dur = YP.p.getDuration() || 0; }
+          if (ev.data === 1){ fig.classList.add('on'); fig.classList.remove('loading'); if (!YP.dur) YP.dur = YP.p.getDuration() || 0; }
           if (ev.data === 0){ YP.p.seekTo(0, true); YP.p.playVideo(); }
           const on = ev.data === 1 || ev.data === 3, b = fig.querySelector('.anim-ctl [data-act="ytToggle"]');
           b.innerHTML = svg(on ? 'pause' : 'play', 'i s'); b.setAttribute('aria-label', on ? 'Zatrzymaj' : 'Odtwórz');
@@ -2161,7 +2179,7 @@ function ytFallback(fig){
 function ytStop(){
   if (YP.raf) cancelAnimationFrame(YP.raf);
   if (YP.p) try { YP.p.destroy(); } catch (e) {}
-  YP.el = null; YP.p = null; YP.ready = false; YP.dur = 0; YP.drag = false; YP.raf = 0;
+  YP.el = null; YP.p = null; YP.ready = false; YP.loading = false; YP.dur = 0; YP.drag = false; YP.raf = 0;
 }
 function ytTick(){
   YP.raf = 0;
@@ -2173,7 +2191,7 @@ function ytTick(){
   }
   YP.raf = requestAnimationFrame(ytTick);
 }
-function ytToggle(){ if (!YP.ready) return; const st = YP.p.getPlayerState(); (st === 1 || st === 3) ? YP.p.pauseVideo() : YP.p.playVideo(); }
+function ytToggle(){ if (!YP.ready){ ytStart(); return; } const st = YP.p.getPlayerState(); (st === 1 || st === 3) ? YP.p.pauseVideo() : YP.p.playVideo(); }
 
 /* ---------- mapa mięśni (sylwetka z przodu i z tyłu) ---------- */
 // nasze nazwy mięśni → obszary manekina (sufiks F/B = tylko przód / tylko tył)
@@ -2213,18 +2231,32 @@ function bodyMap(e){
   const d3 = bmPref !== '2d';
   return `<figure class="bodymap bm-has3d" style="margin:0" aria-label="Pracujące mięśnie, ${esc(label)}" data-ex="${esc(e.id)}">
     <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
-    <span class="bm3d"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><span class="bm3d-msg">Wczytuję model 3D…</span>
+    <span class="bm3d idle"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><button class="bm3d-load" data-act="bm3dLoad">${bodyMapFigs(bmShown(m)).replace(/(id="|url\(#)bm/g, '$1bmi')}<span class="bm3d-cta">Stuknij, żeby wczytać model 3D</span></button><span class="bm3d-msg">Wczytuję model 3D…</span>
       <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
       <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
     <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(bmShown(m))}</span>
     ${legend}</figure>`;
 }
 // jeden obracany manekin naraz (w otwartej karcie)
-const BM3 = {v:null, host:null, mod:null};
-function bm3dStop(){ if (BM3.v) try { BM3.v.dispose(); } catch (e) {} BM3.v = null; BM3.host = null; }
+const BM3 = {v:null, host:null, mod:null, io:null};
+function bm3dStop(){ if (BM3.io) BM3.io.disconnect(); BM3.io = null; if (BM3.v) try { BM3.v.dispose(); } catch (e) {} BM3.v = null; BM3.host = null; }
+// E6-02: w karcie ćwiczenia model (i three.js) ładuje się po stuknięciu w manekina albo gdy widać co najmniej BM3_SEEN jego miejsca.
+// Mapa tygodnia (data-week) działa jak dotąd.
+const BM3_SEEN = .6;
+function bm3dGo(fig){
+  if (!fig.isConnected) return;
+  fig.dataset.go = '1'; fig.querySelector('.bm3d').classList.remove('idle'); fig.querySelector('.bm3d-load')?.remove();
+  bm3dMount();
+}
+function bm3dWatch(fig){
+  if (!window.IntersectionObserver) return;
+  BM3.io = new IntersectionObserver(list => { if (list.some(x => x.isIntersecting && x.intersectionRatio >= BM3_SEEN - .01)) bm3dGo(fig); }, {threshold:BM3_SEEN});
+  BM3.io.observe(fig.querySelector('.bm3d-host'));
+}
 function bm3dMount(){
   const fig = topSheet() ? $('#sheet .bm-has3d') : $('#view .bm-has3d'), host = fig && fig.querySelector('.bm3d-host');
   if (!host || fig.querySelector('.bm3d').hidden){ bm3dStop(); return; }
+  if (!fig.dataset.week && !fig.dataset.go){ bm3dStop(); bm3dWatch(fig); return; }
   if (BM3.host === host) return;
   bm3dStop(); BM3.host = host;
   const msg = fig.querySelector('.bm3d-msg'), week = !!fig.dataset.week, e = week ? null : getEx(fig.dataset.ex);
@@ -3948,8 +3980,9 @@ const ACT = {
     bmPref = d3 ? '3d' : '2d'; try { localStorage.setItem('bmMode', bmPref); } catch (e) {}
     fig.querySelectorAll('[data-act="bmMode"]').forEach(b => b.setAttribute('aria-pressed', b === el));
     fig.querySelector('.bm3d').hidden = !d3; fig.querySelector('.bm-flat').hidden = d3;
-    bm3dMount();
+    if (d3 && !fig.dataset.week) bm3dGo(fig); else bm3dMount();   // wybór „3D” to też stuknięcie
   },
+  bm3dLoad(el){ bm3dGo(el.closest('.bm-has3d')); },
   bmView(el){ if (BM3.v) BM3.v.view(el.dataset.v); },
   ytRate(el){ if (!YP.ready) return; YP.p.setPlaybackRate(+el.dataset.r); el.parentNode.querySelectorAll('[data-act="ytRate"]').forEach(y => y.setAttribute('aria-pressed', y === el)); },
   ytSound(el){ if (!YP.ready) return; const on = el.getAttribute('aria-pressed') !== 'true'; on ? YP.p.unMute() : YP.p.mute(); el.setAttribute('aria-pressed', on); el.setAttribute('aria-label', on ? 'Wyłącz dźwięk' : 'Włącz dźwięk'); el.innerHTML = svg(on ? 'snd' : 'mute', 'i s'); if (on) YP.p.playVideo(); },
