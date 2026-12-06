@@ -2,6 +2,8 @@
 const VERSION = 'dziennik-0d39531641';
 const NAV_WAIT_MS = 3000;   // tyle czeka otwarcie strony na sieć, gdy jest zapisana kopia
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
+const ASSET_HASH = {"lib/BufferGeometryUtils.js": "58cce4c39e", "lib/GLTFLoader.js": "defb010785", "lib/three.module.min.js": "512c8b83df", "miesnie3d.js": "8950cc2993", "models/LICENSE-BodyParts3D.txt": "83bdddfe5b", "models/miesnie.glb": "7e6a48b49a"};   // E6-01: wersje plików z pamięci „assets” (model 3D, lib/, miesnie3d.js)
+const SCOPE_PATH = new URL('./', self.location.href).pathname;
 const IMAGES = [];
 
 self.addEventListener('install', (event) => {
@@ -16,7 +18,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== VERSION && k !== 'fonts' && k !== 'libs').map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== VERSION && k !== 'fonts' && k !== 'libs' && k !== 'assets').map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -34,6 +36,26 @@ self.addEventListener('fetch', (event) => {
       if (hit) return hit;
       const res = await fetch(req);
       if (res.ok) cache.put(req, res.clone());
+      return res;
+    })());
+    return;
+  }
+  const rel = own ? url.pathname.slice(SCOPE_PATH.length) : '';
+  if (own && (/^(lib|models)\//.test(rel) || rel === 'miesnie3d.js')) {
+    // Model 3D, biblioteki three.js i miesnie3d.js: trwała pamięć „assets” (przeżywa nowe wersje strony). Wersja w kluczu: ?v= z adresu albo skrót z tego budowania.
+    // Stara wersja tego samego pliku (inny ?v) jest kasowana dopiero po zapisaniu nowej, więc nigdy nie zostajemy bez modelu.
+    event.respondWith((async () => {
+      const cache = await caches.open('assets');
+      const v = url.searchParams.get('v') || ASSET_HASH[rel] || '0';
+      const key = new Request(url.origin + url.pathname + '?v=' + v);
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.status === 200) {
+        event.waitUntil(cache.put(key, res.clone()).then(async () => {
+          for (const k of await cache.keys()) { const u = new URL(k.url); if (u.pathname === url.pathname && u.search !== '?v=' + v) await cache.delete(k); }
+        }).catch(() => {}));
+      }
       return res;
     })());
     return;
