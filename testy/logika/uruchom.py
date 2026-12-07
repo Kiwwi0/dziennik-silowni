@@ -50,7 +50,7 @@ STARE = ['testy/progresja/test_progresja.py', 'testy/ocena/test_ocena.py', 'test
 def przypadki_e3():
     """Nazwy przypadków E3 z modułów (bez uruchamiania przeglądarki)."""
     import dane, dieta, kompletnosc, trening   # noqa: E401
-    return {z.nazwa: [n for n, _js, _zn in z.przypadki] for z in (trening.Z, dieta.Z, dane.Z, kompletnosc.Z)}
+    return {z.nazwa: [n for n, _js, _zn, _zt in z.przypadki] for z in (trening.Z, dieta.Z, dane.Z, kompletnosc.Z)}
 
 
 def pokrycie(wypisz=True):

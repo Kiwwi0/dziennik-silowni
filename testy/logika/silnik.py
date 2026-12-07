@@ -37,13 +37,14 @@ window.poz = (exId, n = 3, reps = 10) => ({...newItem(exId), sets:Array.from({le
 class Zestaw:
     def __init__(self, nazwa):
         self.nazwa = nazwa
-        self.przypadki = []   # (nazwa, js, znany)
+        self.przypadki = []   # (nazwa, js, znany, znany_tekst)
         self.dynamiczne = []  # funkcje (page) -> [(nazwa, js)]
         self.pomocniki = ''
 
-    def przypadek(self, nazwa, znany=None):
+    def przypadek(self, nazwa, znany=None, znany_tekst=None):
+        # znany_tekst: fragment komunikatu wyjątku, który ma się pojawić; inny wyjątek = BŁĄD, nie ZNANY
         def reg(js):
-            self.przypadki.append((nazwa, js, znany))
+            self.przypadki.append((nazwa, js, znany, znany_tekst))
             return js
         return reg
 
@@ -82,9 +83,9 @@ def uruchom(zestawy, argv=None):
             if z.dynamiczne:
                 ctx, page, _ = nowa_karta(z.pomocniki)
                 for f in z.dynamiczne:
-                    lista += [(n, js, None) for n, js in f(page)]
+                    lista += [(n, js, None, None) for n, js in f(page)]
                 ctx.close()
-            for nazwa, js, znany in lista:
+            for nazwa, js, znany, znany_tekst in lista:
                 if a.filtr and a.filtr not in nazwa:
                     continue
                 wszystkie.append(nazwa)
@@ -102,7 +103,7 @@ def uruchom(zestawy, argv=None):
                         print('  ok    ' + nazwa)
                 except Exception as e:  # noqa: BLE001 – każdy błąd przypadku liczymy i idziemy dalej
                     opis = str(e).splitlines()[0][:600]
-                    if znany:
+                    if znany and (not znany_tekst or znany_tekst in str(e)):
                         znane += 1
                         print('  ZNANY ' + nazwa + '\n        znany błąd: ' + znany + '\n        ' + opis)
                     else:

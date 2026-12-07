@@ -71,7 +71,7 @@ przypadek('E3 sortSess · brzegowy: null i [] → []; wpis bez tablicy ex i bez 
   eq(l.filter(s => s.date).map(s => s.id), ['c', 'x'], 'trening z datą: najnowszy pierwszy');
 }""")
 
-przypadek('E3 sortSess · brzegowy: element null na liście nie wywala sortowania', znany='ZB-E3-1: sortSess ma w map() obsługę pustych elementów (x && …), ale sort() czyta a.date i rzuca „Cannot read properties of null” – jeden null w zapisanych treningach psuje start aplikacji. Poprawka: filter(Boolean) przed sort (zleca się osobno)')(r"""() => {
+przypadek('E3 sortSess · brzegowy: element null na liście nie wywala sortowania', znany='ZB-E3-1: sortSess ma w map() obsługę pustych elementów (x && …), ale sort() czyta a.date i rzuca „Cannot read properties of null” – jeden null w zapisanych treningach psuje start aplikacji. Poprawka: filter(Boolean) przed sort (zleca się osobno)', znany_tekst="reading 'date'")(r"""() => {
   const l = sortSess([sesja('a', '2026-01-01T10:00:00Z'), null, sesja('b', '2026-03-01T10:00:00Z')]);
   eq(l.filter(Boolean).map(s => s.id), ['b', 'a'], 'null pominięty albo na końcu');
 }""")
