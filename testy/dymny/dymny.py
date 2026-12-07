@@ -1578,6 +1578,20 @@ def scenariusz(r):
         assert page.evaluate("() => SESS[0].ex[0].sets.some(q => 'warm' in q)") is False, 'po zdjęciu znacznika w edycji pole znika z zapisu'
     r.krok('F2: seria rozgrzewkowa – plan, trening (R, bez pytania o zapas, 44 px), zapis i edycja', f2_rozgrzewka, 'trening-f2')
 
+    def f2_kolumna_celu():
+        # F2: przycisk numeru serii (44 × 44 px) nie zabiera miejsca kolumnie celu: kolumna numeru ma 22 px, a „ost. 102,5×12” nie jest ucięte (375 i 390 px)
+        nowy_trening([{'sets': [(12, 100), (12, 100)]}], start=False)
+        page.evaluate("""() => { SESS = [{id:'h1', date:new Date(Date.now() - 864e5 * 3).toISOString(), dur:600, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
+          ex:[{exId:S.plans[0].items[0].exId, name:'x', mode:'reps', n:2, sets:[{reps:12, kg:102.5}, {reps:12, kg:102.5}]}]}]; startWorkoutFrom(S.plans[0]); }""")
+        expect(page.locator('#workout .srow:not(.head)').first).to_be_visible()
+        m = page.evaluate("""() => { const row = document.querySelector('#workout .srow:not(.head)'), t = row.querySelector('.tgt');
+          return {kol:getComputedStyle(row).gridTemplateColumns.split(' ')[0], txt:t.textContent.trim(), w:t.clientWidth,
+            ciete:[t, ...t.children].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent.trim())}; }""")
+        assert 'ost. 102,5×12' in m['txt'], f'brak „ost. 102,5×12”: {m}'
+        assert m['kol'] == '22px', f'kolumna numeru serii ma mieć 22 px: {m}'
+        assert not m['ciete'], f'kolumna celu ucięta: {m}'
+    r.krok('F2: kolumna celu w treningu: „ost. 102,5×12” nie jest ucięte (numer serii 22 px)', f2_kolumna_celu, 'trening-f2-kolumna')
+
     def b3_napisy():
         # E5-03: nagłówek i pasek przerwy mieszczą się bez ucinania przy 21 seriach; skrócone napisy
         nowy_trening([{'sets': [(10, 60)] * 3} for _ in range(7)])

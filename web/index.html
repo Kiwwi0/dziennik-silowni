@@ -496,14 +496,15 @@ main{padding-block:2px 28px}
 .cal-f{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .cal-f b{color:var(--ink)}
 .sets{display:grid;gap:6px}
-.srow{display:grid;grid-template-columns:32px minmax(0,1fr) 70px 64px 50px;gap:6px;align-items:center}
+.srow{display:grid;grid-template-columns:22px minmax(0,1fr) 70px 64px 50px;gap:6px;align-items:center}
 .srow.head{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .srow.head span:nth-child(n+3){text-align:center}
 .srow .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
-/* F2: seria rozgrzewkowa – numer serii to przycisk (stuknięcie: R <-> numer); w treningu pole dotyku 44 × 44 px (przycisk wystaje o 6 px w lewo i w odstęp po prawej) */
+/* F2: seria rozgrzewkowa – numer serii to przycisk (stuknięcie: R <-> numer); w treningu pole dotyku 44 × 44 px bez zabierania miejsca kolumnie celu:
+   kolumna numeru zostaje 22 px, przycisk wystaje 17 px w lewo (w odstęp karty) i w odstęp po prawej (6 px), numer jest wyśrodkowany w kolumnie (padding-left) */
 .wu-btn{appearance:none;-webkit-appearance:none;background:transparent;border:0;padding:0;margin:0;border-radius:10px;color:inherit;font:inherit;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;display:grid;place-items:center}
 .wu-tag{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);font-size:13px;font-weight:700}
-.srow .wu-btn{width:44px;height:44px;margin-inline:-6px}
+.srow .wu-btn{width:44px;height:44px;margin-left:-17px;margin-right:-6px;padding-left:12px;box-sizing:border-box}
 .prow .wu-btn{min-height:44px;font-size:13.5px;color:var(--ink-2);justify-items:start;padding-inline:4px}
 .sed-row .wu-btn{width:36px;height:44px;margin-inline:-6px}
 .srow.warm .tgt,.srow.warm input,.prow.warm input,.sed-row.warm input{color:var(--muted)}
@@ -3627,7 +3628,7 @@ function vItem(p, it, ii){
       h += `<div class="prow${warm ? ' warm' : ''}"><button class="wu-btn sn" data-act="psetWarm" data-i="${si}" ${R} aria-pressed="${warm}" aria-label="${Nm}: ${warm ? 'rozgrzewkowa, stuknij, żeby zmienić na roboczą' : 'stuknij, żeby oznaczyć jako rozgrzewkową'}">${warm ? '<span class="wu-tag">R</span>' : wn + '.'}</button>
         <input class="input" id="ps-${esc(it.id)}-${si}-${f}" inputmode="numeric" data-bind="pset" data-i="${si}" data-f="${f}" ${R} value="${esc(s[f] ?? '')}" aria-label="${Nm}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
         <input class="input" id="ps-${esc(it.id)}-${si}-kg" inputmode="decimal" data-bind="pset" data-i="${si}" data-f="kg" ${R} value="${esc(fmtN(s.kg))}" placeholder="–" aria-label="${Nm}: ciężar w kg">
-        <button class="iconbtn sm plain" data-act="psetDel" data-i="${si}" ${R} aria-label="Usuń serię ${si + 1}">${svg('x','i s')}</button></div>`;
+        <button class="iconbtn sm plain" data-act="psetDel" data-i="${si}" ${R} aria-label="Usuń ${warm ? 'rozgrzewkę' : 'serię ' + wn}">${svg('x','i s')}</button></div>`;
     });
     h += `</div><div class="row"><button class="btn sm" data-act="psetAdd" ${R}>${svg('plus','i s')}Dodaj serię</button><span class="muted small">Ciężar: puste = jak ostatnio (za pierwszym razem: masa ciała). Numer serii: stuknij, żeby oznaczyć rozgrzewkę (R).</span></div>
       ${sp ? `<p class="muted small" style="margin:0">Superseria: obowiązuje dłuższa z przerw – po rundzie ${fmtRest(ssRest(p.items, ii))}, po całej superserii ${fmtRest(ssRest(p.items, ii, 'restAfter'))}.</p>` : ''}
@@ -4123,7 +4124,7 @@ function sessEditHTML(s){
         return `<div class="sed-row${warm ? ' warm' : ''}"><button class="wu-btn n" data-act="sedWarm" data-i="${i}" data-j="${j}" aria-pressed="${warm}" aria-label="${Nm}: ${warm ? 'rozgrzewkowa, stuknij, żeby zmienić na roboczą' : 'stuknij, żeby oznaczyć jako rozgrzewkową'}">${warm ? '<span class="wu-tag">R</span>' : wn}</button>
         <input class="input" inputmode="decimal" data-bind="sedSet" data-i="${i}" data-j="${j}" data-f="kg" value="${q.kg != null ? esc(fmtN(q.kg)) : ''}" placeholder="–" aria-label="${Nm}: ciężar w kg">
         <input class="input" inputmode="numeric" data-bind="sedSet" data-i="${i}" data-j="${j}" data-f="${f}" value="${esc(q[f] ?? '')}" placeholder="${t ? 's' : 'powt.'}" aria-label="${Nm}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
-        <button class="iconbtn sm plain" data-act="sedDelSet" data-i="${i}" data-j="${j}" aria-label="Usuń serię ${j + 1}">${svg('x','i s')}</button></div>`; }).join(''))(0)}
+        <button class="iconbtn sm plain" data-act="sedDelSet" data-i="${i}" data-j="${j}" aria-label="Usuń ${warm ? 'rozgrzewkę' : 'serię ' + wn}">${svg('x','i s')}</button></div>`; }).join(''))(0)}
       ${e.sets.length < MAX_SETS ? `<button class="btn sm" data-act="sedAddSet" data-i="${i}">+ Seria</button>` : ''}
       <input class="input" data-bind="sedNote" data-i="${i}" value="${esc(e.note || '')}" placeholder="Notatka (opcjonalnie)" aria-label="Notatka do ćwiczenia"></div>`;
   });
@@ -4548,7 +4549,7 @@ function planReview(p){
   for (const q of g) if (q.prim && W[q.name].sets > PR_WEEK) notes.push(`Dużo w tygodniu: ${q.name.toLowerCase()} – ${fmtN(W[q.name].sets)} serii (z pomocniczymi). Ponad ok. ${PR_WEEK} serii tygodniowo na partię zwykle nie daje już więcej, a trudniej się zregenerować.`);
   if (type === 'partie' && nPlans > pw) notes.push(`Masz ${nPlans} ${pl(nPlans, 'plan', 'plany', 'planów')} ${przy}, więc ten plan wypada średnio ${coTyg(fq)} i te partie pracują rzadko. Przy ${pw} treningach lepiej sprawdzają się ${pw} ${pl(pw, 'plan', 'plany', 'planów')} całego ciała (FBW) albo góra / dół.`);
   // ćwiczenia do wykluczenia: bez nich żadna partia nie spadnie poniżej celu tygodnia (dwa naraz też)
-  const total = p.items.reduce((a, it) => a + (it.sets || []).length, 0), time = planTime(p);
+  const total = p.items.reduce((a, it) => a + workCount(it.sets), 0), time = planTime(p);   // F2: serie bez rozgrzewek (planTime liczy je, bo zajmują czas)
   const long = total > PR_SETS || p.items.length > PR_EX || time > 75;
   const why = `${total} ${serii(total)}, ${p.items.length} ${pl(p.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, ok. ${fmtMin(time)}`;
   const iso = it => exOrd(getEx(it.exId)) >= 30;
@@ -4640,7 +4641,7 @@ function vHistory(){
     if (SESS.length > shown) h += `<button class="btn" data-act="histMore">Pokaż starsze (${SESS.length - shown})</button>`;
     return `<div class="wrap stack">${h}</div>`;
   }
-  const done = [...new Set(SESS.flatMap(s => (s.ex || []).map(x => x.exId)))];
+  const done = [...new Set(SESS.flatMap(s => sessEx(s).map(x => x.exId)))];   // F2: ćwiczenie z samymi rozgrzewkami nie ma wyniku, więc nie jest pozycją listy
   if (!ui.progEx || !done.includes(ui.progEx)) ui.progEx = done[0];
   const opts = done.map(id => ({id, name:getEx(id).name})).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   h += `<div class="field"><label class="lbl" for="progex">Ćwiczenie</label><select class="input" id="progex" data-bind="progEx">${opts.map(o => `<option value="${esc(o.id)}" ${o.id === ui.progEx ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>`;

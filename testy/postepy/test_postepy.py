@@ -311,6 +311,13 @@ przypadek('F2-P4: historia treningu i edycja: rozgrzewka widoczna z literą R, z
   ACT.sedAddSet({dataset:{i:'0'}}); ok(!isWarm(s.edit.ex[0].sets[3]), 'nowa seria w edycji jest robocza');
 }""")
 
+przypadek('F2-P5: lista ćwiczeń w Postępach: ćwiczenie tylko z rozgrzewkami nie jest pozycją listy')(r"""() => {
+  hist(sess('a', 0, {exId:BAR, name:BAR, mode:'reps', n:0, sets:[{kg:40, reps:5, warm:true}]}, E(CURL, [30, 10])));
+  ui.tab = 'historia'; ui.hist = 'postepy'; ui.progEx = null; render();
+  const opts = [...document.querySelectorAll('#progex option')].map(o => o.value);
+  eq(opts, [CURL], 'lista ćwiczeń'); eq(ui.progEx, CURL, 'wybrane ćwiczenie');
+}""")
+
 
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'

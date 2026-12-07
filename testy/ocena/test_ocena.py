@@ -262,6 +262,14 @@ przypadek('F2-O3: plan: rozgrzewka nie liczy się do serii na partię w planie, 
   const r = planReview(S.plans[0]); eq(r.rows.find(q => q.name === 'Czworogłowe uda').sets, 3, 'planReview');
 }""")
 
+przypadek('F2-O4: ocena planu: liczba serii (próg „Krótki trening”, „N serii”) bez rozgrzewek, czas planu jak dotąd')(r"""() => {
+  const a = poz('Barbell_Squat', 4), b = poz('Barbell_Squat', 4); a.sets[0].warm = true;
+  S.plans = [{id:'P', name:'A', items:[a]}]; const ra = planReview(S.plans[0]);
+  S.plans = [{id:'P', name:'B', items:[b]}]; const rb = planReview(S.plans[0]);
+  eq([ra.total, rb.total, ra.time === rb.time], [3, 4, true], 'serie w ocenie planu, czas bez zmian (rozgrzewka zajmuje czas)');
+  ok(planReview({id:'P', name:'A', items:[a, poz('Barbell_Curl', 4)]}).total === 7, 'suma z drugim ćwiczeniem');
+}""")
+
 
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'
