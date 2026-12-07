@@ -49,16 +49,9 @@ jobs:
             echo "::error::Budowanie utworzyło pliki spoza repozytorium w web/. Zatwierdź je albo usuń ze źródeł."
             exit 1
           fi
-      - name: Test logiki zapisu planów i treningów (Node, bez przeglądarki)
-        run: node testy/zapis/test_zapis.js
-      - name: Test logiki progresji i ciężarów startowych (B4, Chromium, sztuczne dane)
-        run: python3 testy/progresja/test_progresja.py
-      - name: Test logiki liczenia serii, oceny planu i mapy tygodnia (B8, B7, D2, Chromium, sztuczne dane)
-        run: python3 testy/ocena/test_ocena.py
-      - name: Test logiki diety (C1, Chromium, sztuczne dane)
-        run: python3 testy/dieta/test_dieta.py
-      - name: Test logiki Postępów i podsumowania treningu (D1, Chromium, sztuczne dane)
-        run: python3 testy/postepy/test_postepy.py
+      - name: Testy logiki (jedna komenda – zapis, progresja, ocena planu, postępy, dieta, dane i kopia, kompletność danych, produkty.csv)
+        # Tak samo lokalnie: python3 testy/logika/uruchom.py (buduje wersję testową; tu jest już zbudowana). Funkcje biorą się ze zrodla/dist/index.html.
+        run: python3 testy/logika/uruchom.py --bez-budowania
       - name: Test karty ćwiczenia (D5, Chromium, sztuczne dane i sztuczny YouTube)
         run: python3 testy/karta/test_karta.py
       - name: Test dymny (Chromium i WebKit)
