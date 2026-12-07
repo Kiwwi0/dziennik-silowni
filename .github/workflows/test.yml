@@ -54,6 +54,8 @@ jobs:
         run: python3 testy/logika/uruchom.py --bez-budowania
       - name: Test karty ćwiczenia (D5, Chromium, sztuczne dane i sztuczny YouTube)
         run: python3 testy/karta/test_karta.py
+      - name: Test serii na czas po celu (F3, Chromium, sztuczny zegar)
+        run: python3 testy/seria_czas/test_seria_czas.py
       - name: Test dymny (Chromium i WebKit)
         run: python3 testy/dymny/dymny.py --silniki chromium,webkit --zrzuty testy/dymny/zrzuty
       - name: Test startu offline (prawdziwy service worker i SDK Firebase, Chromium i WebKit)
