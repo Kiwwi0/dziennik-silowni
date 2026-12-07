@@ -61,6 +61,11 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   `finishSave` żadnego z nich nie ustawia. Nowe pole planu dopisz do `importSanitize` i `shareSanitize` (wyjątek: `kgAt` celowo nie przechodzi przez udostępnianie –
   ciężar autora wygrywałby z historią odbiorcy). `bReps` jest w `LIM` (przycina go `clampSets`, także w `normalize`). Gdy `kgAt` wygrał, ćwiczenie w treningu ma `fromPlan` i `progHint` milczy.
   Rada po `PROG_MISSES` proponuje zejście o co najmniej `PROG_DROP` (5%) w pełnych krokach sprzętu i „Ustaw” wpisuje ten ciężar. W edytorze planu −/+ przerw w superserii ustawia wspólną wartość całej grupie (jak `wRest`).
+  Serie rozgrzewkowe (F2): znacznik `set.warm === true` przy serii (plan, trening w toku, zapis; brak pola = seria robocza, `false` i inne wartości `clampSets` usuwa). Stuknięcie w numer serii
+  (ACT `psetWarm`, `wWarm`, `sedWarm`) zamienia go na „R”. Statystyki biorą `workSets`/`workCount` (`sessEx` ma `sets` = tylko robocze, `all` = z rozgrzewkami; `n` w zapisie = liczba serii roboczych):
+  seria tygodnia, objętość, rekordy, Postępy, `progSuggest` (rozgrzewka ma `null` w `sets`/`down`), „Ustaw”, „Szybka zmiana”, wypełnianie w dół i `startKg` (numer serii roboczej, rozgrzewka z planu). Po rozgrzewce brak pytania o zapas.
+  Nowe miejsce, które czyta serie z zapisów lub planu, ma użyć `workSets`, a nowy obiekt serii skopiować znacznik przez `warmFlag`. Przypadki: `testy/progresja` (F2-*), `testy/ocena` (F2-O*), `testy/postepy` (F2-P*), krok „F2” w teście dymnym.
+  Numer serii jest przyciskiem, więc nie klikaj go w testach jako „miejsca neutralnego” (do wyjścia z pola służy nagłówek wiersza).
 - Test logiki liczenia serii i oceny planu (B8, B7): `python3 testy/ocena/test_ocena.py` po `build.py` (Chromium, sztuczne dane); rusza w `test.yml`.
   Mięśnie ćwiczenia w `MUSCLE_EX`: `p` = główne (1 seria), `s` = pomocnicze (0,5), `st` = stabilizujące i chwyt (0; manekin pokazuje je jak pomocnicze, `bmShown`).
   Ćwiczenia z grupy Cardio nie liczą się do serii (`isCardio`). Zmiana tabeli, liczenia, celów, `planReview` albo szablonów = przypadek tam.
