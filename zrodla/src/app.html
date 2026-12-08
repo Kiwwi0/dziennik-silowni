@@ -260,6 +260,9 @@ main{padding-block:2px 28px}
 .bm3d.idle :is(.bm3d-bar,.bm3d-hint){visibility:hidden}
 .bm3d-bar{display:flex;gap:6px;justify-content:center}
 .bm3d-hint{font-size:12px;color:var(--muted);text-align:center}
+.bm3d-credit{font-size:11px;color:var(--muted);text-align:center}
+.src-a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.bm3d.idle .bm3d-credit{visibility:hidden}
 .bm-figs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:400px;margin:0 auto}
 .bm-fig{display:grid;gap:2px;justify-items:center}
 .bm-fig svg{display:block;width:100%;height:auto}
@@ -517,21 +520,21 @@ main{padding-block:2px 28px}
 .tb-time{font-weight:800;font-stretch:115%;font-size:46px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .tbar.idle .tb-time{color:var(--tb-muted)}
 .tbar.soon .tb-time{color:var(--tb-warn)}
-.tbar.over{background:var(--tb-over);color:var(--tb-over-ink)}
-.tbar.over .tb-lbl{color:var(--tb-over-ink)}
+.tbar.over,.tbar.goal{background:var(--tb-over);color:var(--tb-over-ink)}
+.tbar.over .tb-lbl,.tbar.goal .tb-lbl{color:var(--tb-over-ink)}
 .tb-btns{display:flex;gap:6px}
 .tbtn{min-width:50px;height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--tb-line);background:transparent;color:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .tbtn.main{background:var(--tb-ink);color:var(--tb-bg);border-color:var(--tb-ink)}
-.tbar.over .tbtn{border-color:var(--tb-over-ink)}
-.tbar.over .tbtn.main{background:var(--tb-over-ink);color:var(--tb-over)}
+.tbar.over .tbtn,.tbar.goal .tbtn{border-color:var(--tb-over-ink)}
+.tbar.over .tbtn.main,.tbar.goal .tbtn.main{background:var(--tb-over-ink);color:var(--tb-over)}
 .tbar .tb-rir .wrap{display:flex;align-items:center;gap:6px;padding-block:8px 0}
 .tb-rir span{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--tb-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb-rir button{flex:none;min-width:48px;min-height:44px;border-radius:10px;border:1px solid var(--tb-line);background:transparent;color:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .tb-rir button[aria-pressed="true"]{background:var(--tb-ink);color:var(--tb-bg);border-color:var(--tb-ink)}
-.tbar.over .tb-rir span{color:var(--tb-over-ink)}
-.tbar.over .tb-rir button{border-color:var(--tb-over-ink)}
-.tbar.over .tb-rir button[aria-pressed="true"]{background:var(--tb-over-ink);color:var(--tb-over)}
-.tbar.over .tb-lbl{font-size:21px;font-weight:800;line-height:1.1}
+.tbar.over .tb-rir span,.tbar.goal .tb-rir span{color:var(--tb-over-ink)}
+.tbar.over .tb-rir button,.tbar.goal .tb-rir button{border-color:var(--tb-over-ink)}
+.tbar.over .tb-rir button[aria-pressed="true"],.tbar.goal .tb-rir button[aria-pressed="true"]{background:var(--tb-over-ink);color:var(--tb-over)}
+.tbar.over .tb-lbl,.tbar.goal .tb-lbl{font-size:21px;font-weight:800;line-height:1.1}
 .tbar.flash{animation:tbflash .6s ease-in-out 5}
 @keyframes tbflash{0%,100%{filter:none}50%{filter:brightness(1.45) saturate(1.3)}}
 @media (prefers-reduced-motion: reduce){.tbar.flash{animation:none}}
@@ -2251,7 +2254,8 @@ function bodyMap(e){
     <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
     <span class="bm3d idle"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><button class="bm3d-load" data-act="bm3dLoad">${bodyMapFigs(bmShown(m)).replace(/(id="|url\(#)bm/g, '$1bmi')}<span class="bm3d-cta">Stuknij, żeby wczytać model 3D</span></button><span class="bm3d-msg">Wczytuję model 3D…</span>
       <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
-      <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
+      <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span>
+      <span class="bm3d-credit">BodyParts3D (CC BY-SA)</span></span>
     <span class="bm-flat"${d3 ? ' hidden' : ''}>${bodyMapFigs(bmShown(m))}</span>
     ${legend}</figure>`;
 }
@@ -2565,7 +2569,8 @@ function vWeek(){
       <span class="bm-seg" role="group" aria-label="Widok manekina"><button data-act="bmMode" data-m="3d" aria-pressed="${d3}">3D</button><button data-act="bmMode" data-m="2d" aria-pressed="${!d3}">Płaski</button></span>
       <span class="bm3d"${d3 ? '' : ' hidden'}><span class="bm3d-host"></span><span class="bm3d-msg">Wczytuję model 3D…</span>
         <span class="bm3d-bar"><button class="btn sm" data-act="bmView" data-v="front">Przód</button><button class="btn sm" data-act="bmView" data-v="right">Bok</button><button class="btn sm" data-act="bmView" data-v="back">Tył</button></span>
-        <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span></span>
+        <span class="bm3d-hint">Przesuń palcem w bok, żeby obrócić · dwa palce przybliżają</span>
+      <span class="bm3d-credit">BodyParts3D (CC BY-SA)</span></span>
       <span class="bm-flat"${d3 ? ' hidden' : ''}>${flat}</span>${wkLegend}</figure>`;
   return `${freqSeg()}${fig}
     <p class="note" style="margin:0">Liczę serie z ostatnich 7 dni: mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. Cel zależy od liczby treningów w tygodniu; części klatki i barków mają po połowie celu, a mniejsze partie (kaptury, prostowniki, przedramiona, przywodziciele) są tylko informacyjnie. Partię z co najmniej ${WK_RECENT_SETS} seriami w ostatnich ${WK_RECENT_H} godzinach oznaczam jako trenowaną niedawno – to orientacyjna informacja, nie zakaz treningu.</p>
@@ -3295,8 +3300,10 @@ const SHEETS = {
       <div class="field"><label class="lbl" for="st-bar">Gryf do kalkulatora talerzy</label><select class="input" id="st-bar" data-bind="setting" data-f="bar">${[20, 15, 10].map(v => `<option value="${v}" ${+st.bar === v ? 'selected' : ''}>${v} kg</option>`).join('')}</select></div>
       <h3 class="h3">Zapis danych</h3>
       <p class="note">${store.mode === 'fire' ? `Plany i historia folderu „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się tylko w tej przeglądarce. Zrób kopię zapasową poniżej.'}</p>
-      <h3 class="h3">Dane produktów</h3>
-      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie). Twoja poprawka produktu działa od razu u ciebie, a zgłoszona do wspólnej bazy – po sprawdzeniu przez właściciela aplikacji.</p>
+      <h3 class="h3">Źródła danych</h3>
+      <p class="note"><span>Model mięśni: BodyParts3D, © The Database Center for Life Science, <a class="src-a" href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.pl" target="_blank" rel="noopener noreferrer">CC BY-SA 2.1 Japan</a> (<a class="src-a" href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noopener noreferrer">lifesciencedb.jp/bp3d</a>). Model uproszczony i przerobiony na potrzeby aplikacji; przeróbka podlega tej samej licencji.</span></p>
+      <p class="note"><span>Płaski manekin z mięśniami: <a class="src-a" href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener noreferrer">react-native-body-highlighter</a>, © 2022 ELABBASSI Hicham, licencja MIT; podział na części: Dziennik siłowni.</span></p>
+      <p class="note">Skaner kodów kreskowych korzysta z bazy Open Food Facts (openfoodfacts.org, licencja ODbL). Zeskanowane produkty trafiają do wspólnej bazy aplikacji, bez informacji, kto je dodał (kody sklepowe, np. towaru na wagę, zostają tylko u ciebie). Twoja poprawka produktu działa od razu u ciebie, a zgłoszona do wspólnej bazy – po sprawdzeniu przez właściciela aplikacji. Wspólna baza produktów łączy dane Open Food Facts z poprawkami użytkowników i jest dostępna na tej samej licencji ODbL.</p>
       ${isOwnerAcc() ? '<h3 class="h3">Zgłoszenia poprawek</h3><p class="note">Poprawki wspólnej bazy zgłoszone przez użytkowników czekają na Twoje sprawdzenie.</p><div class="row"><button class="btn sm" data-act="repOpen">Pokaż zgłoszenia</button></div>' : ''}
       <h3 class="h3">Kopia zapasowa</h3>
       <div id="bk-box" class="stack">${backupBox(s)}</div>
@@ -3617,13 +3624,16 @@ function updateTimer(){
   else {
     const rem = (T.endsAt - now) / 1000;
     // praca: bez nazwy ćwiczenia w napisie, bo długa nazwa ucinała pasek (E5-03)
-    if (T.kind === 'work'){ state = 'work'; label = 'Seria w toku'; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
+    if (T.kind === 'work'){
+      if (rem > 0){ state = 'work'; label = 'Seria w toku'; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
+      else { state = 'goal'; label = 'Cel osiągnięty!'; time = fmtClock(Math.min(LIM.sec, Math.floor(T.total - rem))); frac = 1; }   // F3: po celu zegar liczy dalej w górę
+    }
     else if (rem > 0){ state = rem <= 10 ? 'soon' : 'rest'; label = T.late ? 'Przerwa · minęło ' + fmtClock(T.total - rem) : T.label; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
     else { state = 'over'; label = 'Koniec przerwy!'; time = '+' + fmtClock(-rem); frac = 1; }
   }
-  bar.className = 'tbar ' + state + (state === 'over' && Date.now() - (ui.flashAt || 0) < 3000 ? ' flash' : '');
+  bar.className = 'tbar ' + state + ((state === 'over' || state === 'goal') && Date.now() - (ui.flashAt || 0) < 3000 ? ' flash' : '');
   $('#tb-lbl').textContent = label; $('#tb-time').textContent = time; $('#tb-fill').style.width = Math.min(100, Math.max(0, frac * 100)) + '%';
-  const cat = state === 'soon' ? 'rest' : state;
+  const cat = state === 'soon' ? 'rest' : state === 'goal' ? 'work' : state;
   if (cat !== tbState){
     tbState = cat;
     $('#tb-btns').innerHTML = cat === 'idle' ? `<button class="tbtn main" data-act="tbStart">Start przerwy</button>`
@@ -3632,6 +3642,10 @@ function updateTimer(){
       : `<button class="tbtn main" data-act="tbSkip">OK</button>`;
   }
 }
+// F3 (E3-17): seria na czas po celu liczy dalej do stuknięcia „Zakończ serię” (zapis = faktyczny czas, najwyżej LIM.sec). Bez stuknięcia przez
+// WORK_GRACE_MS po celu kończy się sama z czasem docelowym, a przerwa liczy się od końca celu (jak przy zablokowanym ekranie). Czas z zegara (Date.now), nie z licznika tyknięć.
+const WORK_GRACE_MS = 60e3;
+function workGoalHit(T){ T.hit = true; alarm(); ui.flashAt = Date.now(); saveActive(); }   // sygnał raz; `hit` zapisuje się w treningu, więc po odświeżeniu nie powtarza się
 // `from` = od kiedy liczyć (E5-05): przerwa po serii na czas liczy się od planowanego końca serii, nie od chwili, gdy telefon znów działa;
 // późniejszy start (>3 s wstecz) = `late`: pasek pokazuje, ile przerwy już minęło, a skończona przerwa od razu jest w stanie „koniec” (bez drugiego sygnału)
 function startTimer(kind, sec, label, focus, extra={}, from=Date.now()){
@@ -3692,8 +3706,8 @@ function alarm(){
   } catch {}
 }
 function onTimerEnd(T){
-  alarm(); ui.flashAt = Date.now();   // błysk paska i duży napis (E1-13)
-  if (T.kind === 'work'){
+  if (T.kind !== 'work'){ alarm(); ui.flashAt = Date.now(); }   // błysk paska i duży napis (E1-13); serii na czas sygnał dał `workGoalHit` przy celu
+  if (T.kind === 'work'){   // minęło okno po celu bez stuknięcia: zapis = czas docelowy, przerwa od końca celu
     const s = ACTIVE.ex[T.i]?.sets[T.j];
     if (!s){ ACTIVE.timer = null; saveActive(); renderWorkout(); return; }
     s.sec = T.total; s.done = true;
@@ -3733,7 +3747,13 @@ function tick(){
   const el = fmtClock(woElapsed());
   $$('[data-elapsed]').forEach(e => { e.textContent = el; });
   const T = ACTIVE.timer;
-  if (T && !T.fired && Date.now() >= T.endsAt){ T.fired = true; onTimerEnd(T); }
+  if (T && !T.fired){
+    const now = Date.now();
+    if (T.kind === 'work'){
+      if (now >= T.endsAt && !T.hit) workGoalHit(T);
+      if (now >= T.endsAt + WORK_GRACE_MS){ T.fired = true; onTimerEnd(T); }
+    } else if (now >= T.endsAt){ T.fired = true; onTimerEnd(T); }
+  }
   if (ui.showWorkout) updateTimer();
 }
 setInterval(tick, 250);
@@ -4290,8 +4310,10 @@ const ACT = {
     const T = ACTIVE.timer; if (!T || T.kind !== 'work') return;
     const s = ACTIVE.ex[T.i]?.sets[T.j];
     if (!s){ ACTIVE.timer = null; saveActive(); renderWorkout(); return; }   // serii już nie ma (usunięta, zamieniona): zdejmij pasek
-    s.sec = Math.max(1, Math.round((Date.now() - (T.endsAt - T.total * 1000)) / 1000)); s.done = true;
-    T.fired = true; afterSetDone(T.i); saveActive(); renderWorkout();
+    const now = Date.now(); T.fired = true; s.done = true;
+    if (now >= T.endsAt + WORK_GRACE_MS){ s.sec = T.total; afterSetDone(T.i, T.endsAt); }   // okno po celu minęło, zanim tick zdążył (np. wstrzymana karta): jak samoczynny koniec
+    else { s.sec = Math.min(LIM.sec, Math.max(1, Math.round((now - (T.endsAt - T.total * 1000)) / 1000))); afterSetDone(T.i); }   // F3: faktyczny czas, także dłuższy niż cel
+    saveActive(); renderWorkout();
   },
   // „Ustaw” z podpowiedzi: ciężary seria po serii (data-kg = lista dla kolejnych serii; puste = serii nie ruszamy)
   wProg(el){ const x = ACTIVE.ex[+el.dataset.i], list = el.dataset.kg.split(',').map(v => v === '' ? null : +v), set = [];
@@ -5149,7 +5171,7 @@ SHEETS.dietQty = s => {
       <p class="muted small num" style="margin:6px 0 0">${per}: ${fmtN(r1(p.k))} kcal · B ${fmtN(r1(p.b))} · W ${fmtN(r1(p.w))} · T ${fmtN(r1(p.t))}</p>
       ${pc ? `<p class="muted small num" style="margin:2px 0 0">Porcja: ${esc(p.po || '1 porcja')} · ${fmtN(p.pg)} ${p.u}</p>` : ''}
       ${dryHint(live) ? `<p class="note" style="margin:8px 0 0">${DRY_TXT}</p>` : ''}
-      ${srcLabel(live) ? `<p class="muted small dq-src" style="margin:6px 0 0">${esc(srcLabel(live))}</p>` : ''}
+      ${srcLabel(live) ? `<p class="muted small dq-src" style="margin:6px 0 0">${srcHTML(live)}</p>` : ''}
       ${live && storeEan(live.ean) ? '<p class="muted small" style="margin:6px 0 0">Kod sklepowy – produkt zostaje tylko w „Moich produktach”.</p>' : ''}
       ${live && live.src === 'scan' && sumWarn(p) ? `<p class="small dq-warn" role="status">Wartości się nie sumują – sprawdź etykietę.${sharedOn() && sharedHeld(live) ? ' Do wspólnej bazy trafią dopiero po zapisaniu ich w „Edytuj produkt”.' : ''}</p>` : ''}</div>
     ${(h => `<div id="dq-fix" class="stack"${h ? '' : ' hidden'}>${h}</div>`)(dqCards(s))}
@@ -5282,6 +5304,13 @@ function srcLabel(p){
   if (m && m.verified) return 'Wspólna baza – sprawdzone';
   if (m && m.typed) return 'Wspólna baza – dodane przez użytkownika, niepotwierdzone';
   return m || p.fx ? 'Wspólna baza' + fx : '';
+}
+// E4-02 (źródła danych): przy produkcie pobranym z Open Food Facts napis z odnośnikiem do jego strony (tylko gdy kod to same cyfry)
+const OFF_BASE = 'Dane: Open Food Facts (ODbL)';
+function srcHTML(p){
+  const t = srcLabel(p);
+  if (!t || !p.off || !t.startsWith(OFF_BASE) || !/^\d{8,14}$/.test(p.ean || '')) return esc(t);
+  return `<a class="src-a" href="https://world.openfoodfacts.org/product/${p.ean}" target="_blank" rel="noopener noreferrer">${OFF_BASE}</a>${esc(t.slice(OFF_BASE.length))}`;
 }
 // dane z Open Food Facts, które się nie sumują, czekają ze wspólną bazą na zapisanie formularza produktu (E4-01)
 const sharedHeld = p => !!p && SHARED_NEW.get(p.id) === 'off' && sumWarn(p);
