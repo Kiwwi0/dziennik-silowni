@@ -3051,7 +3051,7 @@ function openFolder(f){
   }, () => {});
   watchActive(fid);
   render();
-  if (SHARE_PENDING){ const c = SHARE_PENDING; SHARE_PENDING = null; setTimeout(() => openShareImport(c), 300); }
+  if (SHARE_PENDING){ const c = SHARE_PENDING; SHARE_PENDING = null; setTimeout(() => openShareImport(c, true), 300); }
   else setTimeout(a2hsMaybe, 800);
 }
 /* Podpowiedź o ekranie początkowym: tylko iPhone, tylko w karcie Safari (nie z ikony), po wejściu na konto, najwyżej raz na 30 dni. */
@@ -3076,12 +3076,20 @@ const shareFmt = c => c.slice(0, 3) + '-' + c.slice(3);
 const shareClean = s => String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 const shareLink = c => location.origin + location.pathname + '?plan=' + c;
 function shareNewCode(){ return [...crypto.getRandomValues(new Uint8Array(6))].map(x => SHARE_ABC[x % SHARE_ABC.length]).join(''); }
-let SHARE_PENDING = null, shareBusy = false, shareKnown = null;
+let SHARE_PENDING = null, shareBusy = false, shareKnown = null, SHARE_OPENED = false;
 const shareSent = new Map();   // kod → treść ostatnio wysłana do bazy
+// E6-15: kod z linku ?plan= zdejmujemy z adresu, ale trzymamy w sessionStorage (ta karta) do chwili użycia albo zamknięcia arkusza „Plan z kodu” –
+// odświeżenie strony przed podaniem PIN-u go nie gubi. Zwykła zmienna zostaje na wypadek, gdyby sessionStorage było zablokowane.
+const SHARE_SS = 'dz.sharePending';
+const shareStash = c => { try { if (c) sessionStorage.setItem(SHARE_SS, c); else sessionStorage.removeItem(SHARE_SS); } catch {} };
 try {
   const q = new URLSearchParams(location.search).get('plan');
-  if (q){ SHARE_PENDING = shareClean(q); history.replaceState(null, '', location.pathname + location.hash); }
+  if (q){ SHARE_PENDING = shareClean(q); shareStash(SHARE_PENDING); history.replaceState(null, '', location.pathname + location.hash); }
+  else { let v = null; try { v = sessionStorage.getItem(SHARE_SS); } catch {} if (v) SHARE_PENDING = shareClean(v); }
 } catch {}
+function shareStashSync(){   // arkusz „Plan z kodu” otwarty z linku zniknął (zamknięty, dodany plan, inny arkusz) → kod do niczego już niepotrzebny
+  if (SHARE_OPENED && !sheets.some(x => x.type === 'shareImp')){ SHARE_OPENED = false; shareStash(null); }
+}
 function sharePayload(p){
   const items = p.items.map(({id, ...it}) => it);
   const ids = new Set(items.map(i => i.exId));
@@ -3114,24 +3122,51 @@ function shareSanitize(d){
   const str = (v, n) => String(v ?? '').slice(0, n);
   const num = (v, a, b, def) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(b, Math.max(a, +v)) : def;
   const strs = v => Array.isArray(v) ? v.slice(0, 30).map(x => str(x, 300)) : [];
-  const custom = (Array.isArray(d.custom) ? d.custom : []).filter(c => c && /^c_[a-z0-9]{1,30}$/.test(c.id)).slice(0, 60).map(c => ({
+  const seenC = new Set();   // E2-15: dwa ćwiczenia o tym samym id w kodzie – bierzemy pierwsze
+  const custom = (Array.isArray(d.custom) ? d.custom : []).filter(c => c && typeof c.id === 'string' && /^c_[a-z0-9]{1,30}$/.test(c.id) && !seenC.has(c.id) && seenC.add(c.id)).slice(0, 60).map(c => ({
     id:c.id, name:str(c.name, 80) || 'Ćwiczenie', group:str(c.group, 40), equipment:str(c.equipment, 40), mode:c.mode === 'time' ? 'time' : 'reps',
     steps:strs(c.steps), tips:strs(c.tips), primary:strs(c.primary), secondary:strs(c.secondary), custom:true, level:str(c.level, 20)}));
+  const cids = new Set(custom.map(c => c.id));
+  const known = id => EXMAP.has(id) || cids.has(id);   // E2-15: ćwiczenie z bazy albo własne dołączone do kodu (własne odbiorcy się nie liczą)
   const items = d.plan.items.filter(it => it && typeof it.exId === 'string').slice(0, 60).map(it => ({
     exId:str(it.exId, 120), mode:it.mode === 'time' ? 'time' : 'reps',
     rest:num(it.rest, 0, LIM.sec, S.settings.restSet), restAfter:num(it.restAfter, 0, LIM.sec, S.settings.restEx), note:str(it.note, 500), ssNext:!!it.ssNext,
     sets:clampSets((Array.isArray(it.sets) ? it.sets : []).slice(0, MAX_SETS).filter(t => t && typeof t === 'object')
       .map(t => it.mode === 'time' ? {sec:num(t.sec, 0, LIM.sec, 30), kg:num(t.kg, 0, LIM.kg, null)}
         : {reps:num(t.reps, 0, LIM.reps, 10), kg:num(t.kg, 0, LIM.kg, null), ...(num(t.bReps, 0, LIM.reps, null) != null ? {bReps:num(t.bReps, 0, LIM.reps, null)} : {})}))}));
-  if (!items.length) return null;
-  return {from:str(d.from, 40), name:str(d.plan.name, 60), items, custom};
+  // E2-15: pozycja bez serii albo z nieznanym ćwiczeniem nie trafia do planu (była „Usunięte ćwiczenie” z kartą „0 z 0”); superseria zamyka się wokół pominiętej
+  const kept = [];
+  for (const it of items){
+    if (!it.sets.length || !known(it.exId)){ const l = kept[kept.length - 1]; if (l && l.ssNext) l.ssNext = it.ssNext; continue; }
+    kept.push(it);
+  }
+  if (!kept.length) return null;
+  if (kept[kept.length - 1].ssNext) kept[kept.length - 1].ssNext = false;
+  return {from:str(d.from, 40), name:str(d.plan.name, 60), items:kept, custom, skipped:d.plan.items.length - kept.length};
+}
+// E2-15: własne ćwiczenia z kodu wobec własnych odbiorcy. To samo id i ta sama treść → to samo ćwiczenie (bez powielania); to samo id, ale inna treść → nowe id
+// (chyba że odbiorca ma już identyczną kopię pod innym id); brak id u odbiorcy → bez zmian. Zwraca ćwiczenia do dopisania i mapę id → id w planie.
+const shareExKey = c => JSON.stringify([String(c.name ?? ''), String(c.group ?? ''), String(c.equipment ?? ''), c.mode === 'time' ? 'time' : 'reps', c.steps || [], c.tips || [], c.primary || [], c.secondary || [], String(c.level ?? '')]);
+function shareCustomPlan(d){
+  const add = [], map = new Map();
+  for (const c of d.custom){
+    const same = S.custom.find(x => x.id === c.id);
+    if (!same){ add.push(c); continue; }
+    if (shareExKey(same) === shareExKey(c)) continue;
+    const twin = S.custom.find(x => shareExKey(x) === shareExKey(c)) || add.find(x => shareExKey(x) === shareExKey(c) && x.id !== c.id);
+    if (twin){ map.set(c.id, twin.id); continue; }
+    let id; do id = 'c_' + uid(); while (S.custom.some(x => x.id === id) || add.some(x => x.id === id) || d.custom.some(x => x.id === id));
+    map.set(c.id, id); add.push({...c, id});
+  }
+  return {add, map};
 }
 function shareExName(d, id){
   const c = d.custom.find(x => x.id === id) || S.custom.find(x => x.id === id);
   return c ? c.name : EXMAP.has(id) ? getEx(id).name : 'Nieznane ćwiczenie';
 }
-function openShareImport(code){
+function openShareImport(code, fromLink){
   sheets.length = 0; openSheet({type:'shareImp', code:code || '', err:'', busy:false, d:null});
+  SHARE_OPENED = !!code && fromLink;
   if (code) ACT.shareFind(); else setTimeout(() => $('#shcode')?.focus(), 80);
 }
 /* ---------- PIN folderu ----------
@@ -4926,6 +4961,7 @@ function closeSheet(){
 const topSheet = () => sheets[sheets.length - 1];
 function sheetHead(title){ return `<div class="sheet-h"><h2>${esc(title)}</h2><button class="iconbtn" data-act="closeSheet" aria-label="Zamknij">${svg('x')}</button></div>`; }
 function renderSheet(){
+  shareStashSync();
   const w = $('#sheet-wrap'), el = $('#sheet'), s = topSheet();
   scanStop();   // aparat działa tylko w arkuszu skanera
   if (!s){ w.hidden = true; el.innerHTML = ''; fitSheet(); lockBody(); animStop(); ytStop(); bm3dStop(); bm3dMount(); return; }
@@ -4982,12 +5018,13 @@ const SHEETS = {
     if (s.busy) return h + `<p class="muted" style="margin:0">Szukam planu…</p>`;
     if (s.err) return h + `<p role="alert" style="margin:0;color:var(--bad);font-weight:600">${esc(s.err)}</p>`;
     const d = s.d; if (!d) return h;
-    const nSets = d.items.reduce((a, it) => a + it.sets.length, 0);
+    const nSets = d.items.reduce((a, it) => a + it.sets.length, 0), nNew = shareCustomPlan(d).add.length;
     const setTxt = it => { const t = it.sets[0]; if (!t) return ''; return `${it.sets.length} × ${it.mode === 'time' ? t.sec + ' s' : t.reps}`; };
     h += `<div class="tpl"><div class="tpl-h"><b>${esc(d.name || 'Plan bez nazwy')}</b></div>
       <p class="muted small" style="margin:0">${d.from ? 'Od: ' + esc(d.from) + ' · ' : ''}${d.items.length} ${pl(d.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${nSets} ${pl(nSets, 'seria', 'serie', 'serii')}</p>
       <ol class="share-list">${d.items.map(it => `<li>${esc(shareExName(d, it.exId))} <span>${setTxt(it)}</span></li>`).join('')}</ol></div>
-      <p class="note">Plan dodam jako nowy – Twoje obecne plany się nie zmienią.${d.custom.length ? ` Dodam też własne ćwiczenia tej osoby użyte w planie (${d.custom.length}).` : ''}</p>
+      ${d.skipped ? `<p class="note" role="status">Pominąłem ${d.skipped} ${pl(d.skipped, 'pozycję', 'pozycje', 'pozycji')} bez serii albo z nieznanym ćwiczeniem.</p>` : ''}
+      <p class="note">Plan dodam jako nowy – Twoje obecne plany się nie zmienią.${nNew ? ` Dodam też własne ćwiczenia tej osoby użyte w planie (${nNew}).` : ''}</p>
       <div class="sheet-f"><button class="btn primary" data-act="shareAdd" ${store.ready ? '' : 'disabled'}>${store.ready ? 'Dodaj do moich planów' : 'Wczytuję Twoje plany…'}</button></div>`;
     return h;
   },
@@ -5813,8 +5850,9 @@ const ACT = {
     let name = d.name || 'Plan';
     if (names.has(name)) name = d.from ? `${name} · ${d.from}` : name + ' (kopia)';
     for (let k = 2; names.has(name); k++) name = `${d.name || 'Plan'} (${k})`;
-    for (const c of d.custom) if (!S.custom.some(x => x.id === c.id)) S.custom.push(c);
-    const p = {id:uid(), name:name.slice(0, 60), items:d.items.map(it => ({id:uid(), ...it}))};
+    const cp = shareCustomPlan(d);   // E2-15: ćwiczenie z kodu o zajętym id i innej treści dostaje nowe id, plan wskazuje na nowe
+    for (const c of cp.add) S.custom.push(c);
+    const p = {id:uid(), name:name.slice(0, 60), items:d.items.map(it => ({id:uid(), ...it, exId:cp.map.get(it.exId) || it.exId}))};
     S.plans.push(p); sheets.length = 0; renderSheet();
     ui.planId = p.id; ui.openItem = null; commit();
     if (location.hash !== '#plany') location.hash = 'plany'; scrollTo(0, 0);
