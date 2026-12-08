@@ -21,7 +21,7 @@ Object.assign(ACT, {
   dietWk(){ LS.set(DWK_KEY, !(LS.get(DWK_KEY, false) === true)); render(); },
   dietWkDay(el){ const k = el.dataset.d; if (!k || k > dietMaxKey() || k < dietMinKey()) return; ui.dietDay = k === dietToday() ? null : k; render(); },
   dietAdd(el){ openSheet({type:'dietAdd', meal:el.dataset.meal, q:'', day:dietKey()}); focusSearch(); },   // fokus od razu, także na dotyku (E5-07)
-  dietDone(){ sheets.length = 0; renderSheet(); render(); },
+  dietDone(){ clearSheets(); renderSheet(); render(); },
   dietAsk(el){   // „Dziś trening?”: tak = ręcznie ustawiony dzień treningowy; nie = tylko chowamy pytanie, trening zapisany później i tak się liczy
     const t = dietToday();
     if (el.dataset.v === '1'){ if (!dietCanEdit()) return; dayW(t).tr = true; persistDay(t, [], [], true); toast('Dziś dzień treningowy.'); }
@@ -102,13 +102,13 @@ Object.assign(ACT, {
       if (s.entry){ it = {...s.entry, g:r1(g), ...m}; for (const f of ['q', 'po', 'pg']) delete it[f]; Object.assign(it, pc); }
       else it = {pid:p.id, n:p.n, g:r1(g), ...m, p100:per100(s.base), ...pc, ...(p.u === 'ml' ? {u:'ml'} : {})};
       const E = sheets[ei]; if (s.entry) E.items[s.tplIdx] = tplItem(it); else E.items.push(tplItem(it));
-      sheets.length = ei + 1; renderSheet(); return;
+      while (sheets.length > ei + 1) popSheet(); renderSheet(); return;
     }
     if (s.entry){
-      const r = findEntry(key, s.entryId); if (!r){ toast('Tego wpisu już nie ma.'); sheets.length = 0; renderSheet(); render(); return; }
+      const r = findEntry(key, s.entryId); if (!r){ toast('Tego wpisu już nie ma.'); clearSheets(); renderSheet(); render(); return; }
       Object.assign(r.e, {g:r1(g), ...m}); for (const f of ['q', 'po', 'pg']) delete r.e[f]; Object.assign(r.e, pc);
       if (r.m !== s.meal){ const from = dayW(key).meals[r.m]; from.splice(from.findIndex(x => x.id === r.e.id), 1); r.e.o = Date.now(); (dayW(key).meals[s.meal] ||= []).push(r.e); }
-      persistDay(key, [r.e.id]); sheets.length = 0; renderSheet(); render(); toast('Zapisano zmiany.'); return;
+      persistDay(key, [r.e.id]); clearSheets(); renderSheet(); render(); toast('Zapisano zmiany.'); return;
     }
     const p = prodOf(s.pid); if (!p || !dietCanEdit()) return;
     const mine = ensureMine(p); mine.uses++; mine.last = Date.now(); persistDiet({put:[mine.id]});
@@ -119,7 +119,7 @@ Object.assign(ACT, {
   dqDelete(){
     const s = topSheet(), key = sDay(s), r = findEntry(key, s.entryId); if (!r) return;
     dayW(key).meals[r.m] = dayW(key).meals[r.m].filter(x => x.id !== r.e.id);
-    persistDay(key, [], [r.e.id]); sheets.length = 0; renderSheet(); render(); toast('Usunięto wpis.');
+    persistDay(key, [], [r.e.id]); clearSheets(); renderSheet(); render(); toast('Usunięto wpis.');
   },
   dkSave(){
     const s = topSheet(), f = s.f, key = sDay(s);
@@ -133,17 +133,17 @@ Object.assign(ACT, {
     const ent = {pid:null, n:f.n.trim() || 'Szybki wpis', g:null, k:r1(k), b:r1(e0.b), w:r1(e0.w), t:r1(e0.t)};
     let id = s.entryId, st;
     if (id){
-      const r = findEntry(key, id); if (!r){ toast('Tego wpisu już nie ma.'); sheets.length = 0; renderSheet(); render(); return; }
+      const r = findEntry(key, id); if (!r){ toast('Tego wpisu już nie ma.'); clearSheets(); renderSheet(); render(); return; }
       Object.assign(r.e, ent);
     } else { st = stampGoal(key); id = uid(); (dayW(key).meals[s.meal] ||= []).push({id, ...ent, o:Date.now()}); }
     persistDay(key, [id], [], undefined, st);
-    if (s.entryId){ sheets.length = 0; renderSheet(); render(); toast('Zapisano zmiany.'); }
+    if (s.entryId){ clearSheets(); renderSheet(); render(); toast('Zapisano zmiany.'); }
     else backToAdd(s.meal, key, ent.n);
   },
   dkDelete(){
     const s = topSheet(), key = sDay(s), r = findEntry(key, s.entryId); if (!r) return;
     dayW(key).meals[r.m] = dayW(key).meals[r.m].filter(x => x.id !== r.e.id);
-    persistDay(key, [], [r.e.id]); sheets.length = 0; renderSheet(); render(); toast('Usunięto wpis.');
+    persistDay(key, [], [r.e.id]); clearSheets(); renderSheet(); render(); toast('Usunięto wpis.');
   },
   offUse(){   // wartości z Open Food Facts zamiast niepotwierdzonych ze wspólnej bazy (tylko u siebie; bazy to nie zmienia)
     const s = topSheet(), a = s && OFF_ALT.get(s.pid), c = s && SCAN_CACHE.get(s.pid); if (!a || !c) return;
@@ -167,7 +167,7 @@ Object.assign(ACT, {
   fixWithdraw(el){
     const s = topSheet(), p = prodOf(s.pid), kind = el.dataset.kind; if (!p || !FOLDER || !FIX_KINDS.includes(kind)) return;
     withTimeout(FB.deleteDoc(FB.doc(FB.db, 'reports', repId(p.ean, kind, FOLDER.id))))
-      .then(() => { toast('Zgłoszenie wycofane.'); return fixLoad(p.ean, true); }, () => toast('Nie udało się wycofać zgłoszenia. Spróbuj później.'))
+      .then(() => { toast('Zgłoszenie wycofane.'); return fixLoad(p.ean, true); }, () => toastErr('Nie udało się wycofać zgłoszenia. Spróbuj później.'))
       .then(() => fixPaint());
   },
   repOpen(){ if (!isOwnerAcc()) return; REP.items = []; openSheet({type:'reports'}); repLoad(); },
@@ -176,7 +176,7 @@ Object.assign(ACT, {
     const id = el.dataset.id; el.disabled = true;
     repApprove(id).then(ok => {
       if (ok){ REP.items = REP.items.filter(i => i.id !== id); toast('Wspólna baza poprawiona.'); renderSheet(); }
-      else { toast('Nie udało się zatwierdzić. Lista zostanie odświeżona.'); repLoad(); }
+      else { toastErr('Nie udało się zatwierdzić. Lista zostanie odświeżona.'); repLoad(); }
     });
   },
   repNo(el){
@@ -184,7 +184,7 @@ Object.assign(ACT, {
     confirmBox('Odrzucić zgłoszenie?', 'Zgłoszenie zniknie, a wspólna baza zostanie bez zmian.', 'Odrzuć', () => {
       withTimeout(sharedUser()).then(() => withTimeout(FB.deleteDoc(FB.doc(FB.db, 'reports', id))))
         .then(() => { REP.items = REP.items.filter(i => i.id !== id); toast('Zgłoszenie odrzucone.'); renderSheet(); },
-          () => { toast('Nie udało się odrzucić. Spróbuj ponownie.'); repLoad(); });
+          () => { toastErr('Nie udało się odrzucić. Spróbuj ponownie.'); repLoad(); });
     });
   },
   dpUnit(el){ const s = topSheet(); s.f.u = el.dataset.u; $$('[data-act="dpUnit"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.u === s.f.u))); },
@@ -211,13 +211,13 @@ Object.assign(ACT, {
     if (i >= 0) DIET.mine[i] = rec; else DIET.mine.push(rec);
     persistDiet({put:[rec.id]});
     if (s.fixEan && s.rep === true && sharedOn() && rec.ean === s.fixEan) fixAuto(rec);   // osobista poprawka + (po zaznaczeniu) zgłoszenie do sprawdzenia przez właściciela
-    if ((s.meal || s.toTpl) && !s.id){ sheets.pop(); openDietQty({meal:s.meal, pid:rec.id, day:sDay(s), toTpl:!!s.toTpl, viaScan:!!s.viaScan}); toast('Zapisano produkt.'); }
-    else { sheets.pop(); renderSheet(); render(); toast('Zapisano produkt.'); }
+    if ((s.meal || s.toTpl) && !s.id){ popSheet(); openDietQty({meal:s.meal, pid:rec.id, day:sDay(s), toTpl:!!s.toTpl, viaScan:!!s.viaScan}); toast('Zapisano produkt.'); }
+    else { popSheet(); renderSheet(); render(); toast('Zapisano produkt.'); }
   },
   dpDelete(){
     const s = topSheet(), id = s.id, p = DIET.mine.find(x => x.id === id); if (!p || !dietCanEdit()) return;
     confirmBox('Usunąć z moich produktów?', `„${p.n}” zniknie z listy. Wpisy w dziennikach zostają.`, 'Usuń', () => {
-      DIET.mine = DIET.mine.filter(x => x.id !== id); persistDiet({del:[id]}); sheets.length = 0; renderSheet(); render(); toast('Usunięto produkt.');
+      DIET.mine = DIET.mine.filter(x => x.id !== id); persistDiet({del:[id]}); clearSheets(); renderSheet(); render(); toast('Usunięto produkt.');
     });
   },
   dietMeals(){ if (dietCanEdit()) openSheet({type:'dietMeals'}); },
@@ -248,7 +248,7 @@ Object.assign(ACT, {
     const s = topSheet(), el = $('#dw-v'), v = num(el ? el.value : s.v);
     if (v != null && (v < 0 || v > WATER_MAX)){ s.v = el.value; s.err = `Od 0 do ${WATER_MAX} ml.`; renderSheet(); return; }
     if (s.add){ if (!(v > 0)){ s.v = el ? el.value : ''; s.err = 'Wpisz ilość większą od 0.'; renderSheet(); return; } setWater(s.day, (dayOf(s.day).wa || 0) + v, true); }
-    else setWater(s.day, v || 0); sheets.length = 0; renderSheet(); render();
+    else setWater(s.day, v || 0); clearSheets(); renderSheet(); render();
   },
   supTake(el){
     if (!dietCanEdit()) return;
@@ -272,7 +272,7 @@ Object.assign(ACT, {
   },
   supDel(el){
     const x = DIET.sup[el.dataset.id]; if (!x) return;
-    confirmBox(`Usunąć suplement „${x.n}”?`, 'Odhaczenia w minionych dniach zostają w bazie, ale nie będą widoczne.', 'Usuń', () => {
+    confirmBox(`Usunąć suplement „${x.n}”?`, 'Odhaczenia w minionych dniach zostają na koncie, ale nie będą widoczne.', 'Usuń', () => {
       delete DIET.sup[x.id]; persistDiet({supDel:[x.id]}); renderSheet(); render();
     });
   },
@@ -302,7 +302,7 @@ Object.assign(ACT, {
     const nwg = wgv != null && wgv > 0 ? Math.round(wgv) : null, wgCh = nwg !== DIET.wg; DIET.wg = nwg;
     const g = x => x != null && x > 0 ? r1(x) : null, mk = v => ({k:g(v.k), b:g(v.b), w:g(v.w), t:g(v.t)});
     DIET.goals = mk(vn); const nt = mk(vt), tCh = JSON.stringify(nt) !== JSON.stringify(DIET.goalsT); DIET.goalsT = nt;
-    persistDiet({goals:true, goalsT:tCh, wg:wgCh}); restampGoals(); sheets.length = 0; renderSheet(); render(); toast('Zapisano cele.');
+    persistDiet({goals:true, goalsT:tCh, wg:wgCh}); restampGoals(); clearSheets(); renderSheet(); render(); toast('Zapisano cele.');
   },
 });
 Object.assign(BIND, {
@@ -414,7 +414,7 @@ Object.assign(ACT, {
     if (isT) DIET.goalsT = {k:n.kcal, b:n.b, w:n.w, t:n.t}; else DIET.goals = {k:n.kcal, b:n.b, w:n.w, t:n.t};
     DIET.prof = cleanProf(r.p);
     persistDiet({goals:!isT, wtPut:wp, prof:true, goalsT:isT}); restampGoals();
-    sheets.pop(); const under = topSheet();
+    popSheet(); const under = topSheet();
     if (under && under.type === 'dietGoals') Object.assign(isT ? under.fT : under.f, {k:fmtN(n.kcal), b:fmtN(n.b), w:fmtN(n.w), t:fmtN(n.t)});
     renderSheet(); render(); toast('Cele ustawione z kalkulatora.');
   },
@@ -459,12 +459,12 @@ Object.assign(ACT, {
     if (!dayKeyOk(d) || d > dietToday()){ s.err = 'Wybierz datę – nie później niż dziś.'; renderSheet(); return; }
     if (kg == null || kg < WT_MIN || kg > WT_MAX){ s.err = `Masa: od ${WT_MIN} do ${WT_MAX} kg.`; renderSheet(); return; }
     DIET.wt[d] = r1(kg); persistDiet({wtPut:[d]});
-    sheets.pop(); renderSheet(); render(); toast('Zapisano pomiar.');
+    popSheet(); renderSheet(); render(); toast('Zapisano pomiar.');
   },
   wtDel(){
     const s = topSheet(); if (!s || !dietCanEdit()) return; const d = s.f.d; if (DIET.wt[d] == null) return;
     confirmBox('Usunąć pomiar?', `${fmtDate(keyToDate(d), {day:'numeric', month:'long', year:'numeric'})}: ${fmtKg(DIET.wt[d])} kg.`, 'Usuń', () => {
-      delete DIET.wt[d]; persistDiet({wtDel:[d]}); sheets.pop(); render(); toast('Usunięto pomiar.');
+      delete DIET.wt[d]; persistDiet({wtDel:[d]}); popSheet(); render(); toast('Usunięto pomiar.');
     });
   },
 });
@@ -534,10 +534,11 @@ SHEETS.dietTplEdit = s => `${sheetHead(s.tid ? 'Edytuj gotowy posiłek' : 'Nowy 
   ${errLine(s)}
   <div class="sheet-f"><button class="btn primary" data-act="tplSave">Zapisz</button></div>`;
 Object.assign(ACT, {
+  toastClose(){ if (toastErrOn) toastErrEnd(); },   // D8: zamknięcie może przyjść z pointerup (niżej) albo z click; drugie nic nie robi
   toastUndo(){ const fn = undoFn; undoFn = null; const t = $('#toast'); t.classList.remove('show', 'act'); if (fn) fn(); },
   dietMealMenu(el){ openSheet({type:'dietMealMenu', meal:el.dataset.meal, day:dietKey()}); },
   mealCopy(){
-    const s = topSheet(), today = dietToday(); sheets.pop();
+    const s = topSheet(), today = dietToday(); popSheet();
     openSheet({type:'dietCopy', scope:'meal', src:s.day, meal:s.meal, tmeal:MEALS.some(x => x[0] === s.meal) ? s.meal : MEALS[0][0], date:s.day === today ? '' : today, err:''});
   },
   dietCopyDay(){ const key = dietKey(); if (!dayEntries(key).length) return; openSheet({type:'dietCopy', scope:'day', src:key, meal:null, tmeal:null, date:key === dietToday() ? '' : dietToday(), err:''}); },
@@ -557,7 +558,7 @@ Object.assign(ACT, {
       (day.meals[tm] ||= []).push(c); ids.push(c.id);
     });
     persistDay(d, ids, [], undefined, st);   // tylko nowe wpisy; `tr` i cel dnia źródłowego nie są kopiowane
-    sheets.length = 0; renderSheet(); ui.dietDay = d === today ? null : d; render();
+    clearSheets(); renderSheet(); ui.dietDay = d === today ? null : d; render();
     toastUndo('Skopiowano ' + cntTxt(ids.length), () => {
       const dd = dayW(d); for (const m of Object.keys(dd.meals)) dd.meals[m] = dd.meals[m].filter(x => !ids.includes(x.id));
       persistDay(d, [], ids); render();
@@ -566,7 +567,7 @@ Object.assign(ACT, {
   mealTpl(){
     const s = topSheet(); if (!dietCanEdit()) return;
     const items = (dayOf(s.day).meals[s.meal] || []).slice().sort((a, b) => a.o - b.o).map(tplItem);
-    sheets.length = 0; openSheet({type:'dietTplEdit', tid:null, n:(mealName(s.meal) + ' ' + shortDate(s.day)).slice(0, TPL_NAME_MAX), items, err:''});
+    clearSheets(); openSheet({type:'dietTplEdit', tid:null, n:(mealName(s.meal) + ' ' + shortDate(s.day)).slice(0, TPL_NAME_MAX), items, err:''});
   },
   dtTab(el){ const s = topSheet(); if (s.tab === el.dataset.v) return; s.tab = el.dataset.v; renderSheet(); },
   tplNew(){
@@ -599,7 +600,7 @@ Object.assign(ACT, {
   tplDel(){
     const s = topSheet(), t = DIET.tpl[s.tid]; if (!t || !dietCanEdit()) return;
     confirmBox('Usunąć gotowy posiłek?', `„${t.n}” zniknie z listy gotowych posiłków. Wpisy w dziennikach zostają.`, 'Usuń', () => {
-      delete DIET.tpl[t.id]; persistDiet({tplDel:[t.id]}); sheets.pop(); render(); toast('Usunięto gotowy posiłek.');
+      delete DIET.tpl[t.id]; persistDiet({tplDel:[t.id]}); popSheet(); render(); toast('Usunięto gotowy posiłek.');
     });
   },
   tplItemAdd(){ openSheet({type:'dietAdd', meal:null, q:'', day:dietKey(), toTpl:true, tab:'p'}); },
@@ -618,7 +619,7 @@ Object.assign(ACT, {
     const old = s.tid ? DIET.tpl[s.tid] : null, id = s.tid || 't-' + uid();
     DIET.tpl[id] = {id, n, items:s.items.map(tplItem), uses:old ? old.uses : 0, last:old ? old.last : 0};
     persistDiet({tplPut:[id]});
-    sheets.pop(); renderSheet(); render(); toast('Zapisano gotowy posiłek.');
+    popSheet(); renderSheet(); render(); toast('Zapisano gotowy posiłek.');
   },
 });
 Object.assign(BIND, {

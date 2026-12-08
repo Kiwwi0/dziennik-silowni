@@ -6,6 +6,7 @@ function syncWorkout(){
 }
 // ćwiczenie „otwarte” = ma niezrobione serie; „zakończone” = wszystkie serie zrobione
 const exOpen = x => !!x && x.sets.some(s => !s.done);
+const nextWorkSet = x => x.sets.findIndex(s => !s.done && !isWarm(s));   // F2: najbliższa niezrobiona seria robocza (−1 = brak)
 const exFin = x => !!x && x.sets.length > 0 && x.sets.every(s => s.done);
 // czeka pytanie o zapas po ostatniej serii: karta zostaje na swoim miejscu na liście (zwinięta od B1b), aż padnie odpowiedź albo następna seria
 const rirPending = x => S.settings.askRir !== false && ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key && x.sets[ACTIVE.rirAsk.j] && x.sets[ACTIVE.rirAsk.j].done && x.sets[ACTIVE.rirAsk.j].rir == null;
@@ -77,9 +78,11 @@ function progMisses(tgt, hist){
 }
 // last = ostatni występ ćwiczenia, hist = występy od najnowszego (z last). Wynik:
 // sets = proponowany ciężar dla każdej serii x.sets (każda od własnego ciężaru z ostatniego razu), up = czy to więcej niż ostatnio.
+// F2: serie rozgrzewkowe (x.sets[j].warm) nie biorą udziału (ani cel, ani ciężar): w sets i down mają null, wsets i wdown to te same listy tylko dla serii roboczych.
 function progSuggest(x, last, hist){
-  if (!last || x.mode === 'time' || last.mode === 'time' || !x.sets.length) return null;
-  const tgt = x.sets.map(s => s.tBase ?? s.tReps); if (tgt.every(v => v == null)) return null;
+  const wi = x.sets.map((s, j) => j).filter(j => !isWarm(x.sets[j])), ws = wi.map(j => x.sets[j]);
+  if (!last || x.mode === 'time' || last.mode === 'time' || !ws.length) return null;
+  const tgt = ws.map(s => s.tBase ?? s.tReps); if (tgt.every(v => v == null)) return null;
   const ls = last.sets; const kg = topKg(ls); if (!kg) return null;
   const hit = progHit(tgt, ls, last.n);
   const n0 = Math.min(tgt.length, ls.length), t0 = tgt.find(v => v != null);
@@ -93,7 +96,7 @@ function progSuggest(x, last, hist){
     if (step > max) return extra ? kg2(w + step) : w;   // jeden krok to ponad 10%: dopiero po nadwyżce powtórzeń, i tylko jeden krok
     return kg2(w + step * (jump === 2 && 2 * step <= max ? 2 : 1));
   };
-  const from = x.sets.map((s, j) => ls[Math.min(j, ls.length - 1)].kg || null);
+  const from = ws.map((s, j) => ls[Math.min(j, ls.length - 1)].kg || null);
   const sets = from.map(w => w == null ? null : grow(w));
   const used = from.filter(w => w != null), mixed = used.some(w => w !== used[0]); if (!used.length) return null;
   const next = Math.max(...sets.filter(v => v != null)), up = from.some((w, j) => w != null && sets[j] > w);
@@ -103,7 +106,8 @@ function progSuggest(x, last, hist){
   // E3-06: zejście o co najmniej 5%, w pełnych krokach sprzętu (lekkie hantle: jeden krok bywa większy niż 10%)
   const drop = w => { const st = kgStep(x.exId, w), v = kg2(w - st * Math.max(1, Math.ceil(w * PROG_DROP / st - 1e-9))); return v > 0 ? v : w; };
   const down = misses >= PROG_MISSES ? from.map(w => w == null ? null : drop(w)) : null;
-  return {hit, kg, rir, next, up, mixed, delta, sets, misses, down, step:kgStep(x.exId, kg)};
+  const full = a => a && x.sets.map((s, j) => isWarm(s) ? null : a[wi.indexOf(j)]);
+  return {hit, kg, rir, next, up, mixed, delta, sets:full(sets), wsets:sets, misses, down:full(down), wdown:down, step:kgStep(x.exId, kg)};
 }
 function progHint(x, i, last){
   if (x.fromPlan) return '';   // ciężar wpisano w planie po ostatnim treningu (kgAt): rada liczona od ostatniego razu cofałaby świadomą zmianę
@@ -118,12 +122,12 @@ function progHint(x, i, last){
   if (p.hit && !p.up) return stay(`Ostatnio wszystkie powtórzenia przy ${at}, ale następny skok (+${fmtN(p.step)} kg) to ponad 10% ciężaru. Najpierw dodaj powtórzenia: gdy zrobisz po ${PROG_EXTRA} ponad cel w każdej serii, podpowiem +${fmtN(p.step)} kg.`);
   if (p.hit){
     if (!x.sets.some((s, j) => !s.done && p.sets[j] != null && (s.kg || 0) < p.sets[j] - 1e-9)) return '';   // podwyżka już wpisana
-    const what = !p.mixed ? `${fmtN(p.next)} kg` : p.delta ? `+${fmtN(p.delta)} kg w każdej serii` : `${p.sets.map(v => v == null ? '–' : fmtN(v)).join(' / ')} kg`;
+    const what = !p.mixed ? `${fmtN(p.next)} kg` : p.delta ? `+${fmtN(p.delta)} kg w każdej serii` : `${p.wsets.map(v => v == null ? '–' : fmtN(v)).join(' / ')} kg`;
     const txt = p.rir != null && p.rir >= 3 ? `Ostatnio komplet przy ${at} i jeszcze 3+ w zapasie. Śmiało: <b>${what}</b>.` : `Ostatnio wszystkie powtórzenia przy ${at}. Spróbuj <b>${what}</b>.`;
     return `<div class="prog up">${svg('up','i s')}<span>${txt}</span>${btn()}</div>`;
   }
   if (p.misses >= PROG_MISSES){
-    const dn = p.down.filter(v => v != null), what = dn.every(v => v === dn[0]) ? `${fmtN(dn[0])}\u00a0kg` : `${p.down.map(v => v == null ? '–' : fmtN(v)).join(' / ')}\u00a0kg`;
+    const dn = p.wdown.filter(v => v != null), what = dn.every(v => v === dn[0]) ? `${fmtN(dn[0])}\u00a0kg` : `${p.wdown.map(v => v == null ? '–' : fmtN(v)).join(' / ')}\u00a0kg`;
     return `<div class="prog"><span>Już ${p.misses} ${pl(p.misses, 'trening', 'treningi', 'treningów')} z rzędu bez kompletu przy ${at}. Weź mniej ciężaru (<b>${what}</b>) albo zmniejsz liczbę powtórzeń w planie.</span>${btn(p.down)}</div>`;
   }
   return stay(`Ostatnio nie wszystkie powtórzenia przy ${at}. Zostań przy tym ciężarze, aż zrobisz komplet.`);
@@ -161,7 +165,7 @@ function wCard(x, i, cur, curR){
   // reszta zwinięta do jednej linii: zrobione ze skrótem serii, niezrobione z planem serii
   const isCur = curR && i >= curR[0] && i <= curR[1] && exOpen(x), manual = !!(ui.wOpen && ui.wOpen[x.key]);
   if (!isCur && !manual){
-    const fin = exFin(x), setTxt = s => t ? (s.sec ?? s.tSec ?? '–') + ' s' : ((s.kg ?? s.tKg) != null ? fmtN(s.kg ?? s.tKg) + '×' : '') + (s.reps ?? s.tReps ?? '–');
+    const fin = exFin(x), setTxt = s => (isWarm(s) ? 'R ' : '') + (t ? (s.sec ?? s.tSec ?? '–') + ' s' : ((s.kg ?? s.tKg) != null ? fmtN(s.kg ?? s.tKg) + '×' : '') + (s.reps ?? s.tReps ?? '–'));
     const sum = (fin ? x.sets.filter(s => s.done) : x.sets).map(setTxt).join(' · ');
     const meta = fin ? `${svg('check','i s')} ${esc(sum)}` : `${doneN} z ${x.sets.length} · ${esc(sum)}`;
     return `<article class="wex mini${fin ? ' alldone' : ' todo'}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}"><div class="wex-h">${thumb(x.exId)}
@@ -178,24 +182,26 @@ function wCard(x, i, cur, curR){
   if (last) h += `<div class="last">Ostatni trening: ${fmtDate(last.date)}${rec ? ` · rekord: <b>${esc(recText(rec, x.mode, isBW(x.exId)))}</b>` : ''}${last.sets.length < whole.sets.length ? ` · wszystkie serie: ${esc(whole.sets.map(q => setShort(q, whole.mode, isBW(x.exId))).join(', '))}` : ''}${whole.note ? ` · <i>„${esc(whole.note)}”</i>` : ''}</div>`;
   h += progHint(x, i, last);
   h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
+  let wn = 0;   // F2: numer serii roboczej (rozgrzewki mają „R” i nie zajmują numeru)
   x.sets.forEach((s, j) => {
-    const f = t ? 'sec' : 'reps'; const running = W && W.i === i && W.j === j;
+    const f = t ? 'sec' : 'reps'; const running = W && W.i === i && W.j === j; const warm = isWarm(s); if (!warm) wn++;
+    const Nm = warm ? 'Rozgrzewka' : 'Seria ' + wn;
     let btn;
-    if (s.done) btn = `<button class="chk" data-act="toggleSet" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-pressed="true" aria-label="Seria ${j + 1} zrobiona, cofnij">${svg('check')}</button>`;
-    else if (t) btn = running ? `<button class="chk run" data-act="stopWork" aria-label="Zatrzymaj serię">${svg('stop')}</button>` : `<button class="chk" data-act="startWork" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-label="Start serii ${j + 1}">${svg('play')}</button>`;
-    else btn = `<button class="chk" data-act="toggleSet" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-pressed="false" aria-label="Odhacz serię ${j + 1}">${svg('check')}</button>`;
-    const pv = last && last.sets[j], prevTxt = pv ? (last.mode === 'time' ? fmtN(pv.sec) + ' s' : (pv.kg ? fmtN(pv.kg) + '×' : '') + (pv.reps ?? 0)) : '';
+    if (s.done) btn = `<button class="chk" data-act="toggleSet" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-pressed="true" aria-label="${Nm} zrobiona, cofnij">${svg('check')}</button>`;
+    else if (t) btn = running ? `<button class="chk run" data-act="stopWork" aria-label="Zatrzymaj serię">${svg('stop')}</button>` : `<button class="chk" data-act="startWork" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-label="${warm ? 'Start rozgrzewki' : 'Start serii ' + wn}">${svg('play')}</button>`;
+    else btn = `<button class="chk" data-act="toggleSet" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-pressed="false" aria-label="${warm ? 'Odhacz rozgrzewkę' : 'Odhacz serię ' + wn}">${svg('check')}</button>`;
+    const pv = last && !warm && last.sets[wn - 1], prevTxt = pv ? (last.mode === 'time' ? fmtN(pv.sec) + ' s' : (pv.kg ? fmtN(pv.kg) + '×' : '') + (pv.reps ?? 0)) : '';
     const sub = s.done && s.rir != null ? 'zapas ' + rirTxt(s.rir) : prevTxt ? 'ost. ' + prevTxt : '';
-    h += `<div class="srow ${s.done ? 'done' : ''}"><span class="n">${j + 1}</span><span class="tgt"><span>${esc(tgtText(x, s))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-      <input id="w-${x.key}-${j}-kg" inputmode="decimal" data-bind="wset" data-i="${i}" data-wk="${x.key}" data-j="${j}" data-f="kg" value="${esc(fmtN(s.kg))}" placeholder="–" aria-label="Seria ${j + 1}: ciężar w kg">
-      <input id="w-${x.key}-${j}-${f}" inputmode="numeric" data-bind="wset" data-i="${i}" data-wk="${x.key}" data-j="${j}" data-f="${f}" value="${esc(s[f] ?? '')}" placeholder="${t ? 's' : 'powt.'}" aria-label="Seria ${j + 1}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
+    h += `<div class="srow ${s.done ? 'done' : ''}${warm ? ' warm' : ''}"><button class="wu-btn n" data-act="wWarm" data-i="${i}" data-wk="${x.key}" data-j="${j}" aria-pressed="${warm}" aria-label="${Nm}: ${warm ? 'rozgrzewkowa, stuknij, żeby zmienić na roboczą' : 'stuknij, żeby oznaczyć jako rozgrzewkową'}">${warm ? '<span class="wu-tag">R</span>' : wn}</button><span class="tgt"><span>${esc(tgtText(x, s))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+      <input id="w-${x.key}-${j}-kg" inputmode="decimal" data-bind="wset" data-i="${i}" data-wk="${x.key}" data-j="${j}" data-f="kg" value="${esc(fmtN(s.kg))}" placeholder="–" aria-label="${Nm}: ciężar w kg">
+      <input id="w-${x.key}-${j}-${f}" inputmode="numeric" data-bind="wset" data-i="${i}" data-wk="${x.key}" data-j="${j}" data-f="${f}" value="${esc(s[f] ?? '')}" placeholder="${t ? 's' : 'powt.'}" aria-label="${Nm}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
       ${btn}</div>`;
   });
   h += `</div>`;
   // szybka zmiana najbliższej niezrobionej serii (przechodzi na kolejne)
-  const nj = x.sets.findIndex(s => !s.done);
-  if (nj >= 0){ const ns = x.sets[nj], f2 = t ? 'sec' : 'reps', v2 = ns[f2] ?? (t ? ns.tSec : ns.tReps);
-    h += `<div class="qstep"><span class="qn">Szybka zmiana · seria ${nj + 1}${nj < x.sets.length - 1 ? ' i dalsze' : ''}</span><span class="stepper">kg<button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="kg" data-d="-1" aria-label="Mniej kg">−</button><b data-qf="kg">${ns.kg != null ? fmtN(ns.kg) : '–'}</b><button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="kg" data-d="1" aria-label="Więcej kg">+</button></span>
+  const nj = nextWorkSet(x);   // F2: szybka zmiana dotyczy tylko serii roboczych
+  if (nj >= 0){ const ns = x.sets[nj], f2 = t ? 'sec' : 'reps', v2 = ns[f2] ?? (t ? ns.tSec : ns.tReps), nn = workCount(x.sets.slice(0, nj)) + 1;
+    h += `<div class="qstep"><span class="qn">Szybka zmiana · seria ${nn}${x.sets.slice(nj + 1).some(q => !q.done && !isWarm(q)) ? ' i dalsze' : ''}</span><span class="stepper">kg<button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="kg" data-d="-1" aria-label="Mniej kg">−</button><b data-qf="kg">${ns.kg != null ? fmtN(ns.kg) : '–'}</b><button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="kg" data-d="1" aria-label="Więcej kg">+</button></span>
       <span class="stepper">${t ? 's' : 'powt.'}<button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="${f2}" data-d="-1" aria-label="${t ? 'Krócej' : 'Mniej powtórzeń'}">−</button><b data-qf="${f2}">${v2 != null ? v2 : '–'}</b><button class="iconbtn sm" data-act="wStep" data-i="${i}" data-wk="${x.key}" data-f="${f2}" data-d="1" aria-label="${t ? 'Dłużej' : 'Więcej powtórzeń'}">+</button></span></div>`; }
   h += `${platesHTML(i)}<div class="wex-f"><button class="btn sm" data-act="wAddSet" data-i="${i}" data-wk="${x.key}">${svg('plus','i s')}Seria</button><button class="btn sm" data-act="wDelSet" data-i="${i}" data-wk="${x.key}" ${x.sets.length > 1 ? '' : 'disabled'}>Usuń serię</button>
     <span class="stepper">Przerwa<button class="iconbtn sm" data-act="wRest" data-i="${i}" data-wk="${x.key}" data-d="-15" aria-label="Krótsza przerwa">−</button><b>${fmtRest(ssRest(ACTIVE.ex, i))}</b><button class="iconbtn sm" data-act="wRest" data-i="${i}" data-wk="${x.key}" data-d="15" aria-label="Dłuższa przerwa">+</button></span></div></article>`;
@@ -228,13 +234,16 @@ function updateTimer(){
   else {
     const rem = (T.endsAt - now) / 1000;
     // praca: bez nazwy ćwiczenia w napisie, bo długa nazwa ucinała pasek (E5-03)
-    if (T.kind === 'work'){ state = 'work'; label = 'Seria w toku'; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
+    if (T.kind === 'work'){
+      if (rem > 0){ state = 'work'; label = 'Seria w toku'; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
+      else { state = 'goal'; label = 'Cel osiągnięty!'; time = fmtClock(Math.min(LIM.sec, Math.floor(T.total - rem))); frac = 1; }   // F3: po celu zegar liczy dalej w górę
+    }
     else if (rem > 0){ state = rem <= 10 ? 'soon' : 'rest'; label = T.late ? 'Przerwa · minęło ' + fmtClock(T.total - rem) : T.label; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
     else { state = 'over'; label = 'Koniec przerwy!'; time = '+' + fmtClock(-rem); frac = 1; }
   }
-  bar.className = 'tbar ' + state + (state === 'over' && Date.now() - (ui.flashAt || 0) < 3000 ? ' flash' : '');
+  bar.className = 'tbar ' + state + ((state === 'over' || state === 'goal') && Date.now() - (ui.flashAt || 0) < 3000 ? ' flash' : '');
   $('#tb-lbl').textContent = label; $('#tb-time').textContent = time; $('#tb-fill').style.width = Math.min(100, Math.max(0, frac * 100)) + '%';
-  const cat = state === 'soon' ? 'rest' : state;
+  const cat = state === 'soon' ? 'rest' : state === 'goal' ? 'work' : state;
   if (cat !== tbState){
     tbState = cat;
     $('#tb-btns').innerHTML = cat === 'idle' ? `<button class="tbtn main" data-act="tbStart">Start przerwy</button>`
@@ -243,6 +252,10 @@ function updateTimer(){
       : `<button class="tbtn main" data-act="tbSkip">OK</button>`;
   }
 }
+// F3 (E3-17): seria na czas po celu liczy dalej do stuknięcia „Zakończ serię” (zapis = faktyczny czas, najwyżej LIM.sec). Bez stuknięcia przez
+// WORK_GRACE_MS po celu kończy się sama z czasem docelowym, a przerwa liczy się od końca celu (jak przy zablokowanym ekranie). Czas z zegara (Date.now), nie z licznika tyknięć.
+const WORK_GRACE_MS = 60e3;
+function workGoalHit(T){ T.hit = true; alarm(); ui.flashAt = Date.now(); saveActive(); }   // sygnał raz; `hit` zapisuje się w treningu, więc po odświeżeniu nie powtarza się
 // `from` = od kiedy liczyć (E5-05): przerwa po serii na czas liczy się od planowanego końca serii, nie od chwili, gdy telefon znów działa;
 // późniejszy start (>3 s wstecz) = `late`: pasek pokazuje, ile przerwy już minęło, a skończona przerwa od razu jest w stanie „koniec” (bez drugiego sygnału)
 function startTimer(kind, sec, label, focus, extra={}, from=Date.now()){
@@ -303,8 +316,8 @@ function alarm(){
   } catch {}
 }
 function onTimerEnd(T){
-  alarm(); ui.flashAt = Date.now();   // błysk paska i duży napis (E1-13)
-  if (T.kind === 'work'){
+  if (T.kind !== 'work'){ alarm(); ui.flashAt = Date.now(); }   // błysk paska i duży napis (E1-13); serii na czas sygnał dał `workGoalHit` przy celu
+  if (T.kind === 'work'){   // minęło okno po celu bez stuknięcia: zapis = czas docelowy, przerwa od końca celu
     const s = ACTIVE.ex[T.i]?.sets[T.j];
     if (!s){ ACTIVE.timer = null; saveActive(); renderWorkout(); return; }
     s.sec = T.total; s.done = true;
@@ -344,7 +357,13 @@ function tick(){
   const el = fmtClock(woElapsed());
   $$('[data-elapsed]').forEach(e => { e.textContent = el; });
   const T = ACTIVE.timer;
-  if (T && !T.fired && Date.now() >= T.endsAt){ T.fired = true; onTimerEnd(T); }
+  if (T && !T.fired){
+    const now = Date.now();
+    if (T.kind === 'work'){
+      if (now >= T.endsAt && !T.hit) workGoalHit(T);
+      if (now >= T.endsAt + WORK_GRACE_MS){ T.fired = true; onTimerEnd(T); }
+    } else if (now >= T.endsAt){ T.fired = true; onTimerEnd(T); }
+  }
   if (ui.showWorkout) updateTimer();
 }
 setInterval(tick, 250);
@@ -356,18 +375,19 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // E3-03: trening startuje z ciężaru z ostatniego treningu ćwiczenia; ciężar w planie to wartość na pierwszy raz.
 // Plan wygrywa, gdy ciężar wpisano w nim ręcznie (it.kgAt) później niż ten trening. Plan z mniejszą liczbą serii w historii: dalsze serie biorą
 // ostatnią z tamtego treningu, a gdy plan nie ma ciężaru – zostają puste (przenoszenie seria po serii jak dotąd).
+// F2: seria rozgrzewkowa zawsze startuje z ciężaru z planu (historia ma tylko serie robocze); serie robocze liczą swój numer bez rozgrzewek.
 function startKg(it, j, last){
-  const pk = it.sets[j].kg ?? null; if (!last) return pk;
+  const pk = it.sets[j].kg ?? null; if (!last || isWarm(it.sets[j])) return pk;
   if (pk != null && it.kgAt > Date.parse(last.date)) return pk;
-  const prev = last.sets[j] || (pk != null ? last.sets[last.sets.length - 1] : null);
+  const wj = workCount(it.sets.slice(0, j)), prev = last.sets[wj] || (pk != null ? last.sets[last.sets.length - 1] : null);
   return (prev ? prev.kg ?? null : null) ?? pk;
 }
 function startWorkoutFrom(p){
   const name = p.name || 'Trening';
   ACTIVE = {id:uid(), folder:FOLDER ? FOLDER.id : null, planId:p.id, dayId:p.id, planName:name, dayName:name, startedAt:Date.now(), timer:null,
-    ex:p.items.map(it => { const last = itemPick(p, it)(lastFor(it.exId)), fromPlan = !!last && it.kgAt > Date.parse(last.date) && it.sets.some(s => s.kg != null);
+    ex:p.items.map(it => { const last = itemPick(p, it)(lastFor(it.exId)), fromPlan = !!last && it.kgAt > Date.parse(last.date) && workSets(it.sets).some(s => s.kg != null);
       return {key:uid(), itemId:it.id, exId:it.exId, mode:it.mode, ssNext:!!it.ssNext, ...(fromPlan ? {fromPlan} : {}), rest:it.rest ?? S.settings.restSet, restAfter:it.restAfter ?? S.settings.restEx, note:it.note || '', pn:it.sets.length,
-      sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, ...(Number.isFinite(s.bReps) ? {tBase:s.bReps} : {}), tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:startKg(it, j, last), done:false}))}; })};
+      sets:it.sets.map((s, j) => ({pi:j, tReps:s.reps ?? null, ...(Number.isFinite(s.bReps) ? {tBase:s.bReps} : {}), tKg:s.kg ?? null, tSec:s.sec ?? null, reps:s.reps ?? null, sec:s.sec ?? null, kg:startKg(it, j, last), done:false, ...warmFlag(s)}))}; })};
   saveActive(); ui.showWorkout = true; ui.wMenu = null; audioUnlock(); requestWake(); render(); renderWorkout();
 }
 function newWorkoutEx(exId){
@@ -378,13 +398,75 @@ function newWorkoutEx(exId){
 function buildSession(){
   // kolejność w zapisie = kolejność pierwszej odhaczonej serii (firstAt); starsze treningi w toku bez firstAt zostają w kolejności listy
   const ord = ACTIVE.ex.map((x, k) => ({x, k})).sort((a, b) => (a.x.firstAt ?? Infinity) - (b.x.firstAt ?? Infinity) || a.k - b.k).map(o => o.x);
-  // n = liczba serii ćwiczenia w tym treningu (także niezrobionych): podpowiedź progresji odróżnia przerwany trening od kompletu
-  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' ? {n:x.sets.length} : {}),
-    sets:x.sets.filter(s => s.done).map(s => x.mode === 'time' ? {sec:Math.round(s.sec ?? 0), kg:s.kg || null} : {reps:Math.round(s.reps ?? 0), kg:s.kg || null, ...(s.rir != null ? {rir:s.rir} : {})})})).filter(x => x.sets.length);
+  // n = liczba serii roboczych ćwiczenia w tym treningu (także niezrobionych, bez rozgrzewek): podpowiedź progresji odróżnia przerwany trening od kompletu
+  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' ? {n:workCount(x.sets)} : {}),
+    sets:x.sets.filter(s => s.done).map(s => x.mode === 'time' ? {sec:Math.round(s.sec ?? 0), kg:s.kg || null, ...warmFlag(s)} : {reps:Math.round(s.reps ?? 0), kg:s.kg || null, ...(s.rir != null && !isWarm(s) ? {rir:s.rir} : {}), ...warmFlag(s)})})).filter(x => x.sets.length);
   // zawieszony trening: czas liczony do ostatniej serii, a nie do chwili zapisania (np. kilka dni później)
   const end = isStale() ? (ACTIVE.lastSetAt || ACTIVE.startedAt + STALE_MS) : Date.now();
   return {id:ACTIVE.id, date:new Date(ACTIVE.startedAt).toISOString(), dur:Math.max(0, Math.round((end - ACTIVE.startedAt - (ACTIVE.idle || 0)) / 1000)),
     planId:ACTIVE.planId || null, planName:ACTIVE.planName || '', dayId:ACTIVE.dayId || null, dayName:ACTIVE.dayName || 'Trening', ex};
 }
-function endWorkout(){ const fid = ACTIVE && (ACTIVE.folder || FOLDER?.id); ACTIVE = null; saveActive(); dropRemoteActive(fid); ui.showWorkout = false; releaseWake(); sheets.length = 0; renderSheet(); render(); }
+function endWorkout(){ const fid = ACTIVE && (ACTIVE.folder || FOLDER?.id); ACTIVE = null; saveActive(); dropRemoteActive(fid); ui.showWorkout = false; releaseWake(); clearSheets(); renderSheet(); render(); }
+
+/* Przywracanie z kopii: tekst z pola albo z wybranego pliku (kopia z pliku może zaczynać się znacznikiem BOM). */
+function importFrom(text){
+  let d; try { d = JSON.parse(String(text || '').replace(/^\ufeff/, '')); } catch { toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
+  if (!d || d.app !== 'dziennik-silowni' || !d.state){ toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
+  if (d.diet && !dietCanEdit()) return;
+  const clean = importSanitize(d.state, d.sessions);   // kopia to dane z zewnątrz: czyścimy ją przed użyciem
+  confirmBox('Przywrócić dane z kopii?', 'Plany, własne ćwiczenia i ustawienia zostaną zastąpione kopią. Treningi, dni diety, „Moje produkty”, gotowe posiłki i pomiary masy ciała z kopii zostaną dodane do obecnych (istniejące zostają). Cele diety (zwykłe i treningowe, także cel wody) oraz profil kalkulatora zostaną zastąpione, jeśli kopia je ma. Woda i odhaczone suplementy w dniach oraz lista suplementów z kopii zostaną dodane (istniejąca woda w dniu zostaje).', 'Przywróć', async () => {
+    if (ui.restoring){ toast('Przywracanie już trwa.'); return; }
+    ui.restoring = true;
+    const fid0 = FOLDER ? FOLDER.id : null, same = () => (FOLDER ? FOLDER.id : null) === fid0;   // przywracamy na to konto, które było otwarte przy potwierdzeniu
+    try {
+      // konto w bazie: treningi, które już są, wyznaczamy ze WSZYSTKICH treningów w bazie (pamięć aplikacji ma tylko SESS_LIMIT najnowszych), żeby nie nadpisać starszych
+      let have = null;
+      if (fireOn()){ toast('Sprawdzam, co już jest na koncie…', 60000); try { have = new Set((await bkSessions(fid0)).map(s => s.id)); } catch {} }
+      if (!same()){ toast('Zmieniono konto w trakcie przywracania. Nic nie przywrócono.'); return; }
+      S = clean.state; S.plans.forEach(p => { delete p.share; }); commit();   // kody udostępnień zostają przy oryginałach
+      if (!have) have = new Set(SESS.map(s => s.id));
+      const sessNew = sortSess(clean.sessions.filter(s => !have.has(s.id)));
+      await saveSessions(sessNew, (n, total) => { if (total > 1) toast(`Przywracam treningi… ${n} z ${total}`, 60000); });   // E6-06: lista raz, do bazy paczkami, ze znakiem życia
+    } finally { ui.restoring = false; }
+    if (!same()){ toast('Zmieniono konto w trakcie przywracania. Plany i treningi trafiły na poprzednie konto, diety z kopii nie przywrócono.', 8000); return; }   // dieta idzie tylko na konto, na którym zaczęto
+    // dieta: stare kopie jej nie mają (wtedy zostaje obecna); „Moje produkty” łączymy (obecny produkt o tym samym id wygrywa)
+    if (d.diet){
+      const inc = normalizeDiet(d.diet), have = new Set(DIET.mine.map(p => p.id)), add = [];
+      for (const p of inc.mine) if (!have.has(p.id)){ DIET.mine.push(p); add.push(p.id); }
+      const g = inc.goals, anyGoal = !!(g.k || g.b || g.w || g.t);
+      if (anyGoal) DIET.goals = g;
+      const addM = Array.isArray(d.diet.meals) ? cleanMeals(d.diet.meals).filter(x => !DIET.meals.some(y => y.id === x.id)).slice(0, MEAL_MAX - DIET.meals.length) : [];
+      DIET.meals.push(...addM); syncMeals();
+      const addW = Object.keys(inc.wt).filter(k => !(k in DIET.wt));   // pomiary masy: brakujące dni dochodzą, istniejące zostają
+      for (const k of addW) DIET.wt[k] = inc.wt[k];
+      const tg = inc.goalsT, anyT = !!(tg.k || tg.b || tg.w || tg.t); if (anyT) DIET.goalsT = tg;   // cele treningowe: zastępowane tylko, gdy kopia je ma
+      const profIn = !!inc.prof; if (profIn) DIET.prof = inc.prof;   // profil kalkulatora: zastępowany tylko, gdy kopia go ma
+      const addT = Object.keys(inc.tpl).filter(id => !(id in DIET.tpl)).slice(0, TPL_MAX - Object.keys(DIET.tpl).length);   // gotowe posiłki: brakujące dochodzą, istniejące zostają
+      for (const id of addT) DIET.tpl[id] = inc.tpl[id];
+      const wgIn = inc.wg != null; if (wgIn) DIET.wg = inc.wg;   // cel wody: zastępowany tylko, gdy kopia go ma
+      const addS = Object.keys(inc.sup).filter(id => !(id in DIET.sup)).slice(0, SUP_MAX - Object.keys(DIET.sup).length);   // suplementy: brakujące dochodzą (do 20)
+      for (const id of addS) DIET.sup[id] = inc.sup[id];
+      persistDiet({put:add, goals:anyGoal, meals:addM.length > 0, wtPut:addW, prof:profIn, goalsT:anyT, tplPut:addT, wg:wgIn, supPut:addS});
+    }
+    if (d.dietDays && typeof d.dietDays === 'object'){   // dni scalane po wpisach: brakujące dochodzą, istniejące zostają
+      const inc = normalizeDays(d.dietDays);
+      for (const k of Object.keys(inc)){
+        const day = dayW(k), have = new Set(Object.values(day.meals).flat().map(x => x.id)), add = [];
+        for (const m of Object.keys(inc[k].meals)) for (const x of inc[k].meals[m]) if (!have.has(x.id)){ (day.meals[m] ||= []).push(x); add.push(x.id); }
+        const tr = typeof day.tr !== 'boolean' && typeof inc[k].tr === 'boolean' ? inc[k].tr : undefined;   // ręczny znacznik dnia: dochodzi tylko, gdy obecny dzień go nie ma
+        if (tr !== undefined) day.tr = tr;
+        const x = {};
+        if (!day.wa && inc[k].wa){ day.wa = inc[k].wa; x.wa = day.wa; }   // woda: zostaje obecna wartość, inaczej z kopii
+        if (k < dietToday() && !day.cel && inc[k].cel){ day.cel = inc[k].cel; x.cel = clone(day.cel); }   // cel minionego dnia z kopii
+        const spAdd = Object.keys(inc[k].sp || {}).filter(id => !(day.sp && day.sp[id]));   // suplementy: suma odhaczeń
+        if (spAdd.length){ day.sp = {...(day.sp || {})}; x.sp = {}; for (const id of spAdd){ day.sp[id] = true; x.sp[id] = true; } }
+        if (add.length || tr !== undefined || Object.keys(x).length){ for (const m of Object.keys(day.meals)) day.meals[m].sort((a, b) => a.o - b.o); persistDay(k, add, [], tr, Object.keys(x).length ? x : undefined); }
+      }
+    }
+    if (d.diet || d.dietDays) restampGoals();   // dziś i dni do przodu: cel taki, jaki obowiązuje po przywróceniu
+    clearSheets(); renderSheet(); render();
+    toast(clean.skipped ? `Przywrócono dane. Pominięto ${clean.skipped} ${pl(clean.skipped, 'uszkodzoną pozycję', 'uszkodzone pozycje', 'uszkodzonych pozycji')}.` : 'Przywrócono dane.');
+  }, false);
+
+}
 

@@ -274,6 +274,50 @@ przypadek('6b (E2-04): odwrotnie – ostatni trening na powtórzenia')(r"""() =>
   const p = podsumowanie('s2'); czysto(p.text, 'podsumowanie'); eq(p.rows[0].cmp, 'pierwszy raz', 'pierwszy raz na powtórzenia');
 }""")
 
+# ---------- F2: serie rozgrzewkowe ----------
+przypadek('F2-P1: rozgrzewka 40 kg + 3×80 kg: Postępy, rekord i szacowane maksimum biorą 80 kg; rozgrzewka nie jest serią')(r"""() => {
+  const W = (kg, reps) => ({kg, reps, warm:true});
+  hist(sess('a', 0, {exId:BAR, name:BAR, mode:'reps', n:3, sets:[W(100, 3), {kg:80, reps:8}, {kg:80, reps:8}, {kg:80, reps:8}]}));
+  const pr = progress(BAR); eq(pr.length, 1, 'jeden trening');
+  eq([pr[0].bestKg, pr[0].bestReps, pr[0].reps, pr[0].vol, pr[0].sets.length], [80, 8, 24, 3 * 640, 3], 'najcięższa seria, powtórzenia, objętość, liczba serii bez rozgrzewki');
+  eq(recordFor(BAR, 'reps'), {kg:80, reps:8}, 'recordFor');
+  eq(lastFor(BAR).sets.length, 3, 'lastFor: tylko serie robocze');
+  const t = postepy(BAR); czysto(t, 'Postępy'); ok(t.includes('80'), 'Postępy pokazują 80 kg: ' + t); ok(!/100/.test(t), 'rozgrzewka 100 kg nie jest rekordem: ' + t);
+}""")
+
+przypadek('F2-P2: nowy rekord liczy się względem serii roboczych poprzednich treningów, rozgrzewka nie jest rekordem')(r"""() => {
+  const a = sess('a', 0, {exId:BAR, name:BAR, mode:'reps', n:2, sets:[{kg:100, reps:3, warm:true}, {kg:70, reps:8}, {kg:70, reps:8}]});
+  const b = sess('b', 7, {exId:BAR, name:BAR, mode:'reps', n:2, sets:[{kg:60, reps:5, warm:true}, {kg:75, reps:8}, {kg:75, reps:8}]});
+  hist(a, b);
+  const rec = e => newRecords(sessEx(b).find(q => q.exId === e), b, false).join(' | ');
+  ok(/Rekord ciężaru: 75 kg × 8 \(było 70 kg\)/.test(rec(BAR)), 'rekord: ' + rec(BAR) + ' (rozgrzewka 100 kg z poprzedniego treningu nie podnosi poprzeczki)');
+  const p = podsumowanie('b'); eq(p.rows[0].up, true, 'podsumowanie: lepiej niż ostatnio (75 vs 70 kg)'); ok(p.text.includes('R 60×5'), 'rozgrzewka w podsumowaniu z literą R: ' + p.text);
+  const c = podsumowanie('a'); ok(!c.rows[0].rec.length, 'pierwszy trening bez rekordu');
+}""")
+
+przypadek('F2-P3: ćwiczenie tylko z rozgrzewką nie tworzy wyniku (brak w Postępach i w „ostatnim treningu”)')(r"""() => {
+  hist(sess('a', 0, {exId:BAR, name:BAR, mode:'reps', n:0, sets:[{kg:40, reps:5, warm:true}]}));
+  eq(progress(BAR), [], 'progress'); eq(lastFor(BAR), null, 'lastFor'); eq(recordFor(BAR, 'reps'), null, 'recordFor');
+  eq(sessSets(SESS[0]), 0, 'liczba serii');
+}""")
+
+przypadek('F2-P4: historia treningu i edycja: rozgrzewka widoczna z literą R, znacznik zmienia się w edycji i zapisuje; sedSetSig widzi zmianę')(r"""() => {
+  hist(sess('a', 0, {exId:BAR, name:BAR, mode:'reps', n:2, sets:[{kg:40, reps:5, warm:true}, {kg:80, reps:8}, {kg:80, reps:8}]}));
+  openSheet({type:'session', id:'a'}); ok(document.querySelector('#sheet').innerHTML.includes('class="wu"'), 'widok treningu: rozgrzewka oznaczona');
+  ACT.sedOpen(); const s = topSheet(); ok(!sedDirty(s), 'po otwarciu edycji brak zmian');
+  const btn = document.querySelectorAll('#sheet .sed-row .wu-btn'); eq([btn.length, btn[0].getAttribute('aria-pressed'), btn[1].textContent.trim()], [3, 'true', '1'], 'przyciski numerów: R, 1, 2');
+  ACT.sedWarm({dataset:{i:'0', j:'0'}}); ok(sedDirty(s) && !isWarm(s.edit.ex[0].sets[0]), 'zdjęcie znacznika to zmiana');
+  ACT.sedWarm({dataset:{i:'0', j:'2'}}); ok(isWarm(s.edit.ex[0].sets[2]), 'włączenie znacznika w edycji');
+  ACT.sedAddSet({dataset:{i:'0'}}); ok(!isWarm(s.edit.ex[0].sets[3]), 'nowa seria w edycji jest robocza');
+}""")
+
+przypadek('F2-P5: lista ćwiczeń w Postępach: ćwiczenie tylko z rozgrzewkami nie jest pozycją listy')(r"""() => {
+  hist(sess('a', 0, {exId:BAR, name:BAR, mode:'reps', n:0, sets:[{kg:40, reps:5, warm:true}]}, E(CURL, [30, 10])));
+  ui.tab = 'historia'; ui.hist = 'postepy'; ui.progEx = null; render();
+  const opts = [...document.querySelectorAll('#progex option')].map(o => o.value);
+  eq(opts, [CURL], 'lista ćwiczeń'); eq(ui.progEx, CURL, 'wybrane ćwiczenie');
+}""")
+
 
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'

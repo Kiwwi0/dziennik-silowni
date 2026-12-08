@@ -3,14 +3,14 @@
    Ćwiczenie dodane w formularzu ma znacznik _new (nie trafia do zapisu); przy zapisie dostaje n = liczba wierszy serii, jak w zwykłym treningu. */
 const localDT = iso => { const d = new Date(iso); return dayKey(d) + 'T' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 // to, co widać w formularzu; porównanie ze stanem początkowym mówi, czy są niezapisane zmiany (D3, E2-14)
-const sedSetSig = q => [q.kg || null, q.reps ?? null, q.sec ?? null];
+const sedSetSig = q => [q.kg || null, q.reps ?? null, q.sec ?? null, ...(isWarm(q) ? ['R'] : [])];   // F2: zmiana znacznika rozgrzewki to też zmiana
 const sedSig = d => JSON.stringify([localDT(d.date), Math.round((d.dur || 0) / 60), d.ex.map(e => [e.exId, e.note || '', e.sets.map(sedSetSig)])]);
 // seria zapisana wcześniej i nieruszona w tej edycji (s.orig: seria kopii roboczej → stan przy otwarciu); nowa albo zmieniona = false
 const sedUntouched = (s, q) => !!s.orig && s.orig.get(q) === String(sedSetSig(q));
 const sedDirty = s => !!(s && s.type === 'session' && s.edit && sedSig(s.edit) !== s.sig);
 const sedAsk = run => openSheet({type:'confirm', title:'Odrzucić zmiany?', text:'Wpisane zmiany nie zostaną zapisane.', ok:'Odrzuć', no:'Nie', danger:true, run, y:$('#sheet').scrollTop});
 // porzucenie kopii roboczej: edycja wraca do podglądu treningu, nowy trening nie ma podglądu, więc znika cały arkusz
-function sedDrop(s){ if (s.isNew) sheets.splice(sheets.indexOf(s), 1); else s.edit = null; }
+function sedDrop(s){ if (s.isNew) dropSheet(s); else s.edit = null; }
 const sedEmptySet = mode => mode === 'time' ? {sec:null, kg:null} : {reps:null, kg:null};
 function sedNewEx(exId){
   const ex = getEx(exId), mode = ex.mode === 'time' ? 'time' : 'reps';
@@ -23,7 +23,7 @@ function manualDraft(plan, date){
     ex:(plan ? plan.items : []).map(it => {
       const last = itemPick(plan, it)(lastFor(it.exId, null, null, date)), t = it.mode === 'time';
       return {exId:it.exId, name:getEx(it.exId).name, mode:it.mode, _new:true,
-        sets:clampSets(it.sets.slice(0, MAX_SETS).map((q, j) => ({...(t ? {sec:q.sec ?? null} : {reps:q.reps ?? null}), kg:startKg(it, j, last) || null})))};
+        sets:clampSets(it.sets.slice(0, MAX_SETS).map((q, j) => ({...(t ? {sec:q.sec ?? null} : {reps:q.reps ?? null}), kg:startKg(it, j, last) || null, ...warmFlag(q)})))};
     })};
 }
 function sessEditHTML(s){
@@ -35,10 +35,11 @@ function sessEditHTML(s){
     const t = e.mode === 'time', f = t ? 'sec' : 'reps', g = getEx(e.exId), name = g.missing ? e.name : g.name;
     h += `<div class="stack sed-ex"><div class="row" style="flex-wrap:nowrap">${thumb(e.exId)}<b style="flex:1;min-width:0">${esc(name)}</b><button class="iconbtn sm plain" data-act="sedDelEx" data-i="${i}" aria-label="Usuń ćwiczenie ${esc(name)}">${svg('trash','i s')}</button></div>
       <div class="sed-row head"><span>#</span><span>kg</span><span>${t ? 'sekundy' : 'powt.'}</span><span></span></div>
-      ${e.sets.map((q, j) => `<div class="sed-row"><span class="n">${j + 1}</span>
-        <input class="input" inputmode="decimal" data-bind="sedSet" data-i="${i}" data-j="${j}" data-f="kg" value="${q.kg != null ? esc(fmtN(q.kg)) : ''}" placeholder="–" aria-label="Seria ${j + 1}: ciężar w kg">
-        <input class="input" inputmode="numeric" data-bind="sedSet" data-i="${i}" data-j="${j}" data-f="${f}" value="${esc(q[f] ?? '')}" placeholder="${t ? 's' : 'powt.'}" aria-label="Seria ${j + 1}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
-        <button class="iconbtn sm plain" data-act="sedDelSet" data-i="${i}" data-j="${j}" aria-label="Usuń serię ${j + 1}">${svg('x','i s')}</button></div>`).join('')}
+      ${(wn => e.sets.map((q, j) => { const warm = isWarm(q); if (!warm) wn++; const Nm = warm ? 'Rozgrzewka' : 'Seria ' + wn;   // F2: numer serii roboczej; rozgrzewka ma „R”
+        return `<div class="sed-row${warm ? ' warm' : ''}"><button class="wu-btn n" data-act="sedWarm" data-i="${i}" data-j="${j}" aria-pressed="${warm}" aria-label="${Nm}: ${warm ? 'rozgrzewkowa, stuknij, żeby zmienić na roboczą' : 'stuknij, żeby oznaczyć jako rozgrzewkową'}">${warm ? '<span class="wu-tag">R</span>' : wn}</button>
+        <input class="input" inputmode="decimal" data-bind="sedSet" data-i="${i}" data-j="${j}" data-f="kg" value="${q.kg != null ? esc(fmtN(q.kg)) : ''}" placeholder="–" aria-label="${Nm}: ciężar w kg">
+        <input class="input" inputmode="numeric" data-bind="sedSet" data-i="${i}" data-j="${j}" data-f="${f}" value="${esc(q[f] ?? '')}" placeholder="${t ? 's' : 'powt.'}" aria-label="${Nm}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
+        <button class="iconbtn sm plain" data-act="sedDelSet" data-i="${i}" data-j="${j}" aria-label="Usuń ${warm ? 'rozgrzewkę' : 'serię ' + wn}">${svg('x','i s')}</button></div>`; }).join(''))(0)}
       ${e.sets.length < MAX_SETS ? `<button class="btn sm" data-act="sedAddSet" data-i="${i}">+ Seria</button>` : ''}
       <input class="input" data-bind="sedNote" data-i="${i}" value="${esc(e.note || '')}" placeholder="Notatka (opcjonalnie)" aria-label="Notatka do ćwiczenia"></div>`;
   });
@@ -55,7 +56,7 @@ async function sessEditSave(zeroOk){
     const f = e.mode === 'time' ? 'sec' : 'reps', full = e.sets.filter(q => q[f] || q.kg);
     skipped += e.sets.length - full.length;
     // nowe i zmienione serie w kształcie jak w buildSession, nieruszone zostają, jak były; limity jak w całej aplikacji
-    return {...e, ...(_new && f === 'reps' ? {n:e.sets.length} : {}), sets:clampSets(full.map(q => {
+    return {...e, ...(_new && f === 'reps' ? {n:workCount(e.sets)} : {}), sets:clampSets(full.map(q => {
       if (sedUntouched(s, q)) return q;
       if (!q[f]) zero.push(f);
       return {...q, [f]:Math.round(q[f] ?? 0), kg:q.kg || null};
@@ -79,8 +80,8 @@ async function sessEditSave(zeroOk){
   if (skipped) toast(`${msg} Pominięto ${skipped} ${pl(skipped, 'pustą serię', 'puste serie', 'pustych serii')} (bez powtórzeń lub czasu i bez ciężaru).`, 6000);
   else toast(msg);
 }
-function sessVol(s){ return (s.ex || []).reduce((a, x) => a + (x.sets || []).reduce((b, t) => b + (x.mode === 'time' ? 0 : (t.kg || 0) * (t.reps || 0)), 0), 0); }
-function sessSets(s){ return (s.ex || []).reduce((a, x) => a + (x.sets || []).length, 0); }
+function sessVol(s){ return (s.ex || []).reduce((a, x) => a + workSets(x.sets).reduce((b, t) => b + (x.mode === 'time' ? 0 : (t.kg || 0) * (t.reps || 0)), 0), 0); }
+function sessSets(s){ return (s.ex || []).reduce((a, x) => a + workCount(x.sets), 0); }   // F2: bez rozgrzewek
 function sessRow(s){
   const title = s.dayName || s.planName || 'Trening', sub = s.planName && s.planName !== title ? s.planName : '';
   return `<button class="sess" data-act="sessOpen" data-id="${esc(s.id)}"><span><span class="d" style="display:block">${esc(title)} · ${fmtDate(s.date, {weekday:'short', day:'numeric', month:'short'})}</span>
@@ -226,7 +227,7 @@ function weekStats(){
   for (const s of SESS){
     const t = new Date(s.date).getTime(), age = (now - t) / 36e5; if (age > 24 * 7) continue;
     for (const x of s.ex || []){
-      const m = exMuscles(getEx(x.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = (x.sets || []).length;
+      const m = exMuscles(getEx(x.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = workCount(x.sets);   // F2: rozgrzewki nie liczą się do serii tygodnia
       if (!n || isCardio(x.exId)) continue;
       for (const q of g){
         const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; if (!w) continue;

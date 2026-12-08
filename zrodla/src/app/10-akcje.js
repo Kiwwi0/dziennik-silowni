@@ -4,16 +4,24 @@ const ACT = {
   folderSwitch(){ openSheet({type:'folders'}); },
   folderOpen(el){
     const f = FOLDERS.find(x => x.id === el.dataset.id); if (!f) return;
+    if (delStuck(f.id) && !(FOLDER && FOLDER.id === f.id)){
+      if (ACTIVE){ toast('Najpierw zakończ albo odrzuć trening w toku.'); return; }   // E1-14: usuwanie tego konta zostało przerwane – proponujemy dokończenie
+      openSheet({type:'confirm', title:`Dokończyć usuwanie konta „${f.name}”?`, danger:true, ok:'Dokończ usuwanie',
+        text:'Poprzednie usuwanie tego konta zostało przerwane (np. zabrakło internetu), więc część danych mogła już zniknąć. Dokończyć usuwanie? Potwierdzisz je PIN-em.',
+        run:() => { openSheet({type:'pin', id:f.id, name:f.name, del:true, err:'', busy:false}); setTimeout(() => $('#pin1')?.focus(), 80); },
+        ok2:'Nie usuwaj, otwórz konto', run2:() => { delPendClear(f.id); clearSheets(); renderSheet(); requestFolder(f); }});
+      return;
+    }
     if (!(FOLDER && f.id === FOLDER.id) && activeBlocksSwitch()) return;
-    if (FOLDER && f.id === FOLDER.id){ sheets.length = 0; renderSheet(); return; }
-    sheets.length = 0; renderSheet(); requestFolder(f).then(() => { if (FOLDER && FOLDER.id === f.id){ if (location.hash !== '#trening') location.hash = 'trening'; scrollTo(0, 0); } });
+    if (FOLDER && f.id === FOLDER.id){ clearSheets(); renderSheet(); return; }
+    clearSheets(); renderSheet(); requestFolder(f).then(() => { if (FOLDER && FOLDER.id === f.id){ if (location.hash !== '#trening') setHash('trening'); scrollTo(0, 0); } });
   },
   folderCreate(){
     const inp = $('#newfolder'); const name = (inp && inp.value || '').trim();
     if (!name){ toast('Wpisz imię albo nazwę konta.'); inp && inp.focus(); return; }
     if (activeBlocksSwitch()) return;
     const same = FOLDERS.find(f => norm(f.name) === norm(name));
-    if (same){ toast(`Konto „${same.name}” już istnieje.`); sheets.length = 0; renderSheet(); requestFolder(same); return; }
+    if (same){ toast(`Konto „${same.name}” już istnieje.`); clearSheets(); renderSheet(); requestFolder(same); return; }
     askPin({id:uid() + uid(), name}, true);
   },
   async pinGo(){
@@ -22,7 +30,7 @@ const ACT = {
     const a0 = ($('#pin0')?.value || '').trim(), a = ($('#pin1')?.value || '').trim(), b = ($('#pin2')?.value || '').trim();
     const focusId = m === 'change' ? '#pin0' : '#pin1';
     const fail = msg => { s.busy = false; s.err = msg; renderSheet(); setTimeout(() => $(focusId)?.focus(), 50); };
-    const NET = 'Nie udało się połączyć z bazą. Sprawdź internet i spróbuj ponownie.';
+    const NET = 'Nie udało się połączyć z kontem. Sprawdź internet i spróbuj ponownie.';
     // Komunikat po nieudanej próbie przez bramkę (pinCheck); cur = zła „obecny PIN” przy zmianie.
     const pinFail = (r, cur) => r.limit ? `Za dużo prób. Spróbuj za ${waitText(r.limit)}.`
       : r.clock ? 'Sprawdź datę i godzinę w telefonie (ustaw automatyczną) i spróbuj ponownie.'
@@ -40,7 +48,7 @@ const ACT = {
       if (!/^\d{4}$/.test(a)) return fail('PIN to dokładnie 4 cyfry.');
       if (m !== 'enter' && m !== 'del' && a !== b) return fail('PIN-y się różnią. Wpisz ten sam dwa razy.');
     }
-    if (!FB.uid) return fail('Brak połączenia z bazą. Sprawdź internet i spróbuj ponownie.');
+    if (!FB.uid) return fail('Brak połączenia z kontem. Sprawdź internet i spróbuj ponownie.');
     if (m === 'change' && navigator.onLine === false) return fail('Brak internetu. PIN można zmienić tylko z połączeniem – spróbuj, gdy będzie sieć.');
     if (m === 'enter' && activeBlocksSwitch()) return;
     s.busy = true; s.err = ''; renderSheet();
@@ -59,7 +67,7 @@ const ACT = {
       let keepBusy = false;
       try {
         const r = await pinCheck(s.id, await pinHash(s.id, a0));
-        if (r.legacy) return fail('Zmiana PIN-u zadziała po aktualizacji bazy. Spróbuj później.');
+        if (r.legacy) return fail('Zmiana PIN-u zadziała po aktualizacji aplikacji. Spróbuj później.');
         if (!r.ok) return fail(pinFail(r, true));
         const g = r.gen || 0, bt = FB.writeBatch(FB.db);
         bt.update(fRef, {gen:g + 1, updatedAt:now}); bt.update(pRef, {hash}); bt.set(mRef, {hash, at:now, gen:g + 1});
@@ -72,7 +80,7 @@ const ACT = {
           keepBusy = true; s.wait = true; s.err = ''; renderSheet();
           cp.then(() => {
             LS.set(accKey(s.id), g + 1); LS.del(pendKey); store.pinBusy = false;
-            if (topSheet() === s){ sheets.length = 0; renderSheet(); }
+            if (topSheet() === s){ clearSheets(); renderSheet(); }
             toast('PIN zmieniony. Pozostałe urządzenia muszą podać nowy PIN.');
           }, e2 => {
             LS.del(pendKey); store.pinBusy = false; s.wait = false;
@@ -85,7 +93,7 @@ const ACT = {
       } catch (e){
         return fail(e && e.code === 'permission-denied' ? 'Nie udało się zmienić PIN-u. Odśwież stronę i spróbuj ponownie.' : NET);
       } finally { if (!keepBusy) store.pinBusy = false; }
-      sheets.length = 0; renderSheet(); toast('PIN zmieniony. Pozostałe urządzenia muszą podać nowy PIN.');
+      clearSheets(); renderSheet(); toast('PIN zmieniony. Pozostałe urządzenia muszą podać nowy PIN.');
       return;
     } else {
       try {
@@ -102,24 +110,24 @@ const ACT = {
       store.creating = false;
     }
     LS.set(accKey(s.id), accVal(gen));
-    if (m === 'set'){ sheets.length = 0; renderSheet(); toast('PIN ustawiony. Konto jest chronione.'); return; }
+    if (m === 'set'){ clearSheets(); renderSheet(); toast('PIN ustawiony. Konto jest chronione.'); return; }
     if (m === 'new' && !FOLDERS.find(x => x.id === f.id)) FOLDERS = [...FOLDERS, {...f, pin:true}];
-    sheets.length = 0; renderSheet(); openFolder(f); if (location.hash !== '#trening') location.hash = 'trening'; scrollTo(0, 0);
+    clearSheets(); renderSheet(); openFolder(f); if (location.hash !== '#trening') setHash('trening'); scrollTo(0, 0);
     toast(m === 'enter' ? `Otwarto konto „${f.name}”.` : 'PIN ustawiony. Konto jest chronione.');
   },
   pinChange(){
     if (!FOLDER) return;
     openSheet({type:'pin', id:FOLDER.id, name:FOLDER.name, change:true, err:'', busy:false});
-    setTimeout(() => $('#pin0')?.focus(), 80);
+    $('#pin0')?.focus();
   },
   pinSetOwn(){
     if (!FOLDER) return;
     openSheet({type:'pin', id:FOLDER.id, name:FOLDER.name, setOwn:true, err:'', busy:false});
-    setTimeout(() => $('#pin1')?.focus(), 80);
+    $('#pin1')?.focus();
   },
   folderRename(){
     const name = ($('#rnfolder').value || '').trim(); if (!name || !FOLDER) return;
-    FB.updateDoc(FB.doc(FB.db, 'folders', FOLDER.id), {name, updatedAt:Date.now()}).catch(() => toast('Nie udało się zmienić nazwy.'));
+    FB.updateDoc(FB.doc(FB.db, 'folders', FOLDER.id), {name, updatedAt:Date.now()}).catch(() => toastErr('Nie udało się zmienić nazwy.'));
     FOLDER = {id:FOLDER.id, name}; LS.set('dz.folder', FOLDER); render(); renderSheet(); toast('Zmieniono nazwę.');
   },
   folderDelete(){
@@ -131,13 +139,20 @@ const ACT = {
     }
     confirmBox(`Usunąć konto „${f.name}”?`, 'Znikną wszystkie plany i cała historia treningów tej osoby, na wszystkich urządzeniach. Tej operacji nie można cofnąć. W następnym kroku potwierdzisz to PIN-em.', 'Dalej', () => {
       openSheet({type:'pin', id:f.id, name:f.name, del:true, err:'', busy:false});
-      setTimeout(() => $('#pin1')?.focus(), 80);
+      $('#pin1')?.focus();
     });
   },
   async folderDeleteGo(f){
-      const ids = SESS.map(x => x.id);
-      const codes = S.plans.filter(p => p.share).map(p => p.share);
-      closeFolder(); sheets.length = 0; renderSheet(); render();
+      if (ACTIVE){ clearSheets(); renderSheet(); toast('Najpierw zakończ albo odrzuć trening w toku.'); return; }
+      const pend = delPendAll()[f.id] || {};   // E1-14: kolejna próba po przerwanym usuwaniu – kody z poprzedniej próby też trzeba skasować (stanu konta może już nie być)
+      // S i SESS należą do otwartego konta: bierzemy z nich kody i id treningów tylko, gdy to konto usuwamy; inaczej (ponawianie z innego konta) kody są ze znacznika, a treningi z zapytania niżej
+      const own = !!(FOLDER && FOLDER.id === f.id);
+      const ids = own ? SESS.map(x => x.id) : [];
+      const codes = [...new Set([...(own ? S.plans.filter(p => p.share).map(p => p.share) : []), ...(Array.isArray(pend.codes) ? pend.codes : [])])];
+      delPendSet(f.id, {name:f.name, codes, at:Date.now()});   // znacznik zdejmuje dopiero pełny sukces
+      delRunning.add(f.id);   // trwa: nie jest to „przerwane usuwanie” (accGone, lista kont)
+      if (own) closeFolder();   // inne otwarte konto zostaje otwarte
+      clearSheets(); renderSheet(); render();
       try {
         // najpierw udostępnione kody (reguły wymagają jeszcze dostępu do konta)
         await Promise.all(codes.map(c => FB.deleteDoc(FB.doc(FB.db, 'shares', c)).catch(() => {})));
@@ -154,25 +169,29 @@ const ACT = {
           await FB.deleteDoc(FB.doc(FB.db, 'folders', f.id, 'members', FB.uid)).catch(() => {});
           await FB.deleteDoc(FB.doc(FB.db, 'folders', f.id, 'tries', FB.uid)).catch(() => {});
         }
-        LS.del(accKey(f.id)); LS.del(`dz.f.${f.id}.sessions`); LS.del(`dz.f.${f.id}.diet`); LS.del(`dz.f.${f.id}.dietDays`);
-        ZP.accountKeys(f.id).forEach(k => LS.del(k));   // kolejka zapisu (.zq), lista niewysłanych treningów (.unsent) i stan (.state) usuniętego konta
+        accPurge(f.id, true);   // wszystko lokalne usuniętego konta: dostęp, treningi, dieta, znaczniki i każdy klucz dz.f.<id>.*
+        ZP.accountKeys(f.id).forEach(k => LS.del(k));   // kolejka zapisu (.zq), lista niewysłanych treningów (.unsent) i stan (.state) usuniętego konta (pilnuje tego test 31 – accPurge robi to samo)
+        delPendClear(f.id);
         toast('Usunięto konto.');
-      } catch { toast('Nie udało się usunąć wszystkiego. Spróbuj ponownie z internetem.'); }
+      } catch { toastErr('Usuwanie konta nie zostało dokończone. Wybierz je na liście kont i potwierdź usunięcie jeszcze raz (z internetem).'); }
+      finally { delRunning.delete(f.id); render(); }
   },
   closeSheet(){ closeSheet(); },
   a2hsClose(){ $('#a2hs').hidden = true; LS.set('dz.a2hs', Date.now()); },
-  confirmOk(){ const s = topSheet(); sheets.pop(); s.run(); renderSheet(); },
-  confirmOk2(){ const s = topSheet(); if (!s || !s.run2) return; sheets.pop(); s.run2(); renderSheet(); },
+  bkRemClose(){ bkHideReminder(); },
+  bkRemOpen(){ bkHideReminder(); openSheet({type:'settings'}); },
+  confirmOk(){ const s = topSheet(); popSheet(); s.run(); renderSheet(); },
+  confirmOk2(){ const s = topSheet(); if (!s || !s.run2) return; popSheet(); s.run2(); renderSheet(); },
   /* plany */
   newPlanOpen(){ openSheet({type:'newPlan'}); },
-  npTemplates(){ sheets.length = 0; openSheet({type:'templates'}); },
+  npTemplates(){ clearSheets(); openSheet({type:'templates'}); },
   npCode(){ openShareImport(''); },
-  newPlan(){ if (sheets.length){ sheets.length = 0; renderSheet(); } const p = {id:uid(), name:nextPlanName(), items:[]}; S.plans.push(p); ui.planId = p.id; ui.openItem = null; location.hash = 'plany'; commit(); setTimeout(() => $('#pn-' + p.id)?.select(), 50); },
+  newPlan(){ if (sheets.length){ clearSheets(); renderSheet(); } const p = {id:uid(), name:nextPlanName(), items:[]}; S.plans.push(p); ui.planId = p.id; ui.openItem = null; setHash('plany'); commit(); setTimeout(() => $('#pn-' + p.id)?.select(), 50); },
   openTemplates(){ openSheet({type:'templates'}); },
-  tplAdd(el){ const t = TEMPLATES.find(q => q.id === el.dataset.id); if (!t) return; const ps = templatePlans(t); S.plans.push(...ps); commit(); sheets.length = 0; renderSheet(); ui.planId = null;
-    if (location.hash !== '#trening') location.hash = 'trening'; else render(); scrollTo(0, 0); toast(`Dodano ${ps.length} ${pl(ps.length, 'plan', 'plany', 'planów')}: ${t.name}. Wpisz swoje ciężary w edycji planu.`); },
+  tplAdd(el){ const t = TEMPLATES.find(q => q.id === el.dataset.id); if (!t) return; const ps = templatePlans(t); S.plans.push(...ps); commit(); clearSheets(); renderSheet(); ui.planId = null;
+    if (location.hash !== '#trening') setHash('trening'); else render(); scrollTo(0, 0); toast(`Dodano ${ps.length} ${pl(ps.length, 'plan', 'plany', 'planów')}: ${t.name}. Wpisz swoje ciężary w edycji planu.`); },
   planMove(el){ const p = planById(el.dataset.plan); move(S.plans, S.plans.indexOf(p), +el.dataset.dir); commit(); },
-  editPlan(el){ ui.planId = el.dataset.plan; ui.openItem = null; if (ui.tab !== 'plany') location.hash = 'plany'; else render(); scrollTo(0, 0); },
+  editPlan(el){ ui.planId = el.dataset.plan; ui.openItem = null; if (ui.tab !== 'plany') setHash('plany'); else render(); scrollTo(0, 0); },
   closePlan(){ ui.planId = null; render(); },
   /* udostępnianie planu kodem */
   async planShare(el){
@@ -192,7 +211,7 @@ const ACT = {
       const q = planById(id); if (!q) { FB.deleteDoc(FB.doc(FB.db, 'shares', code)).catch(() => {}); return; }
       q.share = code; shareSent.set(code, shareKey(d)); (shareKnown ||= new Set()).add(code);
       commit(); openSheet({type:'share', plan:id});
-    } catch { toast('Nie udało się utworzyć kodu. Sprawdź internet i spróbuj ponownie.'); }
+    } catch { toastErr('Nie udało się utworzyć kodu. Sprawdź internet i spróbuj ponownie.'); }
     finally { shareBusy = false; }
   },
   shareCopy(el){
@@ -208,7 +227,7 @@ const ACT = {
   shareStop(el){
     const p = planById(el.dataset.plan); if (!p || !p.share) return;
     confirmBox('Przestać udostępniać?', `Kod ${shareFmt(p.share)} przestanie działać. Osoby, które już dodały ten plan, zachowają swoje kopie.`, 'Przestań', () => {
-      const q = planById(p.id); if (q) delete q.share; sheets.length = 0; commit(); toast('Plan nie jest już udostępniany.');
+      const q = planById(p.id); if (q) delete q.share; clearSheets(); commit(); toast('Plan nie jest już udostępniany.');
     });
   },
   shareImpOpen(){ openShareImport(''); },
@@ -217,7 +236,7 @@ const ACT = {
     const inp = $('#shcode'); if (inp) s.code = shareClean(inp.value);
     s.d = null; s.err = '';
     if (!SHARE_RE.test(s.code)){ s.err = 'Kod ma 6 znaków (litery i cyfry), np. K7P-2QX.'; renderSheet(); return; }
-    if (!FB.db){ s.err = 'Brak połączenia z bazą. Sprawdź internet.'; renderSheet(); return; }
+    if (!FB.db){ s.err = 'Brak połączenia z kontem. Sprawdź internet.'; renderSheet(); return; }
     s.busy = true; renderSheet();
     let snap = null; try { snap = await FB.getDoc(FB.doc(FB.db, 'shares', s.code)); } catch {}
     s.busy = false;
@@ -233,17 +252,20 @@ const ACT = {
     let name = d.name || 'Plan';
     if (names.has(name)) name = d.from ? `${name} · ${d.from}` : name + ' (kopia)';
     for (let k = 2; names.has(name); k++) name = `${d.name || 'Plan'} (${k})`;
-    for (const c of d.custom) if (!S.custom.some(x => x.id === c.id)) S.custom.push(c);
-    const p = {id:uid(), name:name.slice(0, 60), items:d.items.map(it => ({id:uid(), ...it}))};
-    S.plans.push(p); sheets.length = 0; renderSheet();
+    const cp = shareCustomPlan(d);   // E2-15: ćwiczenie z kodu o zajętym id i innej treści dostaje nowe id, plan wskazuje na nowe
+    for (const c of cp.add) S.custom.push(c);
+    const p = {id:uid(), name:name.slice(0, 60), items:d.items.map(it => ({id:uid(), ...it, exId:cp.map.get(it.exId) || it.exId}))};
+    S.plans.push(p); clearSheets(); renderSheet();
     ui.planId = p.id; ui.openItem = null; commit();
-    if (location.hash !== '#plany') location.hash = 'plany'; scrollTo(0, 0);
+    if (location.hash !== '#plany') setHash('plany'); scrollTo(0, 0);
     toast(`Dodano plan „${p.name}”.`);
   },
   planDel(el){ const p = planById(el.dataset.plan); confirmBox('Usunąć plan?', `Plan „${p.name || 'bez nazwy'}” zniknie. Historia treningów zostanie.${p.share ? ` Kod ${shareFmt(p.share)} przestanie działać.` : ''}`, 'Usuń plan', () => { S.plans = S.plans.filter(x => x !== p); ui.planId = null; commit(); }); },
   toggleItem(el){ ui.openItem = ui.openItem === el.dataset.item ? null : el.dataset.item; render(); },
-  itemMode(el){ const {it} = itemRef(el); const m = el.dataset.mode; if (it.mode === m) return; it.mode = m; it.sets = it.sets.map(s => m === 'time' ? {sec:30, kg:s.kg ?? null} : {reps:10, kg:s.kg ?? null}); commit(); },
-  psetAdd(el){ const {it} = itemRef(el); if (it.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = it.sets[it.sets.length - 1]; it.sets.push(l ? {...l} : it.mode === 'time' ? {sec:30, kg:null} : {reps:10, kg:null}); commit(); },
+  itemMode(el){ const {it} = itemRef(el); const m = el.dataset.mode; if (it.mode === m) return; it.mode = m; it.sets = it.sets.map(s => m === 'time' ? {sec:30, kg:s.kg ?? null, ...warmFlag(s)} : {reps:10, kg:s.kg ?? null, ...warmFlag(s)}); commit(); },
+  // F2: stuknięcie w numer serii w planie: rozgrzewka (R) <-> seria robocza
+  psetWarm(el){ const {it} = itemRef(el), s = it && it.sets[+el.dataset.i]; if (!s) return; if (isWarm(s)) delete s.warm; else s.warm = true; commit(); },
+  psetAdd(el){ const {it} = itemRef(el); if (it.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = workSets(it.sets).pop() || it.sets[it.sets.length - 1]; const n = l ? {...l} : it.mode === 'time' ? {sec:30, kg:null} : {reps:10, kg:null}; delete n.warm; it.sets.push(n); commit(); },
   psetDel(el){ const {it} = itemRef(el); if (it.sets.length <= 1){ toast('Ćwiczenie musi mieć co najmniej jedną serię.'); return; } it.sets.splice(+el.dataset.i, 1); commit(); },
   // w superserii przerwa jest wspólna (dłuższa z przerw grupy), więc − i + ustawiają ją wszystkim ćwiczeniom grupy (jak wRest w treningu)
   restStep(el){ const {p, it} = itemRef(el); if (!it) return; const f = el.dataset.f, i = p.items.indexOf(it), [a, b] = ssRange(p.items, i);
@@ -271,13 +293,13 @@ const ACT = {
   pickGroup(el){ const s = topSheet(); s.group = el.dataset.g; $$('.chip', $('#sheet')).forEach(c => c.setAttribute('aria-pressed', c.dataset.g === s.group)); fillPickList(); },
   pickAdd(){
     const s = topSheet(); if (!s.sel.length) return;
-    if (s.target.kind === 'plan'){ const p = planById(s.target.plan); s.sel.forEach(id => planAppend(p, newItem(id))); sheets.pop(); renderSheet(); commit(); toast(`Dodano ${s.sel.length} ${pl(s.sel.length,'ćwiczenie','ćwiczenia','ćwiczeń')}.`); }
+    if (s.target.kind === 'plan'){ const p = planById(s.target.plan); s.sel.forEach(id => planAppend(p, newItem(id))); popSheet(); renderSheet(); commit(); toast(`Dodano ${s.sel.length} ${pl(s.sel.length,'ćwiczenie','ćwiczenia','ćwiczeń')}.`); }
     else if (s.target.kind === 'session'){
-      sheets.pop(); const d = topSheet()?.edit, at = d ? d.ex.length : 0;
+      popSheet(); const d = topSheet()?.edit, at = d ? d.ex.length : 0;
       if (d) s.sel.forEach(id => d.ex.push(sedNewEx(id)));
       renderSheet(); $$('#sheet .sed-ex')[at]?.scrollIntoView({block:'start'});
     }
-    else { s.sel.forEach(id => ACTIVE.ex.push(newWorkoutEx(id))); saveActive(); sheets.pop(); renderSheet(); renderWorkout(); }
+    else { s.sel.forEach(id => ACTIVE.ex.push(newWorkoutEx(id))); saveActive(); popSheet(); renderSheet(); renderWorkout(); }
   },
   /* ćwiczenia */
   exGroup(el){ ui.exGroup = el.dataset.g; render(); },
@@ -299,23 +321,30 @@ const ACT = {
   animSlow(el){ AP.slow = !AP.slow; el.setAttribute('aria-pressed', AP.slow); },
   mediaToggle(el){ const f = el.closest('.media'); if (reduced){ const on = f.classList.toggle('show-b'); el.textContent = on ? 'Pokaż początek ruchu' : 'Pokaż koniec ruchu'; } else { const p = f.classList.toggle('paused'); el.textContent = p ? 'Odtwórz' : 'Zatrzymaj'; } },
   exAddToPlan(el){ openSheet({type:'addToPlan', id:el.dataset.id}); },
-  addToPlanGo(el){ const p = planById(el.dataset.plan); planAppend(p, newItem(el.dataset.id)); persist(); sheets.length = 0; renderSheet(); render(); toast(`Dodano do: ${p.name || 'Plan bez nazwy'}`); },
-  newPlanWith(el){ const p = {id:uid(), name:nextPlanName(), items:[newItem(el.dataset.id)]}; S.plans.push(p); persist(); sheets.length = 0; renderSheet(); ui.planId = p.id; location.hash = 'plany'; render(); },
-  customNew(){ openSheet({type:'custom', f:{name:'', group:ui.exGroup || GROUPS[0], equipment:'Maszyna', mode:'reps', steps:'', tips:''}}); },
-  customEdit(el){ const e = getEx(el.dataset.id); sheets.pop(); openSheet({type:'custom', editId:e.id, f:{name:e.name, group:e.group, equipment:e.equipment, mode:e.mode, steps:(e.steps || []).join('\n'), tips:(e.tips || []).join('\n')}}); },
+  addToPlanGo(el){ const p = planById(el.dataset.plan); planAppend(p, newItem(el.dataset.id)); persist(); clearSheets(); renderSheet(); render(); toast(`Dodano do: ${p.name || 'Plan bez nazwy'}`); },
+  newPlanWith(el){ const p = {id:uid(), name:nextPlanName(), items:[newItem(el.dataset.id)]}; S.plans.push(p); persist(); clearSheets(); renderSheet(); ui.planId = p.id; setHash('plany'); render(); },
+  customNew(){ openSheet({type:'custom', f:{name:'', group:ui.exGroup || GROUPS[0], equipment:'Maszyna', mode:'reps', primary:[], secondary:[], steps:'', tips:''}}); },
+  customEdit(el){ const e = getEx(el.dataset.id); popSheet(); openSheet({type:'custom', editId:e.id, f:{name:e.name, group:e.group, equipment:e.equipment, mode:e.mode, primary:cfPicked(e.primary), secondary:cfPicked(e.secondary), steps:(e.steps || []).join('\n'), tips:(e.tips || []).join('\n')}}); },
   cfMode(el){ const s = topSheet(); s.f.mode = el.dataset.mode; $$('[data-act="cfMode"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === s.f.mode)); },
+  cfMus(el){
+    const s = topSheet(), r = el.dataset.r, m = el.dataset.m, other = r === 'primary' ? 'secondary' : 'primary';
+    if (s.f[r].includes(m)) s.f[r] = s.f[r].filter(x => x !== m);
+    else { s.f[r] = [...s.f[r], m]; s.f[other] = s.f[other].filter(x => x !== m); }   // mięsień jest albo główny, albo pomocniczy
+    $$('#sheet [data-act="cfMus"]').forEach(b => b.setAttribute('aria-pressed', s.f[b.dataset.r].includes(b.dataset.m)));
+    $('#sheet .cf-sum').textContent = cfMusSum(s.f);
+  },
   customSave(){
     const s = topSheet(); const f = s.f; if (!f.name.trim()){ toast('Wpisz nazwę ćwiczenia.'); $('#cf-name')?.focus(); return; }
     const lines = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
-    const data = {name:f.name.trim(), group:f.group, equipment:f.equipment, mode:f.mode, steps:lines(f.steps), tips:lines(f.tips), primary:[], secondary:[], custom:true, level:''};
+    const data = {name:f.name.trim(), group:f.group, equipment:f.equipment, mode:f.mode, steps:lines(f.steps), tips:lines(f.tips), primary:cfPicked(f.primary), secondary:cfPicked(f.secondary), custom:true, level:''};
     if (s.editId){ Object.assign(S.custom.find(c => c.id === s.editId), data); }
     else S.custom.push({id:'c_' + uid(), ...data});
-    sheets.pop(); renderSheet(); commit(); toast('Zapisano ćwiczenie.');
+    popSheet(); renderSheet(); commit(); toast('Zapisano ćwiczenie.');
   },
-  customDel(el){ const id = el.dataset.id; confirmBox('Usunąć własne ćwiczenie?', 'Zniknie też ze wszystkich planów. Historia treningów zostanie.', 'Usuń', () => { S.custom = S.custom.filter(c => c.id !== id); S.plans.forEach(p => { for (let k = p.items.length - 1; k >= 0; k--){ if (p.items[k].exId !== id) continue; if (!p.items[k].ssNext && k > 0) p.items[k - 1].ssNext = false; p.items.splice(k, 1); } }); sheets.length = 0; commit(); }); },
+  customDel(el){ const id = el.dataset.id; confirmBox('Usunąć własne ćwiczenie?', 'Zniknie też ze wszystkich planów. Historia treningów zostanie.', 'Usuń', () => { S.custom = S.custom.filter(c => c.id !== id); S.plans.forEach(p => { for (let k = p.items.length - 1; k >= 0; k--){ if (p.items[k].exId !== id) continue; if (!p.items[k].ssNext && k > 0) p.items[k - 1].ssNext = false; p.items.splice(k, 1); } }); clearSheets(); commit(); }); },
   /* historia */
   hist(el){ ui.hist = el.dataset.v; render(); },
-  wkMore(){ ui.hist = 'tydzien'; if (location.hash !== '#historia') location.hash = 'historia'; else render(); scrollTo(0, 0); },
+  wkMore(){ ui.hist = 'tydzien'; if (location.hash !== '#historia') setHash('historia'); else render(); scrollTo(0, 0); },
   calDay(el){ openSheet({type:'day', key:el.dataset.day}); },
   progRange(el){ ui.progRange = el.dataset.v; render(); },
   calNav(el){ ui.calOff = Math.min(0, (ui.calOff || 0) + +el.dataset.d); render(); },
@@ -328,33 +357,40 @@ const ACT = {
     const at = new Date(s.date); if (!s.date || isNaN(at)){ toast('Wpisz datę i godzinę treningu.'); return; }
     if (at > new Date()){ toast('Data treningu nie może być w przyszłości.'); return; }
     const plan = el.dataset.plan ? planById(el.dataset.plan) : null, d = manualDraft(plan, at.toISOString());
-    sheets.pop(); openSheet({type:'session', id:d.id, isNew:true, edit:d, sig:sedSig(d)});
+    popSheet(); openSheet({type:'session', id:d.id, isNew:true, edit:d, sig:sedSig(d)});
   },
   histMore(){ ui.histN = (ui.histN || HIST_STEP) + HIST_STEP; render(); },
   sedSave(){ sessEditSave(); },
-  sedAddSet(el){ const e = topSheet()?.edit?.ex[+el.dataset.i]; if (!e || e.sets.length >= MAX_SETS) return; const l = e.sets[e.sets.length - 1];
-    e.sets.push(l ? {...l} : sedEmptySet(e.mode)); reSheet(); },
+  sedAddSet(el){ const e = topSheet()?.edit?.ex[+el.dataset.i]; if (!e || e.sets.length >= MAX_SETS) return; const l = workSets(e.sets).pop() || e.sets[e.sets.length - 1];
+    const n = l ? {...l} : sedEmptySet(e.mode); delete n.warm; e.sets.push(n); reSheet(); },
+  // F2: stuknięcie w numer serii w edycji zapisanego treningu: rozgrzewka (R) <-> seria robocza
+  sedWarm(el){ const q = topSheet()?.edit?.ex[+el.dataset.i]?.sets[+el.dataset.j]; if (!q) return; if (isWarm(q)) delete q.warm; else q.warm = true; reSheet(); },
   sedDelSet(el){ const e = topSheet()?.edit?.ex[+el.dataset.i]; if (!e) return; e.sets.splice(+el.dataset.j, 1); reSheet(); },
   sedDelEx(el){ const d = topSheet()?.edit; if (!d) return; d.ex.splice(+el.dataset.i, 1); reSheet(); },
   sessOpen(el){ openSheet({type:'session', id:el.dataset.id}); },
-  sessDel(el){ const id = el.dataset.id; confirmBox('Usunąć trening z historii?', 'Tej operacji nie można cofnąć.', 'Usuń', async () => { sheets.length = 0; renderSheet(); await deleteSession(id); render(); }); },
+  sessDel(el){ const id = el.dataset.id; confirmBox('Usunąć trening z historii?', 'Tej operacji nie można cofnąć.', 'Usuń', async () => { clearSheets(); renderSheet(); await deleteSession(id); render(); }); },
   /* ustawienia */
   setStep(el){ const f = el.dataset.f; S.settings[f] = Math.max(0, Math.min(600, S.settings[f] + +el.dataset.d)); persist(); renderSheet(); },
-  // Kopia w dwóch krokach: „Przygotuj kopię” (tu pobieramy dni diety z bazy), potem „Kopiuj” – schowek na iPhonie działa tylko
-  // zaraz po stuknięciu, więc samo kopiowanie nie może czekać na pobieranie.
+  // Kopia w dwóch krokach: „Przygotuj kopię” (tu pobieramy z bazy wszystkie treningi i dni diety), potem „Zapisz kopię do pliku” / „Kopiuj” –
+  // arkusz udostępniania i schowek na iPhonie działają tylko zaraz po stuknięciu, więc samo zapisywanie nie może czekać na pobieranie.
   async exportPrep(){
     const s = topSheet(); if (!s || s.type !== 'settings' || s.busy) return;
-    s.busy = true; s.exp = ''; bkRefresh(s);
-    const days = clone(DAYS); let warn = '';
+    s.busy = true; s.exp = ''; s.bk = null; bkRefresh(s);
+    const days = clone(DAYS); let warn = '', sess = SESS;
     if (fireOn()){
+      const fid = FOLDER.id;
+      try { sess = await bkSessions(fid); }
+      catch { warn += ` Nie udało się pobrać wszystkich treningów z bazy – kopia może być niepełna: są w niej treningi zapisane na tym urządzeniu (do ${SESS_LIMIT} najnowszych).`; }
       try {
-        const snap = await FB.getDocs(FB.collection(FB.db, 'folders', FOLDER.id, 'diet'));
+        const snap = await bkGetDocs(FB.collection(FB.db, 'folders', fid, 'diet'));
         for (const d of snap.docs) if (dayKeyOk(d.id)){ const inc = normalizeDay(d.data()); days[d.id] = days[d.id] ? mergeDays(days[d.id], inc) : inc; }
-      } catch { warn = ' Nie udało się pobrać wszystkich dni z bazy – w kopii są dni zapisane na tym urządzeniu.'; }
+      } catch { warn += ' Nie udało się pobrać wszystkich dni diety z konta – kopia może być niepełna: są w niej dni zapisane na tym urządzeniu.'; }
+      if (!FOLDER || FOLDER.id !== fid){ s.busy = false; bkRefresh(s); return; }   // w trakcie pobierania zmieniono konto: nie podajemy kopii pod złym kontem
     }
     const nd = Object.keys(days).length;
-    s.exp = JSON.stringify({app:'dziennik-silowni', v:1, exported:new Date().toISOString(), state:S, sessions:SESS, diet:DIET, dietDays:days});
-    s.expInfo = `Kopia gotowa: ${SESS.length} ${pl(SESS.length, 'trening', 'treningi', 'treningów')}, ${nd} ${pl(nd, 'dzień', 'dni', 'dni')} diety.${warn}`;
+    s.exp = JSON.stringify({app:'dziennik-silowni', v:1, exported:new Date().toISOString(), state:S, sessions:sess, diet:DIET, dietDays:days});
+    s.bk = {sess, days};
+    s.expInfo = `Kopia gotowa: ${sess.length} ${pl(sess.length, 'trening', 'treningi', 'treningów')}, ${nd} ${pl(nd, 'dzień', 'dni', 'dni')} diety.${warn}`;
     s.busy = false; bkRefresh(s);
   },
   exportCopy(){
@@ -363,55 +399,18 @@ const ACT = {
     const fallback = () => { if (ta){ ta.focus(); ta.select(); } toast('Zaznaczyłem dane. Skopiuj je ręcznie.'); };
     try { navigator.clipboard.writeText(s.exp).then(() => toast('Skopiowano dane do schowka.'), fallback); } catch { fallback(); }
   },
-  exportReset(){ const s = topSheet(); if (s){ s.exp = ''; bkRefresh(s); } },
-  importAsk(){
-    let d; try { d = JSON.parse($('#imp').value); } catch { toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
-    if (!d || d.app !== 'dziennik-silowni' || !d.state){ toast('To nie wygląda na kopię danych z tej aplikacji.'); return; }
-    if (d.diet && !dietCanEdit()) return;
-    const clean = importSanitize(d.state, d.sessions);   // kopia to dane z zewnątrz: czyścimy ją przed użyciem
-    confirmBox('Przywrócić dane z kopii?', 'Plany, własne ćwiczenia i ustawienia zostaną zastąpione kopią. Treningi, dni diety, „Moje produkty”, gotowe posiłki i pomiary masy ciała z kopii zostaną dodane do obecnych (istniejące zostają). Cele diety (zwykłe i treningowe, także cel wody) oraz profil kalkulatora zostaną zastąpione, jeśli kopia je ma. Woda i odhaczone suplementy w dniach oraz lista suplementów z kopii zostaną dodane (istniejąca woda w dniu zostaje).', 'Przywróć', async () => {
-      S = clean.state; S.plans.forEach(p => { delete p.share; }); commit();   // kody udostępnień zostają przy oryginałach
-      const have = new Set(SESS.map(s => s.id));
-      for (const s of sortSess(clean.sessions.filter(s => !have.has(s.id)))) await saveSession(s);
-      // dieta: stare kopie jej nie mają (wtedy zostaje obecna); „Moje produkty” łączymy (obecny produkt o tym samym id wygrywa)
-      if (d.diet){
-        const inc = normalizeDiet(d.diet), have = new Set(DIET.mine.map(p => p.id)), add = [];
-        for (const p of inc.mine) if (!have.has(p.id)){ DIET.mine.push(p); add.push(p.id); }
-        const g = inc.goals, anyGoal = !!(g.k || g.b || g.w || g.t);
-        if (anyGoal) DIET.goals = g;
-        const addM = Array.isArray(d.diet.meals) ? cleanMeals(d.diet.meals).filter(x => !DIET.meals.some(y => y.id === x.id)).slice(0, MEAL_MAX - DIET.meals.length) : [];
-        DIET.meals.push(...addM); syncMeals();
-        const addW = Object.keys(inc.wt).filter(k => !(k in DIET.wt));   // pomiary masy: brakujące dni dochodzą, istniejące zostają
-        for (const k of addW) DIET.wt[k] = inc.wt[k];
-        const tg = inc.goalsT, anyT = !!(tg.k || tg.b || tg.w || tg.t); if (anyT) DIET.goalsT = tg;   // cele treningowe: zastępowane tylko, gdy kopia je ma
-        const profIn = !!inc.prof; if (profIn) DIET.prof = inc.prof;   // profil kalkulatora: zastępowany tylko, gdy kopia go ma
-        const addT = Object.keys(inc.tpl).filter(id => !(id in DIET.tpl)).slice(0, TPL_MAX - Object.keys(DIET.tpl).length);   // gotowe posiłki: brakujące dochodzą, istniejące zostają
-        for (const id of addT) DIET.tpl[id] = inc.tpl[id];
-        const wgIn = inc.wg != null; if (wgIn) DIET.wg = inc.wg;   // cel wody: zastępowany tylko, gdy kopia go ma
-        const addS = Object.keys(inc.sup).filter(id => !(id in DIET.sup)).slice(0, SUP_MAX - Object.keys(DIET.sup).length);   // suplementy: brakujące dochodzą (do 20)
-        for (const id of addS) DIET.sup[id] = inc.sup[id];
-        persistDiet({put:add, goals:anyGoal, meals:addM.length > 0, wtPut:addW, prof:profIn, goalsT:anyT, tplPut:addT, wg:wgIn, supPut:addS});
-      }
-      if (d.dietDays && typeof d.dietDays === 'object'){   // dni scalane po wpisach: brakujące dochodzą, istniejące zostają
-        const inc = normalizeDays(d.dietDays);
-        for (const k of Object.keys(inc)){
-          const day = dayW(k), have = new Set(Object.values(day.meals).flat().map(x => x.id)), add = [];
-          for (const m of Object.keys(inc[k].meals)) for (const x of inc[k].meals[m]) if (!have.has(x.id)){ (day.meals[m] ||= []).push(x); add.push(x.id); }
-          const tr = typeof day.tr !== 'boolean' && typeof inc[k].tr === 'boolean' ? inc[k].tr : undefined;   // ręczny znacznik dnia: dochodzi tylko, gdy obecny dzień go nie ma
-          if (tr !== undefined) day.tr = tr;
-          const x = {};
-          if (!day.wa && inc[k].wa){ day.wa = inc[k].wa; x.wa = day.wa; }   // woda: zostaje obecna wartość, inaczej z kopii
-          if (k < dietToday() && !day.cel && inc[k].cel){ day.cel = inc[k].cel; x.cel = clone(day.cel); }   // cel minionego dnia z kopii
-          const spAdd = Object.keys(inc[k].sp || {}).filter(id => !(day.sp && day.sp[id]));   // suplementy: suma odhaczeń
-          if (spAdd.length){ day.sp = {...(day.sp || {})}; x.sp = {}; for (const id of spAdd){ day.sp[id] = true; x.sp[id] = true; } }
-          if (add.length || tr !== undefined || Object.keys(x).length){ for (const m of Object.keys(day.meals)) day.meals[m].sort((a, b) => a.o - b.o); persistDay(k, add, [], tr, Object.keys(x).length ? x : undefined); }
-        }
-      }
-      if (d.diet || d.dietDays) restampGoals();   // dziś i dni do przodu: cel taki, jaki obowiązuje po przywróceniu
-      sheets.length = 0; renderSheet(); render();
-      toast(clean.skipped ? `Przywrócono dane. Pominięto ${clean.skipped} ${pl(clean.skipped, 'uszkodzoną pozycję', 'uszkodzone pozycje', 'uszkodzonych pozycji')}.` : 'Przywrócono dane.');
-    }, false);
+  async exportFile(el){
+    const s = topSheet(); if (!s || !s.exp) return;
+    const what = el && el.dataset.what || 'kopia';
+    const text = what === 'treningi' ? csvSessions(s.bk.sess) : what === 'dieta' ? csvDiet(s.bk.days) : s.exp;
+    const r = await fileSave(bkFileName(what), text, what === 'kopia' ? 'application/json' : 'text/csv');
+    if (r === 'cancel') return;
+    if (what === 'kopia'){ const k = lsKey('bkAt'); if (k) LS.set(k, Date.now()); bkHideReminder(); bkRefresh(topSheet() === s ? s : null); }
+    toast(r === 'shared' ? 'Gotowe. Plik trzymaj w bezpiecznym miejscu, np. na Dysku Google.' : 'Pobrano plik. Trzymaj go w bezpiecznym miejscu, np. na Dysku Google.');
   },
+  exportReset(){ const s = topSheet(); if (s){ s.exp = ''; s.bk = null; bkRefresh(s); } },
+  impPick(){ const f = $('#impfile'); if (f) f.click(); },
+  importAsk(){ importFrom($('#imp').value); },
   /* trening */
   startPlan(el){
     const p = planById(el.dataset.plan);
@@ -445,6 +444,7 @@ const ACT = {
         x.sets.forEach((q, j) => {
           const ps = q.done && it.sets[hasPi ? q.pi : j]; if (!ps) return;
           ps.kg = q.kg || null;
+          if (isWarm(q)) ps.warm = true; else delete ps.warm;   // F2: znacznik rozgrzewki zmieniony w treningu trafia do planu razem z ciężarem
           // powtórzenia (sekundy w serii na czas) tylko w górę: cel w planie nie spada po słabszym dniu; ciężar zawsze
           const f = x.mode === 'time' ? 'sec' : 'reps', v = q[f] != null ? Math.round(q[f]) : null;
           if (v != null && (ps[f] == null || v > ps[f])){
@@ -475,7 +475,7 @@ const ACT = {
     s.done = !s.done;
     if (s.done){
       afterSetDone(i);
-      if (x.mode !== 'time' && ACTIVE && S.settings.askRir !== false){ ACTIVE.rirAsk = {key:x.key, j}; ui.rirAt = Date.now(); }
+      if (x.mode !== 'time' && ACTIVE && S.settings.askRir !== false && !isWarm(s)){ ACTIVE.rirAsk = {key:x.key, j}; ui.rirAt = Date.now(); }   // F2: po rozgrzewce bez pytania o zapas
     } else {
       delete s.rir; if (ACTIVE.timer && ACTIVE.timer.kind === 'rest' && ACTIVE.timer.focus === i) ACTIVE.timer = null;
       if (ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key) ACTIVE.rirAsk = null;   // cofnięte odhaczenie: pytanie o zapas znika
@@ -483,14 +483,19 @@ const ACT = {
     }
     if (ACTIVE){ saveActive(); renderWorkout(); }
   },
+  // F2: stuknięcie w numer serii w treningu: rozgrzewka (R) <-> seria robocza; rozgrzewka nie ma zapasu i nie liczy się do statystyk
+  wWarm(el){ const j = +el.dataset.j, x = ACTIVE.ex[+el.dataset.i], s = x && x.sets[j]; if (!s) return;
+    if (isWarm(s)) delete s.warm;
+    else { s.warm = true; delete s.rir; if (ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key && ACTIVE.rirAsk.j === j) ACTIVE.rirAsk = null; }
+    saveActive(); renderWorkout(); },
   wRir(el){ if (Date.now() - (ui.rirAt || 0) < RIR_GUARD_MS) return;   // tuż po pojawieniu się pytania stuknięcia są ignorowane (E5-01)
     const x = ACTIVE.ex[+el.dataset.i], s = x && x.sets[+el.dataset.j], v = +el.dataset.v; if (!s || !s.done) return; if (s.rir === v) delete s.rir; else s.rir = v; saveActive(); renderWorkout(); },
   wStep(el){
-    const i = +el.dataset.i, f = el.dataset.f, d = +el.dataset.d, x = ACTIVE.ex[i], j = x.sets.findIndex(s => !s.done); if (j < 0) return;
+    const i = +el.dataset.i, f = el.dataset.f, d = +el.dataset.d, x = ACTIVE.ex[i], j = nextWorkSet(x); if (j < 0) return;
     const s = x.sets[j], base = +(s[f] ?? (f === 'reps' ? s.tReps : f === 'sec' ? s.tSec : null) ?? 0);
     const step = f === 'kg' ? kgStep(x.exId, d < 0 ? base - 0.01 : base) : f === 'sec' ? 5 : 1;
     const v = Math.min(LIM[f], Math.max(0, Math.round((base + d * step) * 100) / 100));
-    x.sets.forEach((q, k) => { if (k >= j && !q.done) q[f] = v; });   // jak przy wpisywaniu: ta i kolejne niezrobione
+    x.sets.forEach((q, k) => { if (k >= j && !q.done && !isWarm(q)) q[f] = v; });   // jak przy wpisywaniu: ta i kolejne niezrobione (F2: bez rozgrzewek)
     saveActive(); renderWorkout();
   },
   startWork(el){
@@ -503,15 +508,17 @@ const ACT = {
     const T = ACTIVE.timer; if (!T || T.kind !== 'work') return;
     const s = ACTIVE.ex[T.i]?.sets[T.j];
     if (!s){ ACTIVE.timer = null; saveActive(); renderWorkout(); return; }   // serii już nie ma (usunięta, zamieniona): zdejmij pasek
-    s.sec = Math.max(1, Math.round((Date.now() - (T.endsAt - T.total * 1000)) / 1000)); s.done = true;
-    T.fired = true; afterSetDone(T.i); saveActive(); renderWorkout();
+    const now = Date.now(); T.fired = true; s.done = true;
+    if (now >= T.endsAt + WORK_GRACE_MS){ s.sec = T.total; afterSetDone(T.i, T.endsAt); }   // okno po celu minęło, zanim tick zdążył (np. wstrzymana karta): jak samoczynny koniec
+    else { s.sec = Math.min(LIM.sec, Math.max(1, Math.round((now - (T.endsAt - T.total * 1000)) / 1000))); afterSetDone(T.i); }   // F3: faktyczny czas, także dłuższy niż cel
+    saveActive(); renderWorkout();
   },
   // „Ustaw” z podpowiedzi: ciężary seria po serii (data-kg = lista dla kolejnych serii; puste = serii nie ruszamy)
   wProg(el){ const x = ACTIVE.ex[+el.dataset.i], list = el.dataset.kg.split(',').map(v => v === '' ? null : +v), set = [];
-    x.sets.forEach((s, j) => { if (!s.done && list[j] != null){ s.kg = list[j]; set.push(list[j]); } }); saveActive(); renderWorkout(); if (!set.length) return;
+    x.sets.forEach((s, j) => { if (!s.done && !isWarm(s) && list[j] != null){ s.kg = list[j]; set.push(list[j]); } }); saveActive(); renderWorkout(); if (!set.length) return;
     toast(set.every(v => v === set[0]) ? 'Ustawiono ' + fmtN(set[0]) + ' kg w pozostałych seriach.' : 'Ustawiono ' + set.map(v => fmtN(v)).join(' / ') + ' kg w pozostałych seriach.'); },
   wNoteOpen(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.wnote == null) x.wnote = ''; ui.wNote = x.key; ui.wMenu = null; saveActive(); renderWorkout(); const ta = $(`#wex-${x.key} .wnote`); if (ta) ta.focus(); },
-  wAddSet(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = x.sets[x.sets.length - 1] || {}; x.sets.push({tReps:l.tReps ?? null, ...(l.tBase != null ? {tBase:l.tBase} : {}), tKg:l.tKg ?? null, tSec:l.tSec ?? null, reps:l.reps ?? null, kg:l.kg ?? null, sec:l.sec ?? null, done:false}); saveActive(); renderWorkout(); },
+  wAddSet(el){ const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length >= MAX_SETS){ toast(`Maksymalnie ${MAX_SETS} serii w ćwiczeniu.`); return; } const l = workSets(x.sets).pop() || x.sets[x.sets.length - 1] || {}; x.sets.push({tReps:l.tReps ?? null, ...(l.tBase != null ? {tBase:l.tBase} : {}), tKg:l.tKg ?? null, tSec:l.tSec ?? null, reps:l.reps ?? null, kg:l.kg ?? null, sec:l.sec ?? null, done:false}); saveActive(); renderWorkout(); },
   wDelSet(el){
     const x = ACTIVE.ex[+el.dataset.i]; if (x.sets.length <= 1) return; let k = -1; for (let n = x.sets.length - 1; n >= 0; n--) if (!x.sets[n].done){ k = n; break; }
     const at = k < 0 ? x.sets.length - 1 : k, T = ACTIVE.timer;
@@ -551,13 +558,13 @@ const ACT = {
       const T = ACTIVE.timer; if (T && T.kind === 'work' && ACTIVE.ex[T.i] === x) ACTIVE.timer = null;   // odliczanie serii starego ćwiczenia nie może odhaczyć serii zamiennika
       x.exId = id; x.mode = t ? 'time' : 'reps'; x.wnote = x.wnote || null; delete x.fromPlan;
       const last = cardPick(x)(lastFor(id));
-      x.sets.forEach((q, j) => { if (q.done) return; q.kg = last && last.sets[j] ? last.sets[j].kg ?? null : null; if (t){ q.sec = q.sec ?? q.tSec ?? 30; } else { q.reps = q.reps ?? q.tReps ?? 10; } });
-      saveActive(); sheets.pop(); renderSheet(); renderWorkout();
+      x.sets.forEach((q, j) => { if (q.done) return; const wj = workCount(x.sets.slice(0, j)); q.kg = last && !isWarm(q) && last.sets[wj] ? last.sets[wj].kg ?? null : null; if (t){ q.sec = q.sec ?? q.tSec ?? 30; } else { q.reps = q.reps ?? q.tReps ?? 10; } });
+      saveActive(); popSheet(); renderSheet(); renderWorkout();
     } else {
       const p = planById(s.plan), it = p && p.items.find(q => q.id === s.item); if (!it) return;
       if (it.exId !== id) delete it.kgAt;   // ręcznie wpisany ciężar dotyczył poprzedniego ćwiczenia
-      it.exId = id; if ((it.mode === 'time') !== t){ it.mode = t ? 'time' : 'reps'; it.sets = it.sets.map(q => t ? {sec:30, kg:null} : {reps:10, kg:null}); }
-      sheets.pop(); renderSheet(); commit();
+      it.exId = id; if ((it.mode === 'time') !== t){ it.mode = t ? 'time' : 'reps'; it.sets = it.sets.map(q => t ? {sec:30, kg:null, ...warmFlag(q)} : {reps:10, kg:null, ...warmFlag(q)}); }
+      popSheet(); renderSheet(); commit();
     }
     toast('Zamieniono na: ' + e.name);
   },
@@ -616,12 +623,13 @@ const BIND = {
   pset(t){ const {it} = itemRef(t); if (!it) return; const si = +t.dataset.i, f = t.dataset.f, v = limitInput(t);
     // B4: tylko ręczne wpisanie w edytorze planu ustawia cel bazowy powtórzeń (do podpowiedzi) i kgAt (od kiedy ciężar z planu wygrywa z ostatnim treningiem)
     const put = (k, w) => { const q = it.sets[k]; q[f] = w; if (f === 'reps'){ if (w == null) delete q.bReps; else q.bReps = w; } };
-    put(si, v); if (f === 'kg') it.kgAt = Date.now();
-    fillDown(it.sets.length, si, f, v, put, k => document.getElementById(`ps-${it.id}-${k}-${f}`)); persist();
+    // F2: rozgrzewka nie przenosi wartości na kolejne serie, nie przyjmuje ich od serii roboczych i nie ustawia kgAt (dotyczy ciężarów serii roboczych)
+    const warm = isWarm(it.sets[si]); put(si, v); if (f === 'kg' && !warm) it.kgAt = Date.now();
+    if (!warm) fillDown(it.sets.length, si, f, v, put, k => document.getElementById(`ps-${it.id}-${k}-${f}`), k => !isWarm(it.sets[k])); persist();
     const m = $(`.item-h[data-item="${CSS.escape(String(it.id))}"] .meta`); if (m){ const {p} = itemRef(t); m.textContent = setsSummary(it, !!ssPos(p.items, p.items.indexOf(it))); } },
   note(t){ const {it} = itemRef(t); if (it){ it.note = t.value; persist(); } },
   sedSet(t){ const e = topSheet()?.edit?.ex[+t.dataset.i], j = +t.dataset.j, f = t.dataset.f; if (!e || !e.sets[j]) return; const v = limitInput(t); e.sets[j][f] = v;
-    fillDown(e.sets.length, j, f, v, (k, w) => { e.sets[k][f] = w; }, k => document.querySelector(`input[data-bind="sedSet"][data-i="${t.dataset.i}"][data-j="${k}"][data-f="${f}"]`)); },
+    if (!isWarm(e.sets[j])) fillDown(e.sets.length, j, f, v, (k, w) => { e.sets[k][f] = w; }, k => document.querySelector(`input[data-bind="sedSet"][data-i="${t.dataset.i}"][data-j="${k}"][data-f="${f}"]`), k => !isWarm(e.sets[k])); },
   sedNote(t){ const e = topSheet()?.edit?.ex[+t.dataset.i]; if (e) e.note = t.value.trim(); },
   sedMeta(t){ const d = topSheet()?.edit; if (!d) return;
     if (t.dataset.f === 'date'){ const v = new Date(t.value); if (!isNaN(v)) d.date = v.toISOString(); }
@@ -632,9 +640,9 @@ const BIND = {
     // ciężar / powtórzenia / sekundy od razu we WSZYSTKICH kolejnych, jeszcze niezrobionych seriach (zmiana w serii 1 → zmienia się wszystko niżej;
     // zmiana w serii 2 nie rusza serii 1). Odhaczone serie zostają, jak były, także gdy zmieniasz serię już odhaczoną.
     s[f] = limitInput(t); saveActive();
-    fillDown(x.sets.length, j, f, s[f], (k, w) => { x.sets[k][f] = w; }, k => $(`#w-${x.key}-${k}-${f}`), k => !x.sets[k].done); saveActive();
+    if (!isWarm(s)) fillDown(x.sets.length, j, f, s[f], (k, w) => { x.sets[k][f] = w; }, k => $(`#w-${x.key}-${k}-${f}`), k => !x.sets[k].done && !isWarm(x.sets[k])); saveActive();   // F2: rozgrzewka nie przenosi wartości na kolejne serie ani ich nie przyjmuje
     // pasek „Szybka zmiana” pokazuje najbliższą niezrobioną serię: odśwież liczbę na bieżąco
-    const nj = x.sets.findIndex(q => !q.done), qb = $(`#wex-${x.key} .qstep [data-qf="${f}"]`);
+    const nj = nextWorkSet(x), qb = $(`#wex-${x.key} .qstep [data-qf="${f}"]`);
     if (qb && nj >= 0){ const v = x.sets[nj][f] ?? (f === 'reps' ? x.sets[nj].tReps : f === 'sec' ? x.sets[nj].tSec : null); qb.textContent = v != null ? (f === 'kg' ? fmtN(v) : v) : '–'; }
     if (f === 'kg'){ const p = $(`[data-plates="${i}"]`); if (p) p.outerHTML = platesHTML(i); } },
   progEx(t){ ui.progEx = t.value; render(); },
@@ -695,6 +703,14 @@ document.addEventListener('click', e => {
 const onBind = e => { const t = e.target; if (t.dataset && t.dataset.bind && BIND[t.dataset.bind]){ if (e.type === 'change' && t.type !== 'checkbox' && t.tagName !== 'SELECT') return; if (e.type === 'input' && (t.type === 'checkbox' || t.tagName === 'SELECT')) return; if (!wResolve(t)) return; BIND[t.dataset.bind](t, e); } };
 document.addEventListener('input', onBind);
 document.addEventListener('change', onBind);
+// plik kopii wybrany w Ustawieniach: czytamy go i przechodzimy do zwykłego potwierdzenia przywracania
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t || t.id !== 'impfile' || !t.files || !t.files[0]) return;
+  const f = t.files[0]; t.value = '';
+  if (f.size > 100e6){ toast('Ten plik jest za duży na kopię danych.'); return; }
+  let text = ''; try { text = await f.text(); } catch { toast('Nie udało się odczytać pliku.'); return; }
+  importFrom(text);
+});
 // pola liczbowe (serie w treningu i w planie): po stuknięciu puste, stara wartość jako szara podpowiedź.
 // iPhone stawia kursor za liczbą, więc cyfry się doklejały. Wyjście bez żadnego naciśnięcia klawisza = wraca stara wartość, bez zdarzenia
 // input (nic się nie zmienia, także w kolejnych seriach). Skasowanie (był klawisz, pole puste) zostawia puste pole = brak ciężaru / powtórzeń.

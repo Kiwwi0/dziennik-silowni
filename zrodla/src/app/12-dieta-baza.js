@@ -192,7 +192,7 @@ async function fixSend(ean, kind, p){   // → {st:'sent'|'err'}
 }
 function fixToast(res){
   if (!res.length) return;
-  toast(res.some(r => r.st === 'err') ? 'Nie udało się zgłosić poprawki. Spróbuj później.' : 'Zgłoszono – poprawka czeka na sprawdzenie.');
+  (res.some(r => r.st === 'err') ? toastErr : toast)(res.some(r => r.st === 'err') ? 'Nie udało się zgłosić poprawki. Spróbuj później.' : 'Zgłoszono – poprawka czeka na sprawdzenie.');
 }
 async function fixReport(ean, p, kinds){
   const res = []; for (const k of kinds) res.push(await fixSend(ean, k, p));
@@ -404,7 +404,7 @@ async function packTopUp(ean){
 // kolejność: Moje produkty (pole ean) → wspólna baza → Open Food Facts → ręczne wpisanie
 async function scanResolve(s, ean){
   const meal = s.meal, day = s.day, alive = () => topSheet() === s;
-  const go = fn => { if (alive()){ sheets.pop(); fn(); const t = topSheet(); if (t) t.viaScan = true; } };   // zamknij skaner, otwórz następny arkusz
+  const go = fn => { if (alive()){ popSheet(); fn(); const t = topSheet(); if (t) t.viaScan = true; } };   // zamknij skaner, otwórz następny arkusz
   const m = DIET.mine.find(p => p.ean === ean || p.id === ean);
   if (m) return go(() => openDietQty({meal, pid:m.id, day}));
   const store = storeEan(ean);   // kod sklepowy: bez wspólnej bazy
