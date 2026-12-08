@@ -47,6 +47,9 @@ SZKIELET = ('<!doctype html><html lang="pl"><head><meta charset="utf-8">'
 # Znane błędy aplikacji: (nazwa kroku, kod kontroli) → "numer: opis". Kody: krok, pageerror, przewijanie, napis, firebase.
 ZNANE_BLEDY = {}
 
+# Do pracy nad jednym krokiem: DYMNY_TYLKO="D8,Dieta" uruchamia tylko kroki, w których nazwie jest któryś z tych napisów (w Actions nieustawione = wszystkie).
+TYLKO = [x for x in os.environ.get('DYMNY_TYLKO', '').split(',') if x]
+
 
 # Sztuczny Firebase dla kroków „zapis: …”: dokument stanu, treningi, zapis scalający (mergeFields + deleteField), transakcja, nasłuchy.
 # Nic nie wychodzi do sieci. Prawdziwej bazy (SDK, pamięć podręczna, tryb samolotowy) ten test NIE sprawdza.
@@ -226,6 +229,8 @@ class Przebieg:
 
     def krok(self, nazwa, fn, zrzut=None):
         """Wykonuje krok, potem strażników. Pierwsze naruszenie niezgłoszone jako znane błąd przerywa konfigurację."""
+        if TYLKO and not any(x in nazwa for x in TYLKO):
+            return
         t = time.time()
         naruszenia = []
         try:
@@ -269,7 +274,7 @@ def scenariusz_web(r):
     def start():
         page.goto(BASE + '/', wait_until='load')
         expect(page.locator('body')).to_contain_text('Wybierz swoje konto')
-        expect(page.locator('body')).to_contain_text('Nie udało się połączyć z bazą')
+        expect(page.locator('body')).to_contain_text('Nie udało się wczytać kont')
         assert any('firebase-app.js' in u for u in r.firebase), 'web/index.html nie próbował wczytać Firebase (zła strona w teście?)'
     r.krok('web/: start strony (wybór konta, Firebase odcięty)', start, 'web-start')
 
@@ -1866,6 +1871,42 @@ def scenariusz(r):
         assert b4 == ['i1', 1794000000000, 8], f'import kopii: kgAt i cel bazowy (B4) mają przejść bez utraty: {b4}'
     r.krok('kopia zapasowa: eksport i import jak przed zmianą (porównanie z main)', kopia_przed_i_po, 'kopia-po-imporcie')
 
+    # ---- D7 (E1-15, E7-03): kopia do pliku i eksport CSV w Ustawieniach ----
+    def kopia_plik_csv():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        stan = json.loads((REPO / 'testy' / 'zapis' / 'kopia_stan.json').read_text(encoding='utf-8'))
+        page.evaluate('(fx) => { S = normalize(fx.state); SESS = sortSess(fx.sessions); render(); }', stan)
+        r.klik('[data-act="openSettings"]')
+        expect(page.get_by_role('button', name='Przygotuj kopię')).to_be_visible()
+        r.klik('[data-act="exportPrep"]')
+        page.wait_for_function("document.querySelector('#exp') && document.querySelector('#exp').value.length > 10")
+        for przycisk in ('Zapisz kopię do pliku', 'Kopiuj tekst', 'Treningi (CSV)', 'Dieta (CSV)'):
+            expect(page.get_by_role('button', name=przycisk)).to_be_visible()
+        with page.expect_download() as dl:
+            r.klik('[data-act="exportFile"][data-what="treningi"]')
+        assert dl.value.suggested_filename.endswith('.csv'), 'eksport treningów do CSV'
+        with page.expect_download() as dl:
+            r.klik('[data-act="exportFile"][data-what="kopia"]')
+        assert dl.value.suggested_filename.endswith('.json'), 'kopia do pliku'
+        expect(page.locator('#bk-box')).to_contain_text('Ostatnia kopia do pliku')
+        page.locator('#sheet').evaluate('(el) => { el.scrollTop = el.scrollHeight; }')
+        expect(page.get_by_role('button', name='Wybierz plik kopii')).to_be_visible()
+    r.krok('kopia zapasowa: zapis do pliku, eksport CSV i wybór pliku w Ustawieniach (D7)', kopia_plik_csv, 'kopia-plik-csv')
+
+    # ---- D7 (E6-05): pełna pamięć przeglądarki – jeden komunikat, aplikacja działa dalej ----
+    def pamiec_pelna():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        page.evaluate("() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = function(){ throw new DOMException('pełna', 'QuotaExceededError'); }; }")
+        page.evaluate("() => { saveSession({id:'pelna1', date:new Date().toISOString(), dur:60, planName:'P', dayName:'P', ex:[]}); render(); }")
+        expect(page.locator('#toast')).to_contain_text('Pamięć tej przeglądarki jest pełna')
+        assert page.evaluate("() => SESS.length") == 1, 'trening zostaje w pamięci aplikacji mimo pełnej pamięci przeglądarki'
+        r.klik('[data-act="openSettings"]')
+        expect(page.get_by_role('button', name='Przygotuj kopię')).to_be_visible()
+        page.evaluate("() => { Storage.prototype.setItem = window.__setItem; }")
+    r.krok('pamięć przeglądarki pełna: komunikat, aplikacja działa dalej (D7, E6-05)', pamiec_pelna, 'pamiec-pelna')
+
     # ---- B5 (E5-12): ekran główny pokazuje plan na dziś ----
     def b5_ustaw(nazwy, sesje, aktywny=False):
         """Czysta strona, plany o podanych nazwach (id = P0, P1, …), SESS z listy planId (od najnowszego); None = trening bez planu."""
@@ -2211,6 +2252,207 @@ def scenariusz(r):
         historia.evaluate("el => el.scrollIntoView({block:'start'})")
     r.krok('D5: karta ćwiczenia z historią (miniatura filmu, rekord, 5 treningów, mały wykres)', d5_karta, 'd5-karta-historia')
 
+    # ---- D8: „wstecz” i zamykanie arkuszy (E5-04, E6-09c) ----
+    def cicho():   # kolejka historii (hQ) opróżniona, nic nie czeka na history.go()
+        page.wait_for_timeout(60)
+        page.wait_for_function('() => !hPend && !hQ.length && !hQd')
+
+    def wstecz():
+        page.evaluate('() => history.back()'); cicho()
+
+    typy = lambda: page.evaluate('() => sheets.map(s => s.type)')
+
+    def d8_wstecz_arkusze():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)   # świeża karta: za nią nie ma nic, gest „wstecz” nie ma prawa wyjść ze strony
+        page.evaluate('() => { window.__zywa = 1; }')
+        adres = page.evaluate('() => location.href'); n0 = page.evaluate('() => history.length')
+        r.klik('[data-act="openSettings"]'); cicho()
+        assert typy() == ['settings'] and page.evaluate('() => history.state && history.state.n') == 1, 'otwarcie arkusza nie dodało wpisu historii'   # długość historii bywa obcięta (limit 50 wpisów), więc patrzymy na stan wpisu
+        wstecz(); ukryte('#sheet-wrap')
+        assert page.evaluate('() => [window.__zywa, location.href]') == [1, adres], 'gest „wstecz” wyszedł ze strony'
+        page.evaluate("() => { openSheet({type:'settings'}); openSheet({type:'ex', id:'Barbell_Squat'}); }"); cicho()
+        wstecz(); assert typy() == ['settings'], f'przy dwóch arkuszach zamknął się nie górny: {typy()}'
+        wstecz(); ukryte('#sheet-wrap')
+        assert page.evaluate('() => [window.__zywa, location.href]') == [1, adres]
+        # zamknięcie przyciskiem usuwa wpis: stan historii wraca do wyjściowego, „Naprzód” nie otwiera już nic
+        r.klik('[data-act="openSettings"]'); cicho(); r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap'); cicho()
+        assert page.evaluate('() => history.state') is None, 'po zamknięciu przyciskiem zostaje wpis nakładki'
+        page.evaluate('() => history.forward()'); cicho(); assert typy() == [] and page.evaluate('() => history.state') is None, '„Naprzód” po zamknięciu coś otworzył'
+        # Esc, tło i „Gotowe” też sprzątają wpis
+        for jak in ('esc', 'tlo'):
+            r.klik('[data-act="openSettings"]'); cicho()
+            if jak == 'esc': page.keyboard.press('Escape')
+            else: page.evaluate("() => document.querySelector('#sheet-wrap .scrim').click()")
+            ukryte('#sheet-wrap'); cicho(); assert page.evaluate('() => history.state') is None, f'po zamknięciu ({jak}) zostaje wpis'
+    r.krok('D8 (E5-04): „wstecz” zamyka arkusz (górny z dwóch), nie wychodzi ze strony; zamknięcie przyciskiem, Esc i tłem usuwa wpis', d8_wstecz_arkusze)
+
+    def d8_wstecz_zakladki():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        n0 = page.evaluate('() => history.length')
+        zakladka('plany'); cicho()
+        for _ in range(10):
+            r.klik('[data-act="openSettings"]'); cicho(); r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap'); cicho()
+        assert page.evaluate('() => history.length') <= n0 + 2, 'wpisy po 10 otwarciach i zamknięciach się namnażają'
+        wstecz()
+        expect(page.locator('#tabbar a[href="#trening"]')).to_have_attribute('aria-current', 'page')   # jeden krok = jedna zakładka, bez pustych kroków
+        assert page.evaluate('() => [location.hash, history.state]') == ['', None] or page.evaluate('() => location.hash') in ('', '#trening')
+    r.krok('D8 (E5-04): 10 × otwórz i zamknij arkusz przyciskiem, potem „wstecz” = jedna zmiana zakładki', d8_wstecz_zakladki)
+
+    def d8_wstecz_trening():
+        nowy_trening([{'sets': [(10, 20), (10, 20)]}])
+        cicho(); assert page.evaluate('() => ui.showWorkout && history.length') >= 2
+        wstecz(); ukryte('#workout')
+        assert page.evaluate('() => !!ACTIVE && !ui.showWorkout'), 'wstecz odrzucił trening zamiast go zwinąć'
+        expect(page.locator('[data-act="openWorkout"]').first).to_be_visible()
+        r.klik('[data-act="openWorkout"]'); expect(page.locator('#workout .wex').first).to_be_visible(); cicho()
+        page.evaluate("() => openSheet({type:'ex', id:'Barbell_Squat'})"); cicho()
+        wstecz(); assert typy() == [] and page.evaluate('() => ui.showWorkout'), 'wstecz przy arkuszu nad treningiem ma zamknąć tylko arkusz'
+        wstecz(); assert page.evaluate('() => !!ACTIVE && !ui.showWorkout')
+        # po odświeżeniu trening wraca otwarty; „wstecz” znów go zwija, a nie wychodzi ze strony
+        r.klik('[data-act="openWorkout"]'); cicho()
+        page.reload(wait_until='load'); expect(page.locator('#workout .wex').first).to_be_visible(); cicho()
+        page.evaluate('() => { window.__zywa = 1; }'); wstecz()
+        assert page.evaluate('() => [window.__zywa, !!ACTIVE, ui.showWorkout]') == [1, True, False], 'po odświeżeniu „wstecz” nie zwinął treningu'
+        # koniec treningu przy otwartym arkuszu zakończenia zamyka oba wpisy
+        r.klik('[data-act="openWorkout"]'); cicho(); page.evaluate("() => { openSheet({type:'finish', upd:false}); }"); cicho()
+        page.evaluate('() => endWorkout()'); cicho()
+        assert page.evaluate('() => [HD, !!(history.state && history.state.dz === HTOKEN)]') == [0, False], 'po zakończeniu treningu zostały wpisy nakładek'   # wpis z przed odświeżenia ma inny żeton: to zwykły wpis
+    r.krok('D8 (E5-04): „wstecz” zwija trening (zostaje w toku), zamyka arkusz nad nim, działa po odświeżeniu; koniec treningu sprząta wpisy', d8_wstecz_trening)
+
+    def d8_kalkulator():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        zakladka('dieta')
+        dane = "{sex:'m', by:'2000', h:'180', pal:'1.55', goal:'utr', kg:'80'}"
+        def otworz():
+            page.evaluate("() => { DIET.prof = null; ACT.dietCalc(); topSheet().f = %s; }" % dane); cicho()
+            assert typy()[-1] == 'dietCalc'
+        def sprawdz(jak):
+            prof = page.evaluate('() => DIET.prof')
+            assert prof and prof.get('by') == 2000 and prof.get('h') == 180, f'profil kalkulatora niezapisany po zamknięciu ({jak}): {prof}'
+        for jak in ('X', 'tło', 'Esc', 'Anuluj', 'wstecz', 'clearSheets', 'pod innym arkuszem'):
+            if jak == 'pod innym arkuszem':
+                page.evaluate("() => { DIET.prof = null; openSheet({type:'dietGoals', tab:'n', f:{k:'', b:'', w:'', t:''}, fT:{k:'', b:'', w:'', t:''}}); ACT.dietCalc(); topSheet().f = %s; }" % dane); cicho()
+            else:
+                otworz()
+            if jak == 'X': r.klik('#sheet .sheet-h [data-act="closeSheet"]')
+            elif jak == 'tło': page.evaluate("() => document.querySelector('#sheet-wrap .scrim').click()")
+            elif jak == 'Esc': page.keyboard.press('Escape')
+            elif jak == 'Anuluj': r.klik('#sheet .dc-f [data-act="closeSheet"]')
+            elif jak == 'wstecz': wstecz()
+            else: page.evaluate('() => { clearSheets(); renderSheet(); }')
+            cicho(); sprawdz(jak)
+            page.evaluate('() => { clearSheets(); renderSheet(); }'); cicho()
+    r.krok('D8 (E6-09c): kalkulator diety zapisuje profil po zamknięciu każdym sposobem', d8_kalkulator)
+
+    # ---- D8: fokus (E6-07, E5-07) ----
+    def d8_fokus_render():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        zakladka('cwiczenia')
+        pole = page.locator('#exq'); pole.fill('wios'); pole.focus()
+        page.evaluate("() => { const e = document.getElementById('exq'); e.setSelectionRange(1, 3); }")
+        stan = lambda: page.evaluate("() => { const e = document.activeElement; return [e.id, e.selectionStart, e.selectionEnd, e.value]; }")
+        assert stan() == ['exq', 1, 3, 'wios']
+        page.evaluate("() => { document.getElementById('exq').dataset.stare = '1'; render(); }")
+        assert page.evaluate("() => document.getElementById('exq').dataset.stare") is None, 'render() nie przerysował pola – test nic nie sprawdza'
+        assert stan() == ['exq', 1, 3, 'wios'], f'po render() fokus albo kursor zginęły: {stan()}'
+        # pole bez id (po atrybutach): nazwa ćwiczenia w edytorze planu
+        zakladka('plany'); page.evaluate("() => { S.plans = [{id:'P8', name:'Plan osiem', items:[]}]; ui.planId = 'P8'; render(); }")
+        nazwa = page.locator('#pn-P8'); nazwa.focus(); page.evaluate("() => document.getElementById('pn-P8').setSelectionRange(2, 2)")
+        page.evaluate("() => render()")
+        assert page.evaluate("() => [document.activeElement.id, document.activeElement.selectionStart]") == ['pn-P8', 2]
+        # render() bez pola w fokusie nie kradnie fokusu
+        page.evaluate("() => { document.activeElement.blur(); render(); }")
+        assert page.evaluate("() => document.activeElement.tagName") == 'BODY'
+        # przy otwartym arkuszu render() pod spodem nie oddaje fokusu polu w widoku (zabrałby go z arkusza)
+        zakladka('cwiczenia'); page.locator('#exq').focus()
+        page.evaluate("() => { openSheet({type:'settings'}); render(); }")
+        assert page.evaluate("() => document.activeElement.id") != 'exq', 'render() oddał fokus polu pod arkuszem'
+        page.evaluate('() => { clearSheets(); renderSheet(); }')
+    r.krok('D8 (E6-07): render() przy fokusie w polu zostawia fokus i kursor', d8_fokus_render)
+
+    def d8_lista_kont():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        page.evaluate("""() => { FB.collection = () => 0; FB.db = {}; FB.onSnapshot = (ref, cb) => { window.__fcb = cb; return () => {}; }; watchFolders();
+          FOLDER = {id:'a', name:'Ala'}; window.__dok = (n) => ({docs:[{id:'a', data:() => ({name:n, pin:true})}, {id:'b', data:() => ({name:'Bob', pin:true})}], metadata:{fromCache:false, hasPendingWrites:false}}); }""")
+        zakladka('cwiczenia'); page.locator('#exq').fill('x'); page.locator('#exq').focus()
+        page.evaluate("() => { document.getElementById('exq').dataset.stare = '1'; __fcb(__dok('Ala')); }")   # lista kont zmieniła się u kogoś innego
+        assert page.evaluate("() => document.getElementById('exq').dataset.stare") == '1', 'nasłuch listy kont przerysował widok po wejściu na konto'
+        assert page.evaluate("() => document.activeElement.id") == 'exq'
+        page.evaluate("() => { document.getElementById('exq').dataset.stare = '1'; __fcb(__dok('Ala Nowa')); }")   # zmiana nazwy własnego konta: pasek aplikacji ma ją pokazać, więc widok się rysuje
+        assert page.evaluate("() => [FOLDER.name, document.getElementById('exq').dataset.stare]") == ['Ala Nowa', None]
+        page.evaluate("() => { FOLDER = null; document.getElementById('exq').dataset.stare = '1'; __fcb(__dok('Ala Nowa')); }")   # bez konta (wybór konta) lista jest widoczna: jej zmiana rysuje widok
+        assert page.evaluate("() => document.getElementById('exq').dataset.stare") is None, 'bez konta zmiana listy nie odświeża widoku'
+    r.krok('D8 (E6-07): zmiana listy kont po wejściu na konto nie przerysowuje widoku', d8_lista_kont)
+
+    def d8_pin_fokus():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        akt = lambda: page.evaluate('() => document.activeElement.id')
+        # fokus ustawiony od razu (w tym samym wywołaniu co otwarcie okna), bez opóźnienia – tylko tak iPhone otwiera klawiaturę
+        assert page.evaluate("() => { FOLDER = {id:'f1', name:'Test'}; ACT.pinChange(); return document.activeElement.id; }") == 'pin0', 'zmiana PIN-u: pole bez fokusu od razu'
+        assert page.evaluate("() => { clearSheets(); renderSheet(); ACT.pinSetOwn(); return document.activeElement.id; }") == 'pin1', 'ustawienie PIN-u: pole bez fokusu od razu'
+        assert page.evaluate("() => { clearSheets(); renderSheet(); FOLDERS = [{id:'f2', name:'Dwa', pin:true}]; askPin({id:'f2', name:'Dwa'}); return document.activeElement.id; }") == 'pin1', 'PIN przy wejściu: pole bez fokusu od razu'
+        assert page.evaluate("() => { clearSheets(); renderSheet(); openShareImport(''); return document.activeElement.id; }") == 'shcode', 'kod planu: pole bez fokusu od razu'
+        page.evaluate('() => { clearSheets(); renderSheet(); }')
+    r.krok('D8 (E5-07): pola PIN-u i kodu planu dostają fokus od razu', d8_pin_fokus)
+
+    def d8_wejscie_na_konto():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        # wejście na konto z listy: baza odpowiada z opóźnieniem, a pole PIN-u ma fokus już w obsłudze stuknięcia
+        page.evaluate("""() => { window.__wej = {gen:null, wolanie:0, otwarte:[]};
+          FOLDERS = [{id:'f2', name:'Dwa', pin:true, gen:1}]; FB.uid = 'u1'; FB.db = {}; FB.doc = () => 0;
+          FB.getDoc = () => { __wej.wolanie++; return new Promise(res => setTimeout(() => res({exists:() => __wej.gen !== null, data:() => ({gen:__wej.gen})}), 500)); };
+          window.openFolder = f => { __wej.otwarte.push(f.id); }; }""")
+        assert page.evaluate("() => { ACT.folderOpen({dataset:{id:'f2'}}); return [document.activeElement.id, topSheet().type]; }") == ['pin1', 'pin'], 'pole PIN-u bez fokusu w obsłudze stuknięcia (przed odpowiedzią bazy)'
+        page.wait_for_timeout(800)
+        assert page.evaluate('() => [__wej.wolanie, __wej.otwarte, topSheet() && topSheet().type]') == [1, [], 'pin'], 'brak dostępu: okno PIN-u ma zostać'
+        # PIN zmieniony na innym urządzeniu: to samo okno dostaje napis o zmianie
+        page.evaluate("() => { __wej.gen = 0; ACT.folderOpen({dataset:{id:'f2'}}); }"); page.wait_for_timeout(800)
+        assert page.evaluate('() => topSheet().changed === true') and 'zmieniony na innym urządzeniu' in page.locator('#sheet').inner_text()
+        # dostęp już jest (ta sama generacja): okno się zamyka, konto się otwiera
+        page.evaluate("() => { __wej.gen = 1; ACT.folderOpen({dataset:{id:'f2'}}); }"); page.wait_for_timeout(800)
+        assert page.evaluate('() => [__wej.otwarte, sheets.length]') == [['f2'], 0], 'po odpowiedzi „jest dostęp” okno PIN-u ma zniknąć, a konto się otworzyć'
+        # zamknięte okno w czasie oczekiwania: odpowiedź niczego nie otwiera
+        page.evaluate("() => { __wej.otwarte = []; LS.del(accKey('f2')); ACT.folderOpen({dataset:{id:'f2'}}); clearSheets(); renderSheet(); }"); page.wait_for_timeout(800)
+        assert page.evaluate('() => [__wej.otwarte, sheets.length]') == [[], 0]
+    r.krok('D8 (E5-07): wejście na konto – okno PIN-u od razu z fokusem, po odpowiedzi bazy tylko dopasowane', d8_wejscie_na_konto)
+
+    # ---- D8: komunikaty (E5-11) ----
+    def d8_komunikaty():
+        nowy_trening([{'sets': [(10, 20)]}], start=False)
+        czasy = page.evaluate("() => [toastMs('Zapisano.'), toastMs('x'.repeat(60)), toastMs('x'.repeat(200))]")
+        assert czasy[0] == 2600 and 2600 < czasy[1] < czasy[2] <= 8000, f'czas komunikatu ma zależeć od długości: {czasy}'
+        # błąd zapisu: nie znika po 2,6 s ani po 7 s, dopóki go nie stuknąć; stuknięcie go zamyka
+        page.evaluate("() => toastErr('Nie udało się zapisać zmian na koncie. Spróbuję ponownie.')")
+        page.wait_for_timeout(2900)
+        expect(page.locator('#toast.show.err')).to_have_count(1)
+        pole = page.locator('#toast').bounding_box(); assert pole['height'] >= 44, f'komunikat błędu za niski do stuknięcia: {pole}'
+        assert page.evaluate("() => document.getElementById('toast').getAttribute('role')") == 'alert'
+        # zwykły komunikat nie zasłania widocznego błędu: czeka i pokazuje się po jego zamknięciu
+        page.evaluate("() => toast('Zapisano.')")
+        expect(page.locator('#toast.err')).to_contain_text('Nie udało się zapisać')
+        page.evaluate("() => { window.__ev = []; for (const n of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) document.addEventListener(n, e => window.__ev.push([n, e.target && (e.target.id || e.target.tagName), e.defaultPrevented, typeof SW !== 'undefined' ? !!SW.eat : null, typeof SW !== 'undefined' ? !!SW.open : null]), true); const o = ACT.toastClose; ACT.toastClose = (...a) => { window.__ev.push(['ACT.toastClose']); return o(...a); }; }")
+        r.klik('#toast')
+        try: expect(page.locator('#toast.show')).to_contain_text('Zapisano.', timeout=3000)
+        except AssertionError as e:
+            diag = page.evaluate("() => { const t = document.getElementById('toast'), b = t.getBoundingClientRect(), el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return JSON.stringify({cls:t.className, txt:t.textContent, act:t.dataset.act || null, errOn:toastErrOn, q:!!toastQ, rect:[b.left, b.top, b.width, b.height], hit:el && (el.id || el.tagName + '.' + el.className)}); }")
+            ev = page.evaluate("() => window.__ev.map(x => x.join(':')).join(' ')")
+            raise AssertionError('toast po stuknięciu: zdarzenia=' + ev + ' stan=' + diag) from e
+        assert page.evaluate("() => [document.getElementById('toast').getAttribute('role'), document.getElementById('toast').classList.contains('err')]") == ['status', False], 'po błędzie role ma wrócić do status'
+        page.evaluate("() => toastErr('Błąd 2.')"); r.klik('#toast'); expect(page.locator('#toast.show')).to_have_count(0)
+        # kod techniczny tylko w Ustawieniach, w komunikacie jest słowo „konto”, bez „bazy” i „folderu”
+        page.evaluate("() => { dietWarned = false; dietListenErr({code:'unavailable'}); }")
+        tekst = page.locator('#toast').inner_text()
+        assert 'konto' in tekst or 'kontem' in tekst, tekst
+        assert not re.search(r'unavailable|kod|baz|folder', tekst, re.I), f'w komunikacie jest kod albo „baza”: {tekst}'
+        r.klik('#toast')
+        page.evaluate("() => { techErr('zapis planów', {code:'aborted'}); openSheet({type:'settings'}); }")
+        expect(page.locator('#sheet')).to_contain_text('aborted')
+        page.evaluate("() => { zFailed('x', true, {code:'deadline-exceeded'}); }")
+        assert page.evaluate("() => lastErr.code") == 'deadline-exceeded', 'zFailed nie zapisuje kodu błędu'
+        page.evaluate("() => { clearTimeout(zRetryT); sheets.length = 0; clearSheets(); renderSheet(); openSheet({type:'settings'}); }")
+        expect(page.locator('#sheet')).to_contain_text('deadline-exceeded')
+        page.evaluate('() => { clearSheets(); renderSheet(); }')
+    r.krok('D8 (E5-11): błąd zapisu zostaje do stuknięcia, czas komunikatu zależy od długości, kod techniczny tylko w Ustawieniach', d8_komunikaty)
     def d5_wlasne():
         page.evaluate('() => { sheets.length = 0; renderSheet(); ACT.customNew(); }')
         page.locator('#sheet #cf-name').fill('Maszyna testowa')
