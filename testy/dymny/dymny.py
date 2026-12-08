@@ -1089,7 +1089,7 @@ def scenariusz(r):
 
     def wyjdz(neutralny='#workout .srow.head span'):
         """Wyjście z pola: stuknięcie obok, a gdy pole nadal ma fokus (iOS/WebKit nie zdejmuje fokusu przy stuknięciu w tekst), blur jak przycisk „Gotowe”."""
-        r.klik(neutralny)
+        if neutralny != 'BLUR': r.klik(neutralny)   # 'BLUR' = bez stuknięcia: w WebKit po fokusie układ się przesuwa i stuknięcie w nagłówek trafiało w przycisk rozgrzewki (F2)
         page.evaluate("() => { const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); }")
 
     def stuknij_obok():
@@ -1150,12 +1150,10 @@ def scenariusz(r):
         zakladka('plany'); r.klik('[data-act="editPlan"]'); r.klik('[data-act="toggleItem"]')
         kg = lambda j: page.locator(f'#view input[data-bind="pset"][data-i="{j}"][data-f="kg"]')
         expect(kg(0)).to_have_value('10')
-        r.klik(kg(0)); expect(kg(0)).to_be_focused(); wyjdz('#view .prow.head span'); expect(kg(0)).to_have_value('10')
+        r.klik(kg(0)); expect(kg(0)).to_be_focused(); wyjdz('BLUR'); expect(kg(0)).to_have_value('10')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [10, 10, 10], 'plan: stuknięcie bez klawisza nie zmienia ciężaru'
-        page.evaluate("() => { window.__ps = []; if (!window.__psw){ window.__psw = 1; const fd = fillDown; window.fillDown = (n, j, f, v, put, inp, can) => { window.__ps.push(['fillDown', n, j, f, v === null ? 'null' : typeof v + ':' + v, [0, 1, 2].map(k => can ? can(k) : 'nocan').join()]); return fd(n, j, f, v, put, inp, can); }; const o = BIND.pset; window.__src = o.toString().replace(/\\s+/g, ' '); BIND.pset = (t, e) => { const pre = JSON.stringify(S.plans[0].items[0].sets.map(q => [q.kg, q.warm])) + String(isWarm(S.plans[0].items[0].sets[+t.dataset.i])) + String(window.fillDown === fillDown); window.__pre = pre; let r0; try { r0 = o(t, e); } catch (x) { window.__ps.push(['WYJATEK', String(x && x.message), String(x && x.stack).slice(0, 300)]); } window.__ps.push([t.dataset.i, t.dataset.f, t.value, e && e.type, JSON.stringify(S.plans[0].items[0].sets.map(s => s.kg))]); return r0; }; } }")
-        r.klik(kg(0)); page.keyboard.press('Backspace'); wyjdz('#view .prow.head span')
-        _kgp = page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)')
-        assert _kgp == [None, None, None] and kg(0).input_value() == '' and kg(2).input_value() == '', 'PL ' + str(_kgp) + ' ' + str(page.evaluate('() => window.__ps.length')) + ' pre=' + page.evaluate('() => window.__pre') + ' ' + page.evaluate('() => window.__src').replace(' ', '')[420:700]
+        r.klik(kg(0)); page.keyboard.press('Backspace'); wyjdz('BLUR')
+        assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [None, None, None] and kg(0).input_value() == '' and kg(2).input_value() == '', 'plan: skasowany ciężar ma zostać pusty i pójść w dół jak każda zmiana'
         # edycja zapisanego treningu
         page.evaluate("""() => { SESS = [{id:'sB1', date:new Date(Date.now() - 3600e3).toISOString(), dur:1800, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
           ex:[{exId:EX[0].id, name:EX[0].name, mode:'reps', sets:[{reps:8, kg:10}, {reps:8, kg:10}]}]}]; render(); }""")
@@ -1177,11 +1175,11 @@ def scenariusz(r):
         nowy_trening([{'sets': [(10, 60), (10, 70), (10, 80)]}], start=False)
         zakladka('plany'); r.klik('[data-act="editPlan"]'); r.klik('[data-act="toggleItem"]')
         pf = lambda j, f='kg': page.locator(f'#view input[data-bind="pset"][data-i="{j}"][data-f="{f}"]')
-        r.klik(pf(0)); page.keyboard.type('65'); wyjdz('#view .prow.head span')
+        r.klik(pf(0)); page.keyboard.type('65'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [65, 65, 65] and [pf(j).input_value() for j in range(3)] == ['65'] * 3, 'plan: zmiana w serii 1 zmienia wszystko niżej'
-        r.klik(pf(1)); page.keyboard.type('75'); wyjdz('#view .prow.head span')
+        r.klik(pf(1)); page.keyboard.type('75'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [65, 75, 75] and [pf(j).input_value() for j in range(3)] == ['65', '75', '75'], 'plan: zmiana w serii 2 nie rusza serii 1'
-        r.klik(pf(0, 'reps')); page.keyboard.type('12'); wyjdz('#view .prow.head span')
+        r.klik(pf(0, 'reps')); page.keyboard.type('12'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.reps)') == [12, 12, 12], 'plan: powtórzenia też idą w dół'
         page.evaluate("""() => { SESS = [{id:'sB1', date:new Date(Date.now() - 3600e3).toISOString(), dur:1800, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
           ex:[{exId:EX[0].id, name:EX[0].name, mode:'reps', sets:[{reps:8, kg:10}, {reps:8, kg:20}, {reps:8, kg:30}]}]}]; render(); }""")
