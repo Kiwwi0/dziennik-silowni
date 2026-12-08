@@ -77,12 +77,12 @@ przypadek('E3 sortSess · brzegowy: element null na liście nie wywala sortowani
 }""")
 
 # ---------- shareSanitize ----------
-przypadek('E3 shareSanitize · zwykły: kod planu z ćwiczeniem i własnym ćwiczeniem → liczby w granicach, nieznane pola wycięte, ssNext logiczne')(r"""() => {
+przypadek('E3 shareSanitize · zwykły: kod planu z ćwiczeniem i własnym ćwiczeniem → liczby w granicach, nieznane pola wycięte, ssNext ostatniej pozycji zdjęty (D6)')(r"""() => {
   const s = shareSanitize({from:'Ola', plan:{name:'Mój', items:[{exId:'Barbell_Squat', rest:99999, note:'n', ssNext:1, kgAt:123, evil:1,
     sets:[{reps:500, kg:-3, bReps:7, evil:1}, null, {reps:'x', kg:'12'}]}]}, custom:[{id:'c_ab1', name:'', group:'g', primary:['a']}, {id:'../evil'}, null]});
   eq([s.from, s.name, s.items.length], ['Ola', 'Mój', 1], 'plan');
   const it = s.items[0];
-  eq([it.rest, it.ssNext, 'kgAt' in it, 'evil' in it, it.sets], [LIM.sec, true, false, false, [{reps:LIM.reps, kg:0, bReps:7}, {reps:10, kg:12}]], 'pozycja');
+  eq([it.rest, it.ssNext, 'kgAt' in it, 'evil' in it, it.sets], [LIM.sec, false, false, false, [{reps:LIM.reps, kg:0, bReps:7}, {reps:10, kg:12}]], 'pozycja');
   eq(s.custom.map(c => [c.id, c.name, c.custom]), [['c_ab1', 'Ćwiczenie', true]], 'własne ćwiczenia: zły identyfikator odrzucony');
 }""")
 
