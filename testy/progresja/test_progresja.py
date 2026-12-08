@@ -301,6 +301,111 @@ przypadek('B4-poprawka: przerwany trening nie jest kompletem; stary plan bez cel
   eq(progSuggest(ACTIVE.ex[0], lastFor(BAR), exHistory(BAR)).hit, true, '10 powt. przy bazowym 10 = komplet');
 }""")
 
+# ---------- F2: serie rozgrzewkowe (znacznik set.warm) ----------
+przypadek('F2-1: rozgrzewka 40 kg + 3×80 kg: rada i „Ustaw” liczą tylko serie robocze, rozgrzewka zostaje przy 40')(r"""() => {
+  SESS = [{id:'s1', date:'2026-01-10T10:00:00.000Z', dur:600, planId:'P', planName:'P', dayId:'P', dayName:'P', ex:[{exId:BAR, name:BAR, mode:'reps', n:3,
+    sets:[{reps:5, kg:40, warm:true}, {reps:8, kg:80}, {reps:8, kg:80}, {reps:8, kg:80}]}]}];
+  const it = item(BAR, [[5, 40], [8, 80], [8, 80], [8, 80]]); it.sets[0].warm = true; plan(it); start();
+  eq(pola(), [40, 80, 80, 80], 'start: rozgrzewka z planu (40), serie robocze z historii (80)');
+  eq(ACTIVE.ex[0].sets.map(s => !!s.warm), [true, false, false, false], 'znacznik przeniesiony do treningu');
+  ok(rada().includes('przy 80 kg') && rada().includes('82,5'), 'rada liczona od 80 kg: ' + rada());
+  ustaw(); eq(pola(), [40, 82.5, 82.5, 82.5], '„Ustaw” nie rusza rozgrzewki');
+  const p = progSuggest(ACTIVE.ex[0], lastFor(BAR), exHistory(BAR));
+  eq([p.sets[0], p.down && p.down[0]], [null, null], 'rozgrzewka nie ma propozycji');
+}""")
+
+przypadek('F2-2: sama rozgrzewka z większym ciężarem w historii nie podbija rady ani ciężaru startowego')(r"""() => {
+  SESS = [{id:'s1', date:'2026-01-10T10:00:00.000Z', dur:600, planId:'P', planName:'P', dayId:'P', dayName:'P', ex:[{exId:BAR, name:BAR, mode:'reps', n:2,
+    sets:[{reps:3, kg:100, warm:true}, {reps:10, kg:60}, {reps:10, kg:60}]}]}];
+  plan(item(BAR, [[10, 50], [10, 50]])); start();
+  eq(pola(), [60, 60], 'start z serii roboczych (60), a nie z rozgrzewki (100)');
+  ok(rada().includes('przy 60 kg'), 'rada: ' + rada());
+}""")
+
+przypadek('F2-3: „Szybka zmiana” i wpisywanie w serii roboczej nie ruszają rozgrzewki; wpis w rozgrzewce nie idzie w dół')(r"""() => {
+  const it = item(BAR, [[5, 40], [8, 80], [8, 80], [8, 80]]); it.sets[0].warm = true; plan(it); start();
+  ACT.wStep({dataset:{i:'0', f:'kg', d:'1'}}); eq(pola(), [40, 82.5, 82.5, 82.5], 'wStep: tylko serie robocze');
+  ACT.wStep({dataset:{i:'0', f:'reps', d:'1'}}); eq(ACTIVE.ex[0].sets.map(s => s.reps), [5, 9, 9, 9], 'powtórzenia: rozgrzewka bez zmian');
+  const el = document.querySelector('#workout .qstep .qn'); ok(el && el.textContent.includes('seria 1') && el.textContent.includes('i dalsze'), 'napis szybkiej zmiany liczy serie robocze: ' + (el && el.textContent));
+  const x = ACTIVE.ex[0]; x.sets[0].kg = 45; BIND.wset({dataset:{i:'0', j:'0', f:'kg', wk:x.key}, value:'50'});
+  eq(pola(), [50, 82.5, 82.5, 82.5], 'wpis w rozgrzewce nie przechodzi na serie robocze');
+  BIND.wset({dataset:{i:'0', j:'1', f:'kg', wk:x.key}, value:'85'}); eq(pola(), [50, 85, 85, 85], 'wpis w serii roboczej idzie tylko w dół serii roboczych');
+  x.sets[2].warm = true; BIND.wset({dataset:{i:'0', j:'1', f:'kg', wk:x.key}, value:'90'}); eq(pola(), [50, 90, 85, 90], 'rozgrzewka w środku jest pomijana');
+}""")
+
+przypadek('F2-4: odhaczenie rozgrzewki: bez pytania o zapas, przerwa normalnie; po serii roboczej pytanie o zapas jest')(r"""() => {
+  const it = item(BAR, [[5, 40], [8, 80], [8, 80]]); it.sets[0].warm = true; plan(it); start();
+  ACT.toggleSet({dataset:{i:'0', j:'0'}});
+  ok(ACTIVE.rirAsk == null, 'po rozgrzewce brak pytania o zapas');
+  ok(ACTIVE.timer && ACTIVE.timer.kind === 'rest' && ACTIVE.timer.total === ACTIVE.ex[0].rest, 'przerwa liczy się normalnie');
+  ACT.toggleSet({dataset:{i:'0', j:'1'}}); ok(ACTIVE.rirAsk && ACTIVE.rirAsk.j === 1, 'po serii roboczej pytanie o zapas');
+  ACT.wWarm({dataset:{i:'0', j:'1'}}); ok(ACTIVE.rirAsk == null && ACTIVE.ex[0].sets[1].rir === undefined, 'oznaczenie jako rozgrzewka zdejmuje pytanie i zapas');
+}""")
+
+przypadek('F2-5: zapis treningu: rozgrzewka ze znacznikiem bez zapasu, n = serie robocze; bez znacznika zapis jak dotąd (bez pola warm)')(r"""() => {
+  const it = item(BAR, [[5, 40], [8, 80], [8, 80]]); it.sets[0].warm = true; plan(it); start();
+  ACTIVE.ex[0].sets.forEach((s, j) => { s.done = true; s.rir = 2; }); 
+  const sv = buildSession().ex[0];
+  eq([sv.n, sv.sets.map(s => !!s.warm), sv.sets.map(s => s.rir ?? null)], [2, [true, false, false], [null, 2, 2]], 'buildSession');
+  const it2 = item(BAR, [[8, 80], [8, 80]]); plan(it2); start(); ACTIVE.ex[0].sets.forEach(s => { s.done = true; });
+  ok(!JSON.stringify(buildSession()).includes('warm'), 'bez znacznika zapis nie ma pola warm');
+}""")
+
+przypadek('F2-6: finishSave z zapisem do planu: ciężar rozgrzewki trafia na jej miejsce, znacznik zmieniony w treningu też')(r"""() => {
+  const it = item(BAR, [[5, 40], [8, 80], [8, 80]]); it.sets[0].warm = true; plan(it); start();
+  const x = ACTIVE.ex[0]; x.sets[0].kg = 45; x.sets[1].kg = 82.5; x.sets[2].warm = true; x.sets.forEach(s => { s.done = true; });
+  openSheet({type:'finish', upd:true}); ACT.finishSave();
+  const po = S.plans[0].items[0];
+  eq(po.sets.map(s => [s.kg, !!s.warm]), [[45, true], [82.5, false], [80, true]], 'plan po zapisie');
+  eq(po.kgAt ?? null, null, 'finishSave nie ustawia kgAt');
+  eq(SESS[0].ex[0].sets.map(s => !!s.warm), [true, false, true], 'historia ma znaczniki');
+}""")
+
+przypadek('F2-7: edytor planu: rozgrzewka w planie nie ustawia kgAt, nie przenosi wpisu w dół, „Dodaj serię” daje serię roboczą')(r"""() => {
+  const it = item(BAR, [[5, 40], [8, 60], [8, 60]]); plan(it); ACT.psetWarm({dataset:{plan:'P', item:it.id, i:'0'}});
+  eq(it.sets.map(s => !!s.warm), [true, false, false], 'psetWarm włącza');
+  wpisz(it, 0, 'kg', 45); eq(it.sets.map(s => s.kg), [45, 60, 60], 'rozgrzewka: wpis nie idzie w dół'); eq(it.kgAt ?? null, null, 'rozgrzewka nie ustawia kgAt');
+  wpisz(it, 1, 'kg', 65); eq(it.sets.map(s => s.kg), [45, 65, 65], 'seria robocza: w dół, bez rozgrzewki'); ok(it.kgAt > 0, 'seria robocza ustawia kgAt');
+  wpisz(it, 0, 'reps', 3); eq(it.sets.map(s => s.reps), [3, 8, 8], 'powtórzenia rozgrzewki nie idą w dół');
+  ACT.psetAdd({dataset:{plan:'P', item:it.id}}); eq(it.sets.map(s => !!s.warm), [true, false, false, false], 'nowa seria jest robocza');
+  ACT.psetWarm({dataset:{plan:'P', item:it.id, i:'0'}}); eq(it.sets.map(s => !!s.warm), [false, false, false, false], 'psetWarm wyłącza i usuwa pole');
+  ok(!('warm' in it.sets[0]), 'wyłączony znacznik nie zostawia pola');
+  ACT.psetWarm({dataset:{plan:'P', item:it.id, i:'1'}}); ACT.itemMode({dataset:{plan:'P', item:it.id, mode:'time'}});
+  eq(it.sets.map(s => !!s.warm), [false, true, false, false], 'zmiana rodzaju serii zachowuje znacznik');
+  ok(setsSummary(it, false).includes('+ 1 rozgrzewka'), 'opis ćwiczenia: ' + setsSummary(it, false));
+}""")
+
+przypadek('F2-8: wAddSet po rozgrzewce kopiuje ostatnią serię roboczą i nie jest rozgrzewką')(r"""() => {
+  const it = item(BAR, [[8, 80], [8, 80], [5, 40]]); it.sets[2].warm = true; plan(it); start();
+  ACT.wAddSet({dataset:{i:'0'}}); const x = ACTIVE.ex[0];
+  eq(x.sets.map(s => !!s.warm), [false, false, true, false], 'nowa seria jest robocza'); eq(x.sets[3].kg, 80, 'ciężar z ostatniej serii roboczej');
+}""")
+
+przypadek('F2-9: normalize, eksport → import kopii, plan z kodu zachowują znacznik; śmieci w polu warm są odrzucane')(r"""() => {
+  const stan = {v:2, plans:[{id:'P', name:'Test', items:[{id:'a', exId:BAR, mode:'reps', rest:150, restAfter:120, note:'', sets:[{reps:5, kg:40, warm:true}, {reps:8, kg:80}]},
+    {id:'b', exId:CURL, mode:'time', rest:60, restAfter:60, note:'', sets:[{sec:30, kg:null, warm:true}, {sec:30, kg:null}]}]}], custom:[], settings:{}};
+  const w = p => p.items.map(it => it.sets.map(s => s.warm === true ? 1 : ('warm' in s ? 'X' : 0)));
+  eq(w(normalize(stan).plans[0]), [[1, 0], [1, 0]], 'normalize');
+  const kopia = JSON.parse(JSON.stringify({state:normalize(stan), sessions:[{id:'s', date:'2026-01-10T10:00:00.000Z', dur:60, ex:[{exId:BAR, name:BAR, mode:'reps', n:1, sets:[{reps:5, kg:40, warm:true}, {reps:8, kg:80}]}]}]}));
+  const imp = importSanitize(kopia.state, kopia.sessions); eq(w(imp.state.plans[0]), [[1, 0], [1, 0]], 'import kopii: plan');
+  eq(imp.sessions[0].ex[0].sets.map(s => s.warm === true ? 1 : ('warm' in s ? 'X' : 0)), [1, 0], 'import kopii: trening');
+  eq(JSON.parse(JSON.stringify(imp.state)).plans[0].items[0].sets[1], {reps:8, kg:80}, 'seria robocza po imporcie bez dodatkowych pól');
+  FOLDER = {id:'x', name:'Test'}; const d = JSON.parse(JSON.stringify(sharePayload(normalize(stan).plans[0]))); FOLDER = null;
+  eq(w({items:shareSanitize(d).items}), [[1, 0], [1, 0]], 'plan z kodu');
+  const zle = JSON.parse(JSON.stringify(stan)); zle.plans[0].items[0].sets[0].warm = 'tak'; zle.plans[0].items[0].sets[1].warm = false; zle.plans[0].items[1].sets[0].warm = {a:1};
+  eq(w(importSanitize(zle, []).state.plans[0]), [[0, 0], [0, 0]], 'import: tylko true jest znacznikiem');
+  eq(w(normalize(zle).plans[0]), [[0, 0], [0, 0]], 'normalize: tylko true jest znacznikiem');
+  eq(w({items:shareSanitize({plan:{name:'x', items:zle.plans[0].items}, custom:[]}).items}), [[0, 0], [0, 0]], 'shareSanitize: tylko true jest znacznikiem');
+}""")
+
+przypadek('F2-10: dopasowanie historii do pozycji planu liczy tylko serie robocze (ćwiczenie dwa razy, rozgrzewka w jednym z wystąpień)')(r"""() => {
+  SESS = [{id:'s1', date:'2026-01-10T10:00:00.000Z', dur:600, planId:'P', planName:'P', dayId:'P', dayName:'P', ex:[
+    {exId:BAR, name:BAR, mode:'reps', n:3, sets:[{reps:5, kg:40, warm:true}, {reps:10, kg:60}, {reps:10, kg:60}, {reps:10, kg:60}]},
+    {exId:BAR, name:BAR, mode:'reps', n:2, sets:[{reps:6, kg:90}, {reps:6, kg:90}]}]}];
+  const a = item(BAR, [[5, 40], [10, 50], [10, 50], [10, 50]]); a.sets[0].warm = true; const b = item(BAR, [[6, 80], [6, 80]]); b.id = 'it_b'; plan(a, b); start();
+  eq([pola(0), pola(1)], [[40, 60, 60, 60], [90, 90]], 'każda pozycja startuje z własnego zestawu z historii');
+}""")
+
 
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'

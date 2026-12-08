@@ -1087,9 +1087,9 @@ def scenariusz(r):
     def pole(j, f='kg', root='#workout'):
         return page.locator(f'{root} input[data-bind="wset"][data-j="{j}"][data-f="{f}"]')
 
-    def wyjdz(neutralny='#workout .srow .n'):
+    def wyjdz(neutralny='BLUR'):
         """Wyjście z pola: stuknięcie obok, a gdy pole nadal ma fokus (iOS/WebKit nie zdejmuje fokusu przy stuknięciu w tekst), blur jak przycisk „Gotowe”."""
-        r.klik(neutralny)
+        if neutralny != 'BLUR': r.klik(neutralny)   # 'BLUR' = bez stuknięcia: w WebKit po fokusie układ się przesuwa i stuknięcie w nagłówek trafiało w przycisk rozgrzewki (F2)
         page.evaluate("() => { const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); }")
 
     def stuknij_obok():
@@ -1150,9 +1150,9 @@ def scenariusz(r):
         zakladka('plany'); r.klik('[data-act="editPlan"]'); r.klik('[data-act="toggleItem"]')
         kg = lambda j: page.locator(f'#view input[data-bind="pset"][data-i="{j}"][data-f="kg"]')
         expect(kg(0)).to_have_value('10')
-        r.klik(kg(0)); expect(kg(0)).to_be_focused(); wyjdz('#view .prow .sn'); expect(kg(0)).to_have_value('10')
+        r.klik(kg(0)); expect(kg(0)).to_be_focused(); wyjdz('BLUR'); expect(kg(0)).to_have_value('10')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [10, 10, 10], 'plan: stuknięcie bez klawisza nie zmienia ciężaru'
-        r.klik(kg(0)); page.keyboard.press('Backspace'); wyjdz('#view .prow .sn')
+        r.klik(kg(0)); page.keyboard.press('Backspace'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [None, None, None] and kg(0).input_value() == '' and kg(2).input_value() == '', 'plan: skasowany ciężar ma zostać pusty i pójść w dół jak każda zmiana'
         # edycja zapisanego treningu
         page.evaluate("""() => { SESS = [{id:'sB1', date:new Date(Date.now() - 3600e3).toISOString(), dur:1800, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
@@ -1175,11 +1175,11 @@ def scenariusz(r):
         nowy_trening([{'sets': [(10, 60), (10, 70), (10, 80)]}], start=False)
         zakladka('plany'); r.klik('[data-act="editPlan"]'); r.klik('[data-act="toggleItem"]')
         pf = lambda j, f='kg': page.locator(f'#view input[data-bind="pset"][data-i="{j}"][data-f="{f}"]')
-        r.klik(pf(0)); page.keyboard.type('65'); wyjdz('#view .prow .sn')
+        r.klik(pf(0)); page.keyboard.type('65'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [65, 65, 65] and [pf(j).input_value() for j in range(3)] == ['65'] * 3, 'plan: zmiana w serii 1 zmienia wszystko niżej'
-        r.klik(pf(1)); page.keyboard.type('75'); wyjdz('#view .prow .sn')
+        r.klik(pf(1)); page.keyboard.type('75'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [65, 75, 75] and [pf(j).input_value() for j in range(3)] == ['65', '75', '75'], 'plan: zmiana w serii 2 nie rusza serii 1'
-        r.klik(pf(0, 'reps')); page.keyboard.type('12'); wyjdz('#view .prow .sn')
+        r.klik(pf(0, 'reps')); page.keyboard.type('12'); wyjdz('BLUR')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.reps)') == [12, 12, 12], 'plan: powtórzenia też idą w dół'
         page.evaluate("""() => { SESS = [{id:'sB1', date:new Date(Date.now() - 3600e3).toISOString(), dur:1800, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
           ex:[{exId:EX[0].id, name:EX[0].name, mode:'reps', sets:[{reps:8, kg:10}, {reps:8, kg:20}, {reps:8, kg:30}]}]}]; render(); }""")
@@ -1524,6 +1524,78 @@ def scenariusz(r):
         sz = page.evaluate("() => { const w = document.getElementById('workout'); return [w.scrollWidth, w.clientWidth, document.documentElement.scrollWidth]; }")
         assert sz[0] <= sz[1] and sz[2] <= page.viewport_size['width'], f'przewijanie w bok w nakładce: {sz}'
     r.krok('nakładka treningu: pola dotyku co najmniej 44 × 44 px, bez przewijania w bok (E5-02)', b3_pola_dotyku, 'trening-e5-02')
+
+    def f2_rozgrzewka():
+        # F2: seria rozgrzewkowa – stuknięcie w numer serii w planie i w treningu (R, wyszarzenie), brak pytania o zapas po rozgrzewce,
+        # zapis ze znacznikiem, pole dotyku 44 px, widok i edycja zapisanego treningu; ćwiczenie bez znacznika wygląda jak dotąd
+        nowy_trening([{'sets': [(5, 40), (8, 80), (8, 80)]}], start=False)
+        page.evaluate("() => { ui.tab = 'plany'; ui.planId = 'PT'; ui.openItem = 'it0'; render(); }")
+        przyciski = page.locator('#view .prow:not(.head) .wu-btn')
+        expect(przyciski).to_have_count(3)
+        assert [t.strip() for t in przyciski.all_inner_texts()] == ['1.', '2.', '3.'], 'numery serii w planie bez znacznika'
+        assert page.locator('#view .prow.warm').count() == 0, 'bez znacznika nic nie jest wyszarzone'
+        r.klik(przyciski.nth(0))
+        expect(page.locator('#view .prow.warm')).to_have_count(1)
+        assert [t.strip() for t in page.locator('#view .prow:not(.head) .wu-btn').all_inner_texts()] == ['R', '1.', '2.'], 'rozgrzewka ma R, numery serii roboczych liczą się od 1'
+        assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.warm === true)') == [True, False, False], 'znacznik zapisany w planie'
+        zle = [b for b in przyciski.evaluate_all("els => els.map(e => { const b = e.getBoundingClientRect(); return [b.width, b.height]; })") if b[1] < 44]
+        assert not zle, f'pole dotyku numeru serii w planie: {zle}'
+        assert page.locator('#view .prow .wu-btn').first.get_attribute('aria-pressed') == 'true'
+        page.evaluate("() => startWorkoutFrom(S.plans[0])")
+        expect(page.locator('#workout .wex').first).to_be_visible()
+        wiersze = page.locator('#workout .srow:not(.head)')
+        expect(wiersze).to_have_count(3)
+        assert [t.strip() for t in page.locator('#workout .srow:not(.head) .wu-btn').all_inner_texts()] == ['R', '1', '2'], 'trening: R, 1, 2'
+        expect(page.locator('#workout .srow.warm')).to_have_count(1)
+        # stuknięcie w numer serii w treningu: włącza i wyłącza znacznik; pole dotyku co najmniej 44 × 44 px
+        r.klik('#workout .srow:not(.head) >> nth=2 >> .wu-btn')
+        expect(page.locator('#workout .srow.warm')).to_have_count(2)
+        r.klik('#workout .srow:not(.head) >> nth=2 >> .wu-btn')
+        expect(page.locator('#workout .srow.warm')).to_have_count(1)
+        mal = page.locator('#workout .wu-btn').evaluate_all("els => els.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10]; })")
+        assert all(w >= 44 and h >= 44 for w, h in mal), f'pole dotyku numeru serii w treningu: {mal}'
+        sz = page.evaluate("() => { const w = document.getElementById('workout'); return [w.scrollWidth, w.clientWidth, document.documentElement.scrollWidth]; }")
+        assert sz[0] <= sz[1] and sz[2] <= page.viewport_size['width'], f'przewijanie w bok w nakładce: {sz}'
+        # po rozgrzewce brak pytania o zapas, przerwa ruszyła; po serii roboczej pytanie jest
+        r.klik('#workout .srow:not(.head) >> nth=0 >> .chk')
+        expect(page.locator('#tb-rirbox .tb-rir')).to_have_count(0)
+        assert page.evaluate("() => ACTIVE.timer && ACTIVE.timer.kind === 'rest'"), 'po rozgrzewce przerwa liczy się normalnie'
+        r.klik('#workout .srow:not(.head) >> nth=1 >> .chk')
+        expect(page.locator('#tb-rirbox .tb-rir')).to_have_count(1)
+        r.zrzut('trening-f2-rozgrzewka')
+        page.wait_for_timeout(450)
+        r.klik('#workout .srow:not(.head) >> nth=2 >> .chk')
+        # zapis: rozgrzewka ze znacznikiem, n = serie robocze, w podsumowaniu 2 serie (rozgrzewka się nie liczy)
+        expect(page.locator('#sheet [data-act="finishSave"]')).to_be_visible()
+        r.klik('#sheet [data-act="finishSave"]')
+        zapis = page.evaluate("() => SESS[0].ex[0]")
+        assert [bool(q.get('warm')) for q in zapis['sets']] == [True, False, False] and zapis['n'] == 2 and 'rir' not in zapis['sets'][0], f'zapis treningu: {zapis}'
+        assert page.evaluate("() => sessSets(SESS[0])") == 2
+        r.klik('#sheet [data-act="closeSheet"]')
+        # widok i edycja zapisanego treningu
+        page.evaluate("() => { openSheet({type:'session', id:SESS[0].id}); }")
+        expect(page.locator('#sheet .set-list .wu')).to_have_count(1)
+        r.klik('#sheet [data-act="sedOpen"]')
+        expect(page.locator('#sheet .sed-row.warm')).to_have_count(1)
+        r.klik('#sheet .sed-row:not(.head) >> nth=0 >> .wu-btn')
+        expect(page.locator('#sheet .sed-row.warm')).to_have_count(0)
+        r.klik('#sheet [data-act="sedSave"]')
+        assert page.evaluate("() => SESS[0].ex[0].sets.some(q => 'warm' in q)") is False, 'po zdjęciu znacznika w edycji pole znika z zapisu'
+    r.krok('F2: seria rozgrzewkowa – plan, trening (R, bez pytania o zapas, 44 px), zapis i edycja', f2_rozgrzewka, 'trening-f2')
+
+    def f2_kolumna_celu():
+        # F2: przycisk numeru serii (44 × 44 px) nie zabiera miejsca kolumnie celu: kolumna numeru ma 22 px, a „ost. 102,5×12” nie jest ucięte (375 i 390 px)
+        nowy_trening([{'sets': [(12, 100), (12, 100)]}], start=False)
+        page.evaluate("""() => { SESS = [{id:'h1', date:new Date(Date.now() - 864e5 * 3).toISOString(), dur:600, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
+          ex:[{exId:S.plans[0].items[0].exId, name:'x', mode:'reps', n:2, sets:[{reps:12, kg:102.5}, {reps:12, kg:102.5}]}]}]; startWorkoutFrom(S.plans[0]); }""")
+        expect(page.locator('#workout .srow:not(.head)').first).to_be_visible()
+        m = page.evaluate("""() => { const row = document.querySelector('#workout .srow:not(.head)'), t = row.querySelector('.tgt');
+          return {kol:getComputedStyle(row).gridTemplateColumns.split(' ')[0], txt:t.textContent.trim(), w:t.clientWidth,
+            ciete:[t, ...t.children].filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent.trim())}; }""")
+        assert 'ost. 102,5×12' in m['txt'], f'brak „ost. 102,5×12”: {m}'
+        assert m['kol'] == '22px', f'kolumna numeru serii ma mieć 22 px: {m}'
+        assert not m['ciete'], f'kolumna celu ucięta: {m}'
+    r.krok('F2: kolumna celu w treningu: „ost. 102,5×12” nie jest ucięte (numer serii 22 px)', f2_kolumna_celu, 'trening-f2-kolumna')
 
     def b3_napisy():
         # E5-03: nagłówek i pasek przerwy mieszczą się bez ucinania przy 21 seriach; skrócone napisy
