@@ -46,17 +46,47 @@ function relDay(iso){
   if (diff <= 0) return 'dziś'; if (diff === 1) return 'wczoraj'; if (diff < 7) return diff + ' dni temu';
   return fmtDate(iso);
 }
+/* LS.set zwraca true (zapisano) albo false (nie zapisano: pamięć przeglądarki pełna albo zablokowana). Przy pełnej pamięci najpierw sprzątamy to, co wolno
+   (lsGc: konta nieotwierane od 90 dni) i próbujemy raz jeszcze; jeśli nadal się nie da, jeden komunikat na uruchomienie strony – aplikacja działa dalej,
+   dane w bazie są bezpieczne, tylko ta przeglądarka ich nie zapamięta (E6-05). */
+let lsWarned = false, lsBusy = false;
+function lsFull(){
+  if (lsWarned) return; lsWarned = true;
+  try { toast('Pamięć tej przeglądarki jest pełna – nowe zmiany mogą nie zostać zapamiętane na tym urządzeniu. Zrób kopię zapasową w Ustawieniach i zwolnij miejsce.', 9000); } catch {}
+}
 const LS = {
   get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v){
+    let s; try { s = JSON.stringify(v); } catch { return false; }
+    try { localStorage.setItem(k, s); return true; }
+    catch {
+      if (!lsBusy){ lsBusy = true; try { if (lsGc(true)){ try { localStorage.setItem(k, s); return true; } catch {} } } catch {} finally { lsBusy = false; } }
+      lsFull(); return false;
+    }
+  },
   del(k){ try { localStorage.removeItem(k); } catch {} },
 };
-let toastT, undoFn = null;
-function toast(msg, ms = 2600){ const t = $('#toast'); undoFn = null; t.classList.remove('act'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+let toastT, undoFn = null, toastErrOn = false, toastQ = null;
+// D8 (E5-11): czas zwykłego komunikatu zależy od długości tekstu (ok. 18 znaków na sekundę + zapas, od 2,6 do 8 s);
+// komunikat o błędzie (toastErr) zostaje, aż ktoś go stuknie, a bez stuknięcia znika po 30 s. Zwykły komunikat nie zasłania widocznego błędu:
+// czeka (zostaje ostatni) i pokazuje się po zamknięciu błędu.
+const TOAST_ERR_MS = 30000;
+const toastMs = msg => Math.min(8000, Math.max(2600, 1600 + 55 * String(msg).length));
+function toastNow(msg, ms){ const t = $('#toast'); toastErrOn = false; undoFn = null; t.classList.remove('act', 'err'); delete t.dataset.act; t.setAttribute('role', 'status'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms ?? toastMs(msg)); }
+function toast(msg, ms){ if (toastErrOn){ toastQ = () => toastNow(msg, ms); return; } toastNow(msg, ms); }
+function toastErrEnd(){ const t = $('#toast'); clearTimeout(toastT); toastErrOn = false; t.classList.remove('show', 'err'); delete t.dataset.act; t.setAttribute('role', 'status'); const q = toastQ; toastQ = null; if (q) q(); }
+function toastErr(msg){
+  toastErrOn = false; toastQ = null;
+  toast(msg, TOAST_ERR_MS);   // przez toast(), żeby testy podsłuchujące toast widziały też błędy
+  const t = $('#toast'); t.classList.add('err'); t.dataset.act = 'toastClose'; t.setAttribute('role', 'alert'); toastErrOn = true; clearTimeout(toastT); toastT = setTimeout(toastErrEnd, TOAST_ERR_MS);
+}
+// D8 (E5-11): komunikat błędu zamyka się już przy puszczeniu palca; w WebKit stuknięcie w element bez przycisku nie zawsze składa się na zdarzenie click
+document.addEventListener('pointerup', e => { if (toastErrOn && e.target.closest && e.target.closest('#toast.err')) toastErrEnd(); });
 // toast z przyciskiem „Cofnij” (kopiowanie w diecie): dłużej widoczny i klikalny
 function toastUndo(msg, fn){
+  if (toastErrOn){ toastQ = () => toastUndo(msg, fn); return; }
   const t = $('#toast'); undoFn = fn; t.innerHTML = `<span>${esc(msg)}</span><button class="toast-btn" data-act="toastUndo">Cofnij</button>`;
-  t.classList.add('show', 'act'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show', 'act'); undoFn = null; }, 7000);
+  t.classList.remove('err'); delete t.dataset.act; t.setAttribute('role', 'status'); t.classList.add('show', 'act'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show', 'act'); undoFn = null; }, 7000);
 }
 
 /* ====================== stan ====================== */
@@ -76,7 +106,13 @@ function flattenPlans(plans){
 const MAX_SETS = 20;
 const LIM = {kg:200, reps:100, sec:3600, tKg:200, tReps:100, tSec:3600, bReps:100};   // bReps (B4): clampSets pilnuje go też w normalize i shareSanitize
 const clampV = (f, v) => v == null || !LIM[f] || !Number.isFinite(+v) ? v : Math.min(LIM[f], Math.max(0, +v));
-const clampSets = sets => Array.isArray(sets) ? sets.map(t => { if (!t || typeof t !== 'object') return t; const o = {...t}; for (const k in LIM) if (k in o) o[k] = clampV(k, o[k]); return o; }) : sets;
+const clampSets = sets => Array.isArray(sets) ? sets.map(t => { if (!t || typeof t !== 'object') return t; const o = {...t}; for (const k in LIM) if (k in o) o[k] = clampV(k, o[k]); if ('warm' in o && o.warm !== true) delete o.warm; return o; }) : sets;
+// F2: seria rozgrzewkowa = znacznik `warm: true` przy serii (w planie, w treningu w toku i w zapisanym treningu); brak pola = seria robocza.
+// Rozgrzewki nie liczą się do serii tygodnia, objętości, rekordów, Postępów ani podpowiedzi progresji (statystyki biorą `workSets`).
+const isWarm = t => !!t && t.warm === true;
+const workSets = sets => Array.isArray(sets) ? sets.filter(t => !isWarm(t)) : [];
+const workCount = sets => workSets(sets).length;
+const warmFlag = t => isWarm(t) ? {warm:true} : {};   // do wpisania w nowym obiekcie serii (nie dodaje pola, gdy serii nie oznaczono)
 function normalize(s){
   if (!s || typeof s !== 'object') return blankState();
   const plans = flattenPlans(s.plans).map(p => ({...p, items:(p.items || []).map(it => ({...it, sets:clampSets(it.sets)}))}));
@@ -97,12 +133,13 @@ function importSanitize(rawState, rawSessions){
   const strs = v => Array.isArray(v) ? v.slice(0, 30).filter(x => typeof x === 'string').map(x => x.slice(0, 300)) : [];
   const cleanSets = (sets, time, mustHave) => {
     const out = (Array.isArray(sets) ? sets : []).slice(0, MAX_SETS).filter(isObj).map(t => {
-      const o = extras(t, ['reps', 'sec', 'kg', 'rir', 'done', 'bReps', ...Object.keys(LIM)]);
+      const o = extras(t, ['reps', 'sec', 'kg', 'rir', 'done', 'bReps', 'warm', ...Object.keys(LIM)]);
       if (time) o.sec = num(t.sec, 0, LIM.sec, mustHave ? 30 : 0); else o.reps = num(t.reps, 0, LIM.reps, mustHave ? 10 : 0);
       o.kg = num(t.kg, 0, LIM.kg, null);
       for (const k of ['tKg', 'tReps', 'tSec']) if (t[k] != null){ const v = num(t[k], 0, LIM[k], null); if (v != null) o[k] = v; }
       if (t.rir != null){ const r = num(t.rir, 0, 10, null); if (r != null) o.rir = r; }
       if (t.bReps != null){ const v = num(t.bReps, 0, LIM.reps, null); if (v != null) o.bReps = v; }   // B4: cel bazowy powtórzeń
+      if (t.warm === true) o.warm = true;   // F2: seria rozgrzewkowa
       return o;
     });
     if (!out.length && mustHave) out.push(time ? {sec:30, kg:null} : {reps:10, kg:null});
@@ -170,6 +207,7 @@ let ACTIVE = LS.get('dz.active', null);
 if (ACTIVE && Array.isArray(ACTIVE.ex)) ACTIVE.ex.forEach(x => { x.sets = clampSets(x.sets); });
 const ui = {tab:'trening', planId:null, openItem:null, exQ:'', exGroup:'', exEquip:'', hist:'treningi', progEx:null, progRange:'all', wtRange:'30', showWorkout:false, wMenu:null};
 const sheets = [];
+let HD = 0, HBASE = '', hPend = 0, hWatch = 0, hQ = [], hQd = false, hDoQ = false;   // „wstecz” (D8, E5-04), niżej: histSync
 const store = {mode:FIRE ? 'fire' : 'local', ready:false, slow:false, db:null, uid:null, ref:null, col:null, dirty:false, writing:false, t:null, foldersReady:false, pinBusy:false, fireError:false};
 
 /* Silnik zapisu planów (A6, zrodla/src/zapis.js, plan: zrodla/plany/A6-zapis-planow-i-treningow.md): kolejka zmian osobna dla konta w localStorage (`zq`). */

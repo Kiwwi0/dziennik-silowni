@@ -44,7 +44,7 @@ function planGroupSets(items){
   const g = WK_GROUPS.map(([name, keys, f]) => ({name, keys, f:f || 1, sets:0, prim:0}));
   for (const it of items){
     if (isCardio(it.exId)) continue;
-    const m = exMuscles(getEx(it.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = (it.sets || []).length;
+    const m = exMuscles(getEx(it.exId)), P = new Set(wkExpand(m.p)), Q = new Set(wkExpand(m.s)), n = workCount(it.sets);   // F2: bez rozgrzewek
     for (const q of g){ const w = q.keys.some(k => P.has(k)) ? 1 : q.keys.some(k => Q.has(k)) ? .5 : 0; q.sets += w * n; if (w === 1) q.prim += n; }
   }
   return g;
@@ -158,7 +158,7 @@ function planReview(p){
   for (const q of g) if (q.sets > PR_MAX && q.prim) notes.push(`Dużo: ${q.name.toLowerCase()} – ${fmtN(q.sets)} serii w jednym treningu (z pomocniczymi). Powyżej ok. ${PR_MAX} kolejne serie dają coraz mniej. Przy treningu tej partii raz w tygodniu to częste, ale możesz przenieść jedno ćwiczenie na inny dzień.`);
   if (type === 'fbw' || type === 'gora'){
     let push = 0, pull = 0;
-    for (const it of p.items){ if (isCardio(it.exId)) continue; const P = wkExpand(exMuscles(getEx(it.exId)).p), n = (it.sets || []).length; if (P.some(k => PUSH_K.includes(k))) push += n; else if (P.some(k => PULL_K.includes(k))) pull += n; }
+    for (const it of p.items){ if (isCardio(it.exId)) continue; const P = wkExpand(exMuscles(getEx(it.exId)).p), n = workCount(it.sets); if (P.some(k => PUSH_K.includes(k))) push += n; else if (P.some(k => PULL_K.includes(k))) pull += n; }
     if (push - pull >= 4 && push > pull * 1.5){ const e = pick(['Środek pleców'], PR_UPPER[1][2]); issues.push({k:'push', sh:'więcej pchania niż ciągnięcia', text:`Więcej pchania (${push} ${serii(push)}) niż ciągnięcia (${pull}). Dla równowagi barków dołóż ćwiczenie na plecy.`, add:e && e.id}); }
   }
   // tydzień: ile razy robisz ten plan przy wybranej liczbie treningów i ile serii na partię daje cały program
@@ -167,7 +167,7 @@ function planReview(p){
   const przy = `przy ${pw} ${pl(pw, 'treningu', 'treningach', 'treningach')} w tygodniu`;
   // partia łączona (np. klatka = góra + środek): ćwiczenie, w którym któraś część jest główna, liczy się raz w całości
   const aggSets = (items, names) => { const K = new Set(names.flatMap(n => WK_GROUPS.find(x => x[0] === n)[1])); let t = 0;
-    for (const it of items){ if (isCardio(it.exId)) continue; const m = exMuscles(getEx(it.exId)), n = (it.sets || []).length; t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
+    for (const it of items){ if (isCardio(it.exId)) continue; const m = exMuscles(getEx(it.exId)), n = workCount(it.sets); t += wkExpand(m.p).some(k => K.has(k)) ? n : wkExpand(m.s).some(k => K.has(k)) ? n / 2 : 0; } return t; };
   const allItems = S.plans.flatMap(o => o.items);
   // B7 (E3-23): tydzień oceniany tą samą miarą co karta pokrycia i mapa tygodnia – każda część osobno, z własnym celem (wkGoal)
   const mainIn = (id, n) => EXMAP.has(id) && wkExpand(exMuscles(getEx(id)).p).some(k => by[n].keys.includes(k));
@@ -182,7 +182,7 @@ function planReview(p){
   for (const q of g) if (q.prim && W[q.name].sets > PR_WEEK) notes.push(`Dużo w tygodniu: ${q.name.toLowerCase()} – ${fmtN(W[q.name].sets)} serii (z pomocniczymi). Ponad ok. ${PR_WEEK} serii tygodniowo na partię zwykle nie daje już więcej, a trudniej się zregenerować.`);
   if (type === 'partie' && nPlans > pw) notes.push(`Masz ${nPlans} ${pl(nPlans, 'plan', 'plany', 'planów')} ${przy}, więc ten plan wypada średnio ${coTyg(fq)} i te partie pracują rzadko. Przy ${pw} treningach lepiej sprawdzają się ${pw} ${pl(pw, 'plan', 'plany', 'planów')} całego ciała (FBW) albo góra / dół.`);
   // ćwiczenia do wykluczenia: bez nich żadna partia nie spadnie poniżej celu tygodnia (dwa naraz też)
-  const total = p.items.reduce((a, it) => a + (it.sets || []).length, 0), time = planTime(p);
+  const total = p.items.reduce((a, it) => a + workCount(it.sets), 0), time = planTime(p);   // F2: serie bez rozgrzewek (planTime liczy je, bo zajmują czas)
   const long = total > PR_SETS || p.items.length > PR_EX || time > 75;
   const why = `${total} ${serii(total)}, ${p.items.length} ${pl(p.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}, ok. ${fmtMin(time)}`;
   const iso = it => exOrd(getEx(it.exId)) >= 30;
@@ -250,6 +250,8 @@ function planReviewCard(p){
     ${r.none.length ? `<p class="small muted" style="margin:0"><b>Nie pracują:</b> ${esc(r.none.join(', ').toLowerCase())}.</p>` : ''}
     <p class="note" style="margin:0">„W tygodniu” liczę ze wszystkich planów przy wybranej liczbie treningów (zmienisz ją niżej). Mięsień główny w ćwiczeniu to 1 seria, pomocniczy pół, a stabilizujące i cardio się nie liczą. „Dużo” to ponad ${PR_MAX} serii na partię w jednym treningu albo ponad ${PR_WEEK} w tygodniu. Za dużo jak na jeden trening: ponad ${PR_SETS} serii, ${PR_EX} ćwiczeń albo 75 minut.</p></section>`;
 }
+// E6-04: nasłuch wczytuje SESS_LIMIT najnowszych treningów; przy pełnym limicie mówimy, że starsze (jeśli są) są tylko w bazie i w kopii
+const histCapNote = () => SESS.length >= SESS_LIMIT && store.mode !== 'local' ? `<p class="note">Pokazuję ${SESS_LIMIT} najnowszych treningów. Starsze, jeśli są, zostają w bazie i trafiają do kopii zapasowej i eksportu (Ustawienia).</p>` : '';
 const HIST_STEP = 30;   // D3 (E6-03): tyle treningów na liście od razu i po każdym „Pokaż starsze”; kalendarz i Postępy liczą wszystkie
 const manBtn = () => `<button class="btn" data-act="manNew">${svg('plus','i s')}Dodaj trening ręcznie</button>`;
 function vHistory(){
@@ -272,12 +274,14 @@ function vHistory(){
     }
     if (list) h += `<div class="exlist">${list}</div>`;
     if (SESS.length > shown) h += `<button class="btn" data-act="histMore">Pokaż starsze (${SESS.length - shown})</button>`;
+    h += histCapNote();
     return `<div class="wrap stack">${h}</div>`;
   }
-  const done = [...new Set(SESS.flatMap(s => (s.ex || []).map(x => x.exId)))];
+  const done = [...new Set(SESS.flatMap(s => sessEx(s).map(x => x.exId)))];   // F2: ćwiczenie z samymi rozgrzewkami nie ma wyniku, więc nie jest pozycją listy
   if (!ui.progEx || !done.includes(ui.progEx)) ui.progEx = done[0];
   const opts = done.map(id => ({id, name:getEx(id).name})).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   h += `<div class="field"><label class="lbl" for="progex">Ćwiczenie</label><select class="input" id="progex" data-bind="progEx">${opts.map(o => `<option value="${esc(o.id)}" ${o.id === ui.progEx ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>`;
+  h += histCapNote();
   const pr = progress(ui.progEx);
   if (!pr.length) return `<div class="wrap stack">${h}</div>`;
   const tile = progTile;

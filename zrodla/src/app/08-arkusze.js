@@ -1,14 +1,20 @@
 /* ====================== arkusze ====================== */
+// D8 (E6-09c): arkusze zamyka się tylko tymi funkcjami (nie przez `sheets.length = 0` ani `sheets.pop()`) – tylko one zapisują profil kalkulatora
+// diety i dbają o wpisy historii przeglądarki („wstecz”, E5-04). Żadna z nich nie rysuje; renderSheet() woła się osobno, jak dotąd.
 function openSheet(s){ sheets.push(s); renderSheet(); }
+function popSheet(){ const t = topSheet(); if (t && t.type === 'dietCalc') calcSaveProf(); sheets.pop(); histSync(); return t; }
+function clearSheets(){ while (sheets.length) popSheet(); histSync(); }
+function dropSheet(s){ const i = sheets.indexOf(s); if (i < 0) return; if (i === sheets.length - 1) popSheet(); else { sheets.splice(i, 1); histSync(); } }
 function closeSheet(){
-  const t = topSheet(); if (t && t.type === 'dietCalc') calcSaveProf();
-  if (sedDirty(t)) return sedAsk(() => sheets.pop());   // D3 (E2-14): tło, „X” i Esc nie kasują wpisanych poprawek bez pytania
-  sheets.pop(); renderSheet();
+  const t = topSheet();
+  if (sedDirty(t)) return sedAsk(() => popSheet());   // D3 (E2-14): tło, „X” i Esc nie kasują wpisanych poprawek bez pytania
+  popSheet(); renderSheet();
   if (t && t.y != null) $('#sheet').scrollTop = t.y;   // powrót do arkusza pod spodem w to samo miejsce
 }
 const topSheet = () => sheets[sheets.length - 1];
 function sheetHead(title){ return `<div class="sheet-h"><h2>${esc(title)}</h2><button class="iconbtn" data-act="closeSheet" aria-label="Zamknij">${svg('x')}</button></div>`; }
 function renderSheet(){
+  shareStashSync();
   const w = $('#sheet-wrap'), el = $('#sheet'), s = topSheet();
   scanStop();   // aparat działa tylko w arkuszu skanera
   if (!s){ w.hidden = true; el.innerHTML = ''; fitSheet(); lockBody(); animStop(); ytStop(); bm3dStop(); bm3dMount(); return; }
@@ -32,7 +38,36 @@ function fitSheet(e){
   if (kb && (!e || e.type !== 'scroll') && a && w.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) a.scrollIntoView({block:'nearest'});   // przy samym przesuwaniu widoku nie cofamy przewinięcia
 }
 if (window.visualViewport){ visualViewport.addEventListener('resize', fitSheet); visualViewport.addEventListener('scroll', fitSheet); }
-function lockBody(){ document.body.classList.toggle('lock', !!topSheet() || (!!ACTIVE && ui.showWorkout)); }
+function lockBody(){ document.body.classList.toggle('lock', !!topSheet() || (!!ACTIVE && ui.showWorkout)); histSync(); }
+
+/* ---------- „wstecz” (D8, E5-04) ----------
+   Zakładki zapisują się w historii przeglądarki (hash), a otwarty arkusz i trening dokładają po jednym wpisie (HD = ile ich jest), więc gest „wstecz”
+   zamyka najwyższy arkusz albo zwija trening (nigdy go nie odrzuca) i nie wychodzi ze strony. Liczba wpisów zawsze goni stan (wantDepth):
+   histSync() woła się z lockBody() i z funkcji zamykających arkusze, a robota idzie jedną kolejką (hQ), bo history.go() działa z opóźnieniem –
+   zmiana zakładki (setHash) musi poczekać, aż wpisy nakładek znikną, inaczej cofnęłaby nas do zamkniętego okna. */
+const wantDepth = () => sheets.length + (ACTIVE && ui.showWorkout ? 1 : 0);
+const HTOKEN = Math.random().toString(36).slice(2);   // wpisy z poprzedniego załadowania strony (po odświeżeniu) nie są naszymi nakładkami
+function hPump(){ while (!hPend && hQ.length) hQ.shift()(); }
+function hPush(fn){ hQ.push(fn); if (hQd) return; hQd = true; queueMicrotask(() => { hQd = false; hPump(); }); }
+function hGo(n){ hPend++; clearTimeout(hWatch); hWatch = setTimeout(() => { hPend = 0; hPump(); }, 700); history.go(n); }
+function histSync(){ if (hDoQ) return; hDoQ = true; hPush(() => { hDoQ = false; histDo(); }); }
+function histDo(){
+  const w = wantDepth();
+  if (w > HD){ if (!HD) HBASE = location.hash; while (HD < w) history.pushState({dz:HTOKEN, n:++HD}, '', location.href); }
+  else if (w < HD){ const n = HD - w; HD = w; if (location.hash === HBASE) hGo(-n); }   // hash zmieniony poza setHash: wpisy zostają, ale nic się nie rozjeżdża
+}
+function setHash(h){ hPush(() => { if (location.hash !== '#' + h) location.hash = h; }); }
+function closeTop(){ if (topSheet()) closeSheet(); else if (ACTIVE && ui.showWorkout) ACT.minWorkout(); }
+addEventListener('popstate', e => {
+  if (hPend){ if (!--hPend){ clearTimeout(hWatch); hPump(); } return; }   // to nasze history.go()
+  const st = e.state, d = st && st.dz === HTOKEN ? st.n : 0;
+  if (d > HD){ hGo(-(d - HD)); return; }   // „Naprzód” na wpis po już zamkniętej nakładce
+  if (d < HD){   // gest „wstecz”: zamykamy tyle nakładek, ile wpisów ubyło
+    HD = d;
+    for (let w = wantDepth(); w > d; ){ closeTop(); const w2 = wantDepth(); if (w2 >= w) break; w = w2; }   // pytanie „Odrzucić zmiany?” też jest nakładką – wtedy stajemy
+    histSync();
+  }
+});
 const SHEETS = {
   ex(s){
     const e = getEx(s.id);
@@ -65,12 +100,13 @@ const SHEETS = {
     if (s.busy) return h + `<p class="muted" style="margin:0">Szukam planu…</p>`;
     if (s.err) return h + `<p role="alert" style="margin:0;color:var(--bad);font-weight:600">${esc(s.err)}</p>`;
     const d = s.d; if (!d) return h;
-    const nSets = d.items.reduce((a, it) => a + it.sets.length, 0);
-    const setTxt = it => { const t = it.sets[0]; if (!t) return ''; return `${it.sets.length} × ${it.mode === 'time' ? t.sec + ' s' : t.reps}`; };
+    const nSets = d.items.reduce((a, it) => a + workCount(it.sets), 0), nNew = shareCustomPlan(d).add.length;
+    const setTxt = it => { const w = workSets(it.sets), t = (w.length ? w : it.sets)[0]; if (!t) return ''; return `${w.length || it.sets.length} × ${it.mode === 'time' ? t.sec + ' s' : t.reps}`; };
     h += `<div class="tpl"><div class="tpl-h"><b>${esc(d.name || 'Plan bez nazwy')}</b></div>
       <p class="muted small" style="margin:0">${d.from ? 'Od: ' + esc(d.from) + ' · ' : ''}${d.items.length} ${pl(d.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${nSets} ${pl(nSets, 'seria', 'serie', 'serii')}</p>
       <ol class="share-list">${d.items.map(it => `<li>${esc(shareExName(d, it.exId))} <span>${setTxt(it)}</span></li>`).join('')}</ol></div>
-      <p class="note">Plan dodam jako nowy – Twoje obecne plany się nie zmienią.${d.custom.length ? ` Dodam też własne ćwiczenia tej osoby użyte w planie (${d.custom.length}).` : ''}</p>
+      ${d.skipped ? `<p class="note" role="status">Pominąłem ${d.skipped} ${pl(d.skipped, 'pozycję', 'pozycje', 'pozycji')} bez serii albo z nieznanym ćwiczeniem.</p>` : ''}
+      <p class="note">Plan dodam jako nowy – Twoje obecne plany się nie zmienią.${nNew ? ` Dodam też własne ćwiczenia tej osoby użyte w planie (${nNew}).` : ''}</p>
       <div class="sheet-f"><button class="btn primary" data-act="shareAdd" ${store.ready ? '' : 'disabled'}>${store.ready ? 'Dodaj do moich planów' : 'Wczytuję Twoje plany…'}</button></div>`;
     return h;
   },
@@ -124,6 +160,7 @@ const SHEETS = {
       <div class="row" style="align-items:flex-start"><div class="field" style="flex:1;min-width:140px"><label class="lbl" for="cf-group">Partia mięśniowa</label><select class="input" id="cf-group" data-bind="cf" data-f="group">${GROUPS.map(g => `<option ${f.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
       <div class="field" style="flex:1;min-width:140px"><label class="lbl" for="cf-eq">Sprzęt</label><select class="input" id="cf-eq" data-bind="cf" data-f="equipment">${EQUIPS.map(g => `<option ${f.equipment === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div></div>
       <div class="field"><span class="lbl">Rodzaj serii</span><div class="seg" role="group"><button data-act="cfMode" data-mode="reps" aria-pressed="${f.mode !== 'time'}">Powtórzenia</button><button data-act="cfMode" data-mode="time" aria-pressed="${f.mode === 'time'}">Czas</button></div></div>
+      ${cfMuscles(f)}
       <div class="field"><label class="lbl" for="cf-steps">Technika (każdy krok w nowej linii)</label><textarea class="input" id="cf-steps" maxlength="3000" data-bind="cf" data-f="steps">${esc(f.steps)}</textarea></div>
       <div class="field"><label class="lbl" for="cf-tips">Na co uważać (opcjonalnie)</label><textarea class="input" id="cf-tips" maxlength="3000" data-bind="cf" data-f="tips">${esc(f.tips)}</textarea></div>
       <div class="sheet-f"><button class="btn primary" data-act="customSave">Zapisz ćwiczenie</button></div>`;
@@ -143,7 +180,7 @@ const SHEETS = {
       <div class="tile"><div class="l">Objętość</div><div class="v">${fmtN(Math.round(sessVol(x)))} <small>kg</small></div></div><div class="tile"><div class="l">Ćwiczenia</div><div class="v">${(x.ex || []).length}</div></div></div>`;
     for (const e of x.ex || []){
       h += `<div class="stack" style="gap:6px"><div class="row" style="flex-wrap:nowrap">${thumb(e.exId)}<b style="flex:1;min-width:0">${esc(getEx(e.exId).missing ? e.name : getEx(e.exId).name)}</b></div>
-        <div class="set-list">${(e.sets || []).map(t => `<span>${esc(e.mode === 'time' ? fmtN(t.sec) + ' s' + (t.kg ? ' · ' + fmtN(t.kg) + ' kg' : '') : (t.kg ? fmtN(t.kg) + ' kg × ' : '') + (t.reps ?? 0))}</span>`).join('')}</div>${e.note ? `<p class="note" style="margin:0">„${esc(e.note)}”</p>` : ''}</div>`;
+        <div class="set-list">${(e.sets || []).map(t => `<span${isWarm(t) ? ' class="wu"' : ''}>${isWarm(t) ? '<b>R</b> ' : ''}${esc(e.mode === 'time' ? fmtN(t.sec) + ' s' + (t.kg ? ' · ' + fmtN(t.kg) + ' kg' : '') : (t.kg ? fmtN(t.kg) + ' kg × ' : '') + (t.reps ?? 0))}</span>`).join('')}</div>${e.note ? `<p class="note" style="margin:0">„${esc(e.note)}”</p>` : ''}</div>`;
     }
     return h + `<div class="row"><button class="btn sm" data-act="sedOpen">${svg('edit','i s')}Edytuj</button><button class="btn sm danger" data-act="sessDel" data-id="${esc(x.id)}">${svg('trash','i s')}Usuń trening</button></div>`;
   },
@@ -161,7 +198,8 @@ const SHEETS = {
       <div class="field"><label class="lbl" for="st-pw">Treningów w tygodniu (cel serii na mapie mięśni)</label><select class="input" id="st-pw" data-bind="setting" data-f="perWeek">${[1, 2, 3, 4, 5, 6].map(v => `<option value="${v}" ${perWeek() === v ? 'selected' : ''}>${v} · cel ${WK_TARGET[v]} serii na partię</option>`).join('')}</select></div>
       <div class="field"><label class="lbl" for="st-bar">Gryf do kalkulatora talerzy</label><select class="input" id="st-bar" data-bind="setting" data-f="bar">${[20, 15, 10].map(v => `<option value="${v}" ${+st.bar === v ? 'selected' : ''}>${v} kg</option>`).join('')}</select></div>
       <h3 class="h3">Zapis danych</h3>
-      <p class="note">${store.mode === 'fire' ? `Plany i historia folderu „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się tylko w tej przeglądarce. Zrób kopię zapasową poniżej.'}</p>
+      <p class="note">${store.mode === 'fire' ? `Plany i historia konta „${esc(FOLDER ? FOLDER.name : '')}” zapisują się w internecie. Otworzysz je na każdym urządzeniu, wybierając to samo konto.` : store.mode === 'cloud' ? 'Plany i historia zapisują się na twoim koncie claude.ai, więc widzisz je na telefonie i na komputerze.' : 'Plany i historia zapisują się tylko w tej przeglądarce. Zrób kopię zapasową poniżej.'}</p>
+      ${lastErr ? `<p class="note" role="note">Dla pomocy technicznej – ostatni błąd synchronizacji (${esc(lastErr.where)}, ${esc(new Date(lastErr.at).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}))}): ${esc(lastErr.code)}.</p>` : ''}
       <h3 class="h3">Źródła danych</h3>
       <p class="note"><span>Model mięśni: BodyParts3D, © The Database Center for Life Science, <a class="src-a" href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.pl" target="_blank" rel="noopener noreferrer">CC BY-SA 2.1 Japan</a> (<a class="src-a" href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noopener noreferrer">lifesciencedb.jp/bp3d</a>). Model uproszczony i przerobiony na potrzeby aplikacji; przeróbka podlega tej samej licencji.</span></p>
       <p class="note"><span>Płaski manekin z mięśniami: <a class="src-a" href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener noreferrer">react-native-body-highlighter</a>, © 2022 ELABBASSI Hicham, licencja MIT; podział na części: Dziennik siłowni.</span></p>
@@ -169,8 +207,8 @@ const SHEETS = {
       ${isOwnerAcc() ? '<h3 class="h3">Zgłoszenia poprawek</h3><p class="note">Poprawki wspólnej bazy zgłoszone przez użytkowników czekają na Twoje sprawdzenie.</p><div class="row"><button class="btn sm" data-act="repOpen">Pokaż zgłoszenia</button></div>' : ''}
       <h3 class="h3">Kopia zapasowa</h3>
       <div id="bk-box" class="stack">${backupBox(s)}</div>
-      <div class="field"><label class="lbl" for="imp">Przywróć z kopii</label><textarea class="input" id="imp" placeholder="Wklej tutaj skopiowane dane"></textarea></div>
-      <div class="row"><button class="btn sm" data-act="importAsk">Przywróć dane</button></div>`;
+      <div class="field"><label class="lbl" for="imp">Przywróć z kopii (plik albo wklejony tekst)</label><textarea class="input" id="imp" placeholder="Wklej tutaj skopiowane dane"></textarea></div>
+      <div class="row"><button class="btn sm" data-act="importAsk">Przywróć dane</button><button class="btn sm" data-act="impPick">Wybierz plik kopii</button><input type="file" id="impfile" accept=".json,application/json,text/plain" hidden></div>`;
   },
   summary(s){
     const x = SESS.find(q => q.id === s.id); if (!x) return sheetHead('Podsumowanie') + '<p class="muted">Brak treningu.</p>';
@@ -181,7 +219,7 @@ const SHEETS = {
       const found = newRecords(e, x, bw); recs += found.length;
       const c = prev ? cmpLast(e, prev, bw) : {up:false, html:'<span class="cmp new">pierwszy raz</span>'};
       if (c.up) up++; if (c.unit === 'kg 1RM') rm = true;
-      const sets = e.sets.map(t => setShort(t, e.mode, bw)).join(' · ');
+      const sets = e.all.map(t => (isWarm(t) ? 'R ' : '') + setShort(t, e.mode, bw)).join(' · ');   // F2: rozgrzewki widać z literą R, ale porównanie i rekordy liczą tylko serie robocze
       rows += `<div class="sum-row"><div><b>${esc(name)}</b><span>${esc(sets)}</span>${found.map(r => `<span class="rec">${esc(r)}</span>`).join('')}</div>${c.html}</div>`;
     }
     const n = list.length;
@@ -196,12 +234,12 @@ const SHEETS = {
     const staleTxt = isStale() ? `<p class="note" style="margin:0">Trening „${esc(ACTIVE.dayName)}” z ${esc(fmtDate(new Date(ACTIVE.startedAt).toISOString(), {weekday:'long', day:'numeric', month:'long'}))} nie został zakończony. Zapisz go teraz, żeby nie przepadł. Czas liczę do ostatniej odhaczonej serii.</p>` : '';
     return sheetHead('Zakończ trening') + staleTxt + (s.auto ? `<p class="muted" style="margin:0">Wszystkie serie zrobione. Zapisać trening? Jeśli chcesz jeszcze coś dorobić, zamknij to okno.</p>` : '') + `<div class="tiles"><div class="tile"><div class="l">Czas</div><div class="v">${fmtDur(sess.dur)}</div></div><div class="tile"><div class="l">Serie</div><div class="v">${sessSets(sess)}</div></div>
       <div class="tile"><div class="l">Objętość</div><div class="v">${fmtN(Math.round(sessVol(sess)))} <small>kg</small></div></div><div class="tile"><div class="l">Ćwiczenia</div><div class="v">${sess.ex.length}</div></div></div>
-      ${sessSets(sess) ? '' : '<p class="note">Nie odhaczyłeś żadnej serii, więc nie ma czego zapisać.</p>'}
+      ${sess.ex.length ? '' : '<p class="note">Nie odhaczyłeś żadnej serii, więc nie ma czego zapisać.</p>'}
       ${linked ? `<label class="toggle"><input type="checkbox" id="fin-upd" ${s.upd ? 'checked' : ''} data-bind="finUpd">Zapisz dzisiejsze ciężary i wyższe powtórzenia w planie</label>` : ''}
-      <div class="sheet-f" style="flex-wrap:wrap"><button class="btn primary" data-act="finishSave" ${sessSets(sess) ? '' : 'disabled'}>Zapisz trening</button><button class="btn danger" data-act="discardAsk">Odrzuć</button></div>`;
+      <div class="sheet-f" style="flex-wrap:wrap"><button class="btn primary" data-act="finishSave" ${sess.ex.length ? '' : 'disabled'}>Zapisz trening</button><button class="btn danger" data-act="discardAsk">Odrzuć</button></div>`;
   },
   folders(){
-    let h = sheetHead('Kto ćwiczy?') + `<section class="plan">${FOLDERS.map(f => { const cur = FOLDER && f.id === FOLDER.id; return `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div><div class="dn">${esc(f.name)}</div>${cur ? '<div class="dm">otwarty teraz</div>' : ''}</div>${cur ? svg('check','i s') : svg('chev','i s chev')}</button>`; }).join('')}</section>` + newFolderField();
+    let h = sheetHead('Kto ćwiczy?') + `<section class="plan">${FOLDERS.map(f => { const cur = FOLDER && f.id === FOLDER.id; return `<button class="dayrow plan-link" data-act="folderOpen" data-id="${esc(f.id)}"><div><div class="dn">${esc(f.name)}</div>${cur ? '<div class="dm">otwarty teraz</div>' : delStuck(f.id) ? '<div class="dm">usuwanie przerwane – stuknij, żeby dokończyć</div>' : ''}</div>${cur ? svg('check','i s') : svg('chev','i s chev')}</button>`; }).join('')}</section>` + newFolderField();
     if (FOLDER) h += `<h3 class="h3">Konto „${esc(FOLDER.name)}”</h3>
       <div class="field"><label class="lbl" for="rnfolder">Zmień nazwę</label><div class="row" style="flex-wrap:nowrap"><input class="input" id="rnfolder" maxlength="40" value="${esc(FOLDER.name)}" autocomplete="off"><button class="btn" data-act="folderRename">Zapisz</button></div></div>
       ${(cf => !cf ? '' : cf.pin
@@ -224,8 +262,8 @@ const SHEETS = {
       + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn danger fill" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Sprawdzam…' : 'Usuń konto'}</button></div>`;
     if (m === 'change') return sheetHead('Zmień PIN') + `<p style="margin:0">Podaj obecny PIN i nowy. Pozostałe urządzenia zostaną wylogowane z konta „${esc(s.name)}” i będą musiały podać nowy PIN.</p>`
       + inp('pin0', 'Obecny PIN') + inp('pin1', 'Nowy PIN') + inp('pin2', 'Powtórz nowy PIN') + err
-      + (s.wait ? `<p class="note" role="status" style="margin:0">Baza jeszcze nie potwierdziła zmiany (brak połączenia?). PIN nie jest zmieniony, dopóki nie wróci internet – zostaw tę stronę otwartą. Do tego czasu obowiązuje stary PIN.</p>` : '')
-      + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn primary" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? (s.wait ? 'Czekam na bazę…' : 'Sprawdzam…') : 'Zmień PIN'}</button></div>`;
+      + (s.wait ? `<p class="note" role="status" style="margin:0">Konto jeszcze nie potwierdziło zmiany (brak połączenia?). PIN nie jest zmieniony, dopóki nie wróci internet – zostaw tę stronę otwartą. Do tego czasu obowiązuje stary PIN.</p>` : '')
+      + `<div class="sheet-f"><button class="btn" data-act="closeSheet">Anuluj</button><button class="btn primary" data-act="pinGo" ${s.busy ? 'disabled' : ''}>${s.busy ? (s.wait ? 'Czekam na konto…' : 'Sprawdzam…') : 'Zmień PIN'}</button></div>`;
     const txt = m === 'enter' ? (s.changed ? `PIN do konta „${esc(s.name)}” został zmieniony na innym urządzeniu. Podaj nowy PIN.` : `Podaj 4-cyfrowy PIN do konta „${esc(s.name)}”. Na tym urządzeniu wystarczy zrobić to raz.`)
       : m === 'new' ? `Ustaw 4-cyfrowy PIN do nowego konta „${esc(s.name)}”. Bez niego nikt inny nie zobaczy ani nie usunie planów i treningów.`
       : `Konto „${esc(s.name)}” nie ma PIN-u. Ustaw 4 cyfry – od teraz nowe telefony i przeglądarki otworzą je tylko po podaniu PIN-u.`;

@@ -241,6 +241,35 @@ przypadek_d2('D2-5: partia trenowana wczoraj, ale poniżej celu: karta nie pisze
   ok(weekCard().includes('Wszystkie główne partie'), 'po osiągnięciu celu: ' + tekst(weekCard()));
 """)
 
+# ---------- F2: serie rozgrzewkowe nie liczą się do serii ----------
+przypadek('F2-O1: mapa tygodnia: rozgrzewka 40 kg + 3×80 kg przysiadu to 3 serie tygodnia (czworogłowe 3, pośladki 3), nie 4')(r"""() => {
+  SESS = [{id:'s', date:new Date().toISOString(), ex:[{exId:'Barbell_Squat', mode:'reps', n:3, sets:[{kg:40, reps:5, warm:true}, {kg:80, reps:8}, {kg:80, reps:8}, {kg:80, reps:8}]}]}];
+  const g = Object.fromEntries(weekStats().map(q => [q.name, q.sets]));
+  eq([g['Czworogłowe uda'], g['Pośladki']], [3, 3], 'tydzień');
+  eq([sessSets(SESS[0]), sessVol(SESS[0])], [3, 3 * 80 * 8], 'liczba serii i objętość treningu');
+}""")
+
+przypadek('F2-O2: bez znacznika liczenie jak dotąd (4 serie = 4)')(r"""() => {
+  SESS = [{id:'s', date:new Date().toISOString(), ex:[{exId:'Barbell_Squat', mode:'reps', sets:[{kg:40, reps:5}, {kg:80, reps:8}, {kg:80, reps:8}, {kg:80, reps:8}]}]}];
+  eq(weekStats().find(q => q.name === 'Czworogłowe uda').sets, 4, 'tydzień'); eq([sessSets(SESS[0]), sessVol(SESS[0])], [4, 40 * 5 + 3 * 80 * 8], 'trening');
+}""")
+
+przypadek('F2-O3: plan: rozgrzewka nie liczy się do serii na partię w planie, w pokryciu programu i w ocenie planu')(r"""() => {
+  const it = poz('Barbell_Squat', 4); it.sets[0].warm = true;
+  eq([partie(['Barbell_Squat', 3])['Czworogłowe uda'], planGroupSets([it]).find(q => q.name === 'Czworogłowe uda').sets], [3, 3], 'planGroupSets');
+  S.plans = [{id:'P', name:'Test', items:[it]}];
+  eq(programSets().find(q => q.name === 'Czworogłowe uda').sets, Math.round(3 * programFactor() * 2) / 2, 'programSets');
+  const r = planReview(S.plans[0]); eq(r.rows.find(q => q.name === 'Czworogłowe uda').sets, 3, 'planReview');
+}""")
+
+przypadek('F2-O4: ocena planu: liczba serii (próg „Krótki trening”, „N serii”) bez rozgrzewek, czas planu jak dotąd')(r"""() => {
+  const a = poz('Barbell_Squat', 4), b = poz('Barbell_Squat', 4); a.sets[0].warm = true;
+  S.plans = [{id:'P', name:'A', items:[a]}]; const ra = planReview(S.plans[0]);
+  S.plans = [{id:'P', name:'B', items:[b]}]; const rb = planReview(S.plans[0]);
+  eq([ra.total, rb.total, ra.time === rb.time], [3, 4, true], 'serie w ocenie planu, czas bez zmian (rozgrzewka zajmuje czas)');
+  ok(planReview({id:'P', name:'A', items:[a, poz('Barbell_Curl', 4)]}).total === 7, 'suma z drugim ćwiczeniem');
+}""")
+
 
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'

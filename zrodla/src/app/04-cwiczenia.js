@@ -243,6 +243,18 @@ const MUSCLE_REGIONS = {
 const GROUP_MUSCLES = {'Klatka piersiowa':['klatka piersiowa'], 'Plecy':['najszerszy grzbietu','środek pleców'], 'Barki':['barki'],
   'Biceps':['biceps'], 'Triceps':['triceps'], 'Czworogłowe uda':['czworogłowe uda'], 'Dwugłowe uda':['dwugłowe uda'],
   'Pośladki i biodra':['pośladki'], 'Łydki':['łydki'], 'Brzuch':['brzuch']};
+// E7-04: mięśnie do wyboru w formularzu własnego ćwiczenia – te same ogólne nazwy, które manekin przelicza na szczegółowe (MUSCLE_COARSE).
+// Wybór zapisuje się w polach primary / secondary (jak w ćwiczeniach z bazy); puste primary = mięśnie z partii (GROUP_MUSCLES), jak dotąd.
+const CF_MUSCLES = ['klatka piersiowa', 'najszerszy grzbietu', 'środek pleców', 'kaptury', 'prostowniki grzbietu', 'barki', 'biceps', 'triceps', 'przedramiona',
+  'brzuch', 'czworogłowe uda', 'dwugłowe uda', 'pośladki', 'przywodziciele', 'odwodziciele', 'łydki', 'szyja'];
+const cfPicked = list => CF_MUSCLES.filter(m => (list || []).includes(m));
+const cfMusSum = f => f.primary.length || f.secondary.length ? [f.primary.length ? 'główne: ' + cfPicked(f.primary).join(', ') : 'główne: z partii', f.secondary.length ? 'pomocnicze: ' + cfPicked(f.secondary).join(', ') : ''].filter(Boolean).join(' · ') : 'z partii, bez pomocniczych';
+function cfMuscles(f){
+  const group = (r, label) => `<div class="field"><span class="lbl">${label}</span><div class="chips" role="group" aria-label="${label}">${CF_MUSCLES.map(m => `<button class="chip" data-act="cfMus" data-r="${r}" data-m="${m}" aria-pressed="${f[r].includes(m)}">${m}</button>`).join('')}</div></div>`;
+  return `<details class="cf-mus" ${f.primary.length || f.secondary.length ? 'open' : ''}><summary><span class="lbl">Mięśnie (opcjonalnie)</span><span class="cf-sum">${esc(cfMusSum(f))}</span></summary>
+    <div class="stack">${group('primary', 'Główne')}${group('secondary', 'Pomocnicze')}
+    <p class="note" style="margin:0">Mięsień główny to 1 seria na mapie tygodnia i w ocenie planu, pomocniczy pół. Bez wyboru głównych liczę mięśnie z partii.</p></div></details>`;
+}
 function musclesOf(e){
   const primary = (e.primary || []).length ? e.primary : (GROUP_MUSCLES[e.group] || []);
   return {primary, secondary:e.secondary || []};
@@ -251,8 +263,10 @@ function musclesOf(e){
 function exMuscles(e){
   if (typeof MUSCLE_EX !== 'undefined' && MUSCLE_EX[e.id]) return MUSCLE_EX[e.id];
   const {primary, secondary} = musclesOf(e);
-  const conv = list => [...new Set(list.flatMap(m => (typeof MUSCLE_COARSE !== 'undefined' && MUSCLE_COARSE[m]) || []))];
-  return {p:conv(primary), s:conv(secondary)};
+  const conv = list => [...new Set(list.flatMap(m => typeof MUSCLE_COARSE !== 'undefined' && Object.prototype.hasOwnProperty.call(MUSCLE_COARSE, m) ? MUSCLE_COARSE[m] : []))];
+  let p = conv(primary);
+  if (!p.length) p = conv(GROUP_MUSCLES[e.group] || []);   // zapisane primary nic nie mówi manekinowi (np. obce nazwy z kopii): mięśnie z partii
+  return {p, s:conv(secondary).filter(k => !p.includes(k))};   // mięsień główny nie powtarza się wśród pomocniczych (obły większy jest w dwóch ogólnych nazwach)
 }
 // Manekin 3D (obracany) jest dostępny w wersji webowej: window.M3D = {js, glb}. W innym razie płaski manekin.
 const has3D = (() => { try { return !!(window.M3D && document.createElement('canvas').getContext('webgl')); } catch (e) { return false; } })();

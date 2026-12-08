@@ -50,6 +50,7 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 ## Budowanie, test, wdrożenie (z katalogu repozytorium)
 - Strona: `python3 -I zrodla/build_web.py .` → `web/` (wstawia bazę ćwiczeń, Firebase, manekina 3D, wersję service workera).
 - Wersja testowa: `python3 -I zrodla/build.py` → `zrodla/dist/index.html` (bez Firebase i bez 3D; dane w localStorage).
+- Testy logiki (E3), jedna komenda: `python3 testy/logika/uruchom.py` (buduje wersję testową i równolegle uruchamia zapis, progresję, ocenę planu, postępy, dietę, dane i kopię, kompletność danych, `produkty.csv`; ok. 1 min; `--pokrycie` = tabela funkcji, `--szczegoly` = każdy przypadek). Funkcje biorą się ze zbudowanego `zrodla/dist/index.html`, nie są kopiowane do testów; nowa funkcja logiki = przypadek zwykły i brzegowy w `testy/logika/*.py`, a poprawka błędu zaczyna się od testu, który go pokazuje (błąd, którego nie naprawiasz od razu: `znany='opis'` i `znany_tekst='fragment komunikatu'` przy przypadku; inny wyjątek = błąd). Karta ćwiczenia (D5), test dymny i start offline zostają osobno (ekrany, nie logika).
 - Test: `python3 testy/dymny/dymny.py --silniki chromium` (lokalnie Chrome z `/usr/bin/google-chrome`; WebKit zwykle tylko w Actions) zamiast własnych skryptów,
   a zasada brzmi: nowy błąd = nowy krok w tym teście (błąd aplikacji, którego nie naprawiasz od razu, wpisz do `ZNANE_BLEDY` z numerem).
 - Test logiki zapisu planów i treningów (A6): `node testy/zapis/test_zapis.js` (Node, bez przeglądarki i bez Firebase; sztuczny serwer i dwa urządzenia,
@@ -62,6 +63,11 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   `finishSave` żadnego z nich nie ustawia. Nowe pole planu dopisz do `importSanitize` i `shareSanitize` (wyjątek: `kgAt` celowo nie przechodzi przez udostępnianie –
   ciężar autora wygrywałby z historią odbiorcy). `bReps` jest w `LIM` (przycina go `clampSets`, także w `normalize`). Gdy `kgAt` wygrał, ćwiczenie w treningu ma `fromPlan` i `progHint` milczy.
   Rada po `PROG_MISSES` proponuje zejście o co najmniej `PROG_DROP` (5%) w pełnych krokach sprzętu i „Ustaw” wpisuje ten ciężar. W edytorze planu −/+ przerw w superserii ustawia wspólną wartość całej grupie (jak `wRest`).
+  Serie rozgrzewkowe (F2): znacznik `set.warm === true` przy serii (plan, trening w toku, zapis; brak pola = seria robocza, `false` i inne wartości `clampSets` usuwa). Stuknięcie w numer serii
+  (ACT `psetWarm`, `wWarm`, `sedWarm`) zamienia go na „R”. Statystyki biorą `workSets`/`workCount` (`sessEx` ma `sets` = tylko robocze, `all` = z rozgrzewkami; `n` w zapisie = liczba serii roboczych):
+  seria tygodnia, objętość, rekordy, Postępy, `progSuggest` (rozgrzewka ma `null` w `sets`/`down`), „Ustaw”, „Szybka zmiana”, wypełnianie w dół i `startKg` (numer serii roboczej, rozgrzewka z planu). Po rozgrzewce brak pytania o zapas.
+  Nowe miejsce, które czyta serie z zapisów lub planu, ma użyć `workSets`, a nowy obiekt serii skopiować znacznik przez `warmFlag`. Przypadki: `testy/progresja` (F2-*), `testy/ocena` (F2-O*), `testy/postepy` (F2-P*), krok „F2” w teście dymnym.
+  Numer serii jest przyciskiem, więc nie klikaj go w testach jako „miejsca neutralnego” (do wyjścia z pola służy nagłówek wiersza).
 - Test logiki liczenia serii i oceny planu (B8, B7): `python3 testy/ocena/test_ocena.py` po `build.py` (Chromium, sztuczne dane); rusza w `test.yml`.
   Mięśnie ćwiczenia w `MUSCLE_EX`: `p` = główne (1 seria), `s` = pomocnicze (0,5), `st` = stabilizujące i chwyt (0; manekin pokazuje je jak pomocnicze, `bmShown`).
   Ćwiczenia z grupy Cardio nie liczą się do serii (`isCardio`). Zmiana tabeli, liczenia, celów, `planReview` albo szablonów = przypadek tam.
@@ -92,10 +98,22 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   E3-22: zamienniki (`swapCandidates`) – punkty za wspólne mięśnie plus premia za tę samą partię, a tylko w niej za poziom `ORDER_TIERS` (`SWAP_*`; pola 20–28 to jeden poziom, `swapLevel`),
   w tej samej partii wystarczy dopasowanie przez mięsień pomocniczy kandydata, z jednego pola innego niż pole oryginału najwyżej `SWAP_PER_TIER` propozycji,
   własne ćwiczenia są kandydatami (do `SWAP_OWN` z partii ma zawsze miejsce), cardio tylko za cardio. Zmiana punktów = przypadek tam.
+- Test kopii, eksportu i przywracania (D7): `python3 testy/kopia/test_kopia.py` po `build.py` (Chromium, sztuczne dane, sztuczny Firebase tylko dla kopii); rusza w `test.yml`.
+  Zmiana w `exportPrep`, `exportFile`, `fileSave`, `csvSessions`/`csvDiet` (średnik, przecinek dziesiętny, BOM, cudzysłowy, apostrof przed `= + - @`), `importFrom`, `saveSessions`, `bkSessions` albo przypomnieniu o kopii (`bkRemindMaybe`) = przypadek tam.
+  Kopia (JSON) ma ten sam format co zawsze; kopia i eksport biorą WSZYSTKIE treningi osobnym zapytaniem (`bkSessions`), a nasłuch tylko `SESS_LIMIT` najnowszych. Przywracanie: lista treningów zapisana raz, do bazy paczkami (`SESS_BATCH`).
+- Test porządku w pamięci przeglądarki i usuwania kont (D7): `python3 testy/pamiec/test_pamiec.py` po `build.py` (Chromium, sztuczne dane, sztuczny Firebase); rusza w `test.yml`.
+  `LS.set` zwraca wynik (przy pełnej pamięci najpierw `lsGc`, potem jeden komunikat `lsFull`). Kopia lokalna dni diety na koncie w bazie = tylko okno `DIET_WINDOW` (60 dni, `dietLsDays`).
+  Konto nieotwierane od `ACC_STALE_DAYS` (90) dni traci lokalne dane (`lsGc`, znacznik `dz.f.<id>.seen`), chyba że ma niewysłane zmiany; konto usunięte w bazie traci je od razu (`accGone` w `watchFolders`, `accPurge`).
+  Przerwane usuwanie konta zostawia `dz.delPend` (kody udostępnień, nazwa): `folderOpen` proponuje dokończenie, `folderDeleteGo` je kończy. Zmiana któregokolwiek z nich = przypadek tam.
+  E7-04: mięśnie własnego ćwiczenia (formularz `cfMuscles`, lista `CF_MUSCLES` = klucze `MUSCLE_COARSE`) zapisują się w istniejących polach `primary` / `secondary`
+  (przechodzą przez `normalize`, `importSanitize`, `shareSanitize`); `primary` puste albo bez żadnej znanej nazwy = mięśnie z partii. Nowa nazwa w `MUSCLE_COARSE` = dopisz ją do `CF_MUSCLES` (pilnuje test).
 - Test startu bez sieci (A7a): `python3 testy/offline/offline.py --silniki chromium[,webkit]` (z katalogu repozytorium; potrzebuje Node i npm – przy pierwszym uruchomieniu buduje do katalogu tymczasowego prawdziwe moduły Firebase 10.14.1 z npm pod adresem udającym gstatic).
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,
   Firebase startuje (`FB.db`) i logowanie się rozwiązuje, zmiana planu i trening zapisują się lokalnie (stan, kolejka, lista niewysłanych); osobny scenariusz: internet jest, ale skrypt reCAPTCHA niedostępny (bloker).
   Rusza w `test.yml` po teście dymnym (Chromium i WebKit). W WebKit trasy Playwrighta omijają żądania przez service worker (runner ma internet), więc tam limity są luźniejsze, bez asercji logowania i bez `set_offline` – wiarygodny jest tylko Chromium. Scenariusz „libs-puste” opisuje znane ograniczenie (brak modułów Firebase w pamięci = Firebase nie wstaje do przeładowania; dane lokalne działają).
+- Test trwałej pamięci modelu 3D (D7, E6-01): `python3 testy/offline/model3d.py` po `build_web.py` (prawdziwy service worker ze `web/`, serwer lokalny, Chromium z programowym WebGL; rusza w `test.yml`).
+  Model (`models/`), `lib/` (poza `zxing-`, który ma pamięć `libs`) i `miesnie3d.js` leżą w trwałej pamięci `assets` (nie kasuje jej `activate`); klucz = adres z `?v=` albo skrót z budowania (`ASSET_HASH` w `sw.js`);
+  stara wersja pliku znika dopiero po zapisaniu nowej. Zmiana w tej gałęzi service workera (`build_web.py`) = przypadek tam.
 - Szkielet strony, z którego korzysta test (jak w prawdziwej stronie z build_web): `<!doctype html><html lang="pl"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1"><style>[hidden]{display:none!important}</style></head><body>` + zawartość `zrodla/dist/index.html`
   (podana przez `page.route`); reguła `[hidden]` jest konieczna, bo bez niej ukryta warstwa arkuszy zasłania przyciski. Dane testowe: `S.plans = templatePlans(TEMPLATES.find(t => t.id === 'fbw2'))`, potem `render()`.

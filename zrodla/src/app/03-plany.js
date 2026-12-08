@@ -1,5 +1,21 @@
 /* ====================== render główny ====================== */
-function render(){
+// D8 (E6-07): render() przerysowuje cały widok, więc pole, w którym ktoś pisze, znikało razem z fokusem (zmiana z bazy, lista kont innej osoby).
+// Zapamiętujemy pole (tag + atrybuty id, name, type i data-bind/f/i/j/k/id/day/meal, numer wśród takich samych) i kursor, po przerysowaniu oddajemy fokus nowemu polu.
+function focusSave(){
+  const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return null;
+  const root = a.closest('#view, #appbar'); if (!root) return null;
+  const sel = a.tagName.toLowerCase() + [...a.attributes].filter(x => /^(id|name|type|data-(bind|f|i|j|k|id|day|meal))$/.test(x.name)).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
+  let pos = null; try { pos = {s:a.selectionStart, e:a.selectionEnd, d:a.selectionDirection}; } catch {}
+  return {root:root.id, sel, i:[...root.querySelectorAll(sel)].indexOf(a), pos};
+}
+function focusRestore(k){
+  if (!k || topSheet() || (ACTIVE && ui.showWorkout) || document.activeElement?.isConnected && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  const el = k.i >= 0 && document.getElementById(k.root)?.querySelectorAll(k.sel)[k.i]; if (!el) return;
+  el.focus({preventScroll:true});
+  if (k.pos && k.pos.s != null) try { el.setSelectionRange(k.pos.s, k.pos.e, k.pos.d || 'none'); } catch {}
+}
+function render(){ const k = focusSave(); try { renderAll(); } finally { focusRestore(k); } }
+function renderAll(){
   CHARTS.clear();
   const t = TABS.find(t => t.id === ui.tab);
   const picking = FIRE && !FOLDER;
@@ -38,14 +54,17 @@ function recText(r, mode, bw){ return mode === 'time' ? fmtN(r.sec) + ' s' : r.k
 const isBW = exId => getEx(exId).equipment === 'Masa ciała';
 const setShort = (t, mode, bw) => mode === 'time' ? fmtN(t.sec) + ' s' : (t.kg ? (bw ? '+' : '') + fmtN(t.kg) + '×' : '') + (t.reps ?? 0);
 // D1 (E3-24): ćwiczenie wpisane w treningu kilka razy to jedno ćwiczenie – serie wszystkich wystąpień (osobno na powtórzenia i na czas).
+// F2: `sets` i `parts[].sets` zawierają tylko serie robocze (bez rozgrzewek); n (liczba serii w treningu) też jest liczbą serii roboczych.
 // parts = kolejne wystąpienia; n (liczba serii w planie treningu) tylko, gdy ma je każde wystąpienie.
 function sessEx(s){
   const out = [];
   for (const x of s.ex || []){
     if (!x.sets || !x.sets.length) continue;
+    const w = workSets(x.sets); if (!w.length) continue;   // F2: same rozgrzewki nie są wynikiem ćwiczenia
     const mode = x.mode === 'time' ? 'time' : 'reps'; let e = out.find(q => q.exId === x.exId && q.mode === mode);
-    if (!e) out.push(e = {exId:x.exId, name:x.name, mode, sets:[], parts:[]});
-    e.sets.push(...x.sets); e.parts.push(x);
+    if (!e) out.push(e = {exId:x.exId, name:x.name, mode, sets:[], all:[], parts:[]});
+    // sets = tylko serie robocze (stąd liczą się rekordy, Postępy, podpowiedzi); all = także rozgrzewki (do pokazania w podsumowaniu)
+    e.sets.push(...w); e.all.push(...x.sets); e.parts.push(w.length === x.sets.length ? x : {...x, sets:w});
   }
   for (const e of out){
     e.note = [...new Set(e.parts.map(q => q.note).filter(Boolean))].join(' · ');
@@ -105,7 +124,7 @@ function recordFor(exId, mode, before, excludeId){
   let b = null;
   for (const s of SESS){
     if (s.id === excludeId || (before && String(s.date) >= String(before))) continue;
-    for (const x of s.ex || []){ if (x.exId !== exId || (x.mode === 'time') !== (mode === 'time')) continue; const r = setBest(x.sets, mode); if (r && (!b || recBetter(r, b, mode))) b = r; }
+    for (const x of s.ex || []){ if (x.exId !== exId || (x.mode === 'time') !== (mode === 'time')) continue; const r = setBest(workSets(x.sets), mode); if (r && (!b || recBetter(r, b, mode))) b = r; }
   }
   return b;
 }
@@ -141,13 +160,13 @@ function matchView(e, spec, sibs = [spec], k = 0){
   const fit = cands.filter(q => own(q) && dist(q, spec) <= best + MATCH_TOL);
   return view(fit.length === 1 ? fit[0] : e.parts[0]);
 }
-const itemSpec = it => ({mode:it.mode === 'time' ? 'time' : 'reps', n:it.sets.length, want:it.sets.map(q => (it.mode === 'time' ? q.sec : q.bReps ?? q.reps) ?? null)});
+const itemSpec = it => { const w = workSets(it.sets); return {mode:it.mode === 'time' ? 'time' : 'reps', n:w.length, want:w.map(q => (it.mode === 'time' ? q.sec : q.bReps ?? q.reps) ?? null)}; };   // F2: bez rozgrzewek (historia ma tylko serie robocze)
 function itemPick(plan, it){ const same = plan.items.filter(q => q.exId === it.exId), sibs = same.map(itemSpec), k = same.indexOf(it); return e => matchView(e, sibs[k], sibs, k); }
 // karta w treningu: według pozycji planu; dodana albo zamieniona w treningu – według własnych serii i celów
 function cardPick(x){
   const plan = ACTIVE && planById(ACTIVE.planId), it = plan && x.itemId ? plan.items.find(q => q.id === x.itemId && q.exId === x.exId) : null;
   if (it) return itemPick(plan, it);
-  const n = x.pn ?? x.sets.length, spec = {mode:x.mode, n, want:x.sets.slice(0, n).map(q => (x.mode === 'time' ? q.tSec : q.tBase ?? q.tReps) ?? null)};
+  const w = workSets(x.sets), n = x.pn != null ? workCount(x.sets.slice(0, x.pn)) : w.length, spec = {mode:x.mode, n, want:w.slice(0, n).map(q => (x.mode === 'time' ? q.tSec : q.tBase ?? q.tReps) ?? null)};
   return e => matchView(e, spec);
 }
 function lastDone(planId){ return SESS.find(s => s.planId === planId || s.dayId === planId); }
@@ -203,13 +222,15 @@ function vHome(){
 // E3-16: przy hantlach wpisuje się ciężar jednej hantli
 const kgLabel = (exId, other) => getEx(exId).equipment === 'Hantle' ? 'kg (jedna hantla)' : other;
 function setsSummary(it, inSS){
-  const s = it.sets || []; if (!s.length) return 'brak serii';
+  const all = it.sets || []; if (!all.length) return 'brak serii';
+  const work = workSets(all), wu = work.length ? all.length - work.length : 0, s = work.length ? work : all;   // F2: rozgrzewki osobno, na końcu opisu (same rozgrzewki: opis jak dotąd)
   const same = (f) => s.every(x => x[f] === s[0][f]);
   let main;
   if (it.mode === 'time') main = same('sec') ? `${s.length} × ${s[0].sec ?? '–'} s` : s.map(x => (x.sec ?? '–')).join('/') + ' s';
   else main = same('reps') ? `${s.length} × ${s[0].reps ?? '–'}` : s.map(x => x.reps ?? '–').join('/');
   const kgs = s.map(x => x.kg).filter(v => v != null);
   if (kgs.length) main += ' · ' + (same('kg') ? fmtN(s[0].kg) : s.map(x => x.kg == null ? '–' : fmtN(x.kg)).join('/')) + ' kg';
+  if (wu) main += ` · + ${wu} ${pl(wu, 'rozgrzewka', 'rozgrzewki', 'rozgrzewek')}`;
   return inSS ? main : main + ' · przerwa ' + fmtRest(it.rest ?? S.settings.restSet);   // w superserii przerwa jest wspólna (nagłówek grupy)
 }
 function thumb(id){
@@ -265,14 +286,16 @@ function vItem(p, it, ii){
         <button data-act="itemMode" data-mode="reps" ${R} aria-pressed="${!t}">Powtórzenia</button><button data-act="itemMode" data-mode="time" ${R} aria-pressed="${t}">Czas</button></div>
         <span class="spacer"></span><button class="btn sm ghost" data-act="itemSwap" ${R}>Zamień</button><button class="btn sm ghost" data-act="exOpen" data-id="${esc(it.exId)}">${svg('info','i s')}Technika</button></div>
       <div class="ptable"><div class="prow head"><span>Seria</span><span>${t ? 'Czas (s)' : 'Powt.'}</span><span>${kgLabel(it.exId, 'Ciężar (kg)')}</span><span></span></div>`;
+    let wn = 0;   // F2: numer serii roboczej; rozgrzewka ma „R” zamiast numeru
     it.sets.forEach((s, si) => {
-      const f = t ? 'sec' : 'reps';
-      h += `<div class="prow"><span class="sn">${si + 1}.</span>
-        <input class="input" id="ps-${esc(it.id)}-${si}-${f}" inputmode="numeric" data-bind="pset" data-i="${si}" data-f="${f}" ${R} value="${esc(s[f] ?? '')}" aria-label="Seria ${si + 1}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
-        <input class="input" id="ps-${esc(it.id)}-${si}-kg" inputmode="decimal" data-bind="pset" data-i="${si}" data-f="kg" ${R} value="${esc(fmtN(s.kg))}" placeholder="–" aria-label="Seria ${si + 1}: ciężar w kg">
-        <button class="iconbtn sm plain" data-act="psetDel" data-i="${si}" ${R} aria-label="Usuń serię ${si + 1}">${svg('x','i s')}</button></div>`;
+      const f = t ? 'sec' : 'reps', warm = isWarm(s); if (!warm) wn++;
+      const Nm = warm ? 'Rozgrzewka' : 'Seria ' + wn;
+      h += `<div class="prow${warm ? ' warm' : ''}"><button class="wu-btn sn" data-act="psetWarm" data-i="${si}" ${R} aria-pressed="${warm}" aria-label="${Nm}: ${warm ? 'rozgrzewkowa, stuknij, żeby zmienić na roboczą' : 'stuknij, żeby oznaczyć jako rozgrzewkową'}">${warm ? '<span class="wu-tag">R</span>' : wn + '.'}</button>
+        <input class="input" id="ps-${esc(it.id)}-${si}-${f}" inputmode="numeric" data-bind="pset" data-i="${si}" data-f="${f}" ${R} value="${esc(s[f] ?? '')}" aria-label="${Nm}: ${t ? 'czas w sekundach' : 'powtórzenia'}">
+        <input class="input" id="ps-${esc(it.id)}-${si}-kg" inputmode="decimal" data-bind="pset" data-i="${si}" data-f="kg" ${R} value="${esc(fmtN(s.kg))}" placeholder="–" aria-label="${Nm}: ciężar w kg">
+        <button class="iconbtn sm plain" data-act="psetDel" data-i="${si}" ${R} aria-label="Usuń ${warm ? 'rozgrzewkę' : 'serię ' + wn}">${svg('x','i s')}</button></div>`;
     });
-    h += `</div><div class="row"><button class="btn sm" data-act="psetAdd" ${R}>${svg('plus','i s')}Dodaj serię</button><span class="muted small">Ciężar: puste = jak ostatnio (za pierwszym razem: masa ciała)</span></div>
+    h += `</div><div class="row"><button class="btn sm" data-act="psetAdd" ${R}>${svg('plus','i s')}Dodaj serię</button><span class="muted small">Ciężar: puste = jak ostatnio (za pierwszym razem: masa ciała). Numer serii: stuknij, żeby oznaczyć rozgrzewkę (R).</span></div>
       ${sp ? `<p class="muted small" style="margin:0">Superseria: obowiązuje dłuższa z przerw – po rundzie ${fmtRest(ssRest(p.items, ii))}, po całej superserii ${fmtRest(ssRest(p.items, ii, 'restAfter'))}.</p>` : ''}
       <div class="rests">
         <div><span>Przerwa między seriami</span><span class="stepper"><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="-15" ${R} aria-label="Krócej">−</button><b>${fmtRest(sp ? ssRest(p.items, ii) : it.rest)}</b><button class="iconbtn sm" data-act="restStep" data-f="rest" data-d="15" ${R} aria-label="Dłużej">+</button></span></div>
