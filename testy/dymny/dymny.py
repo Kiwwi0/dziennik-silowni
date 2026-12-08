@@ -2320,11 +2320,12 @@ def scenariusz(r):
         # zwykły komunikat nie zasłania widocznego błędu: czeka i pokazuje się po jego zamknięciu
         page.evaluate("() => toast('Zapisano.')")
         expect(page.locator('#toast.err')).to_contain_text('Nie udało się zapisać')
+        page.evaluate("() => { window.__ev = []; for (const n of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) document.addEventListener(n, e => window.__ev.push([n, e.target && (e.target.id || e.target.tagName), e.defaultPrevented, typeof SW !== 'undefined' ? !!SW.eat : null, typeof SW !== 'undefined' ? !!SW.open : null]), true); const o = ACT.toastClose; ACT.toastClose = (...a) => { window.__ev.push(['ACT.toastClose']); return o(...a); }; }")
         r.klik('#toast')
         try: expect(page.locator('#toast.show')).to_contain_text('Zapisano.', timeout=3000)
         except AssertionError as e:
             diag = page.evaluate("() => { const t = document.getElementById('toast'), b = t.getBoundingClientRect(), el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return JSON.stringify({cls:t.className, txt:t.textContent, act:t.dataset.act || null, errOn:toastErrOn, q:!!toastQ, rect:[b.left, b.top, b.width, b.height], hit:el && (el.id || el.tagName + '.' + el.className)}); }")
-            raise AssertionError(f'toast po stuknięciu: {diag}') from e
+            raise AssertionError(f'toast po stuknięciu: {diag} zdarzenia={page.evaluate("() => JSON.stringify(window.__ev)")}') from e
         assert page.evaluate("() => [document.getElementById('toast').getAttribute('role'), document.getElementById('toast').classList.contains('err')]") == ['status', False], 'po błędzie role ma wrócić do status'
         page.evaluate("() => toastErr('Błąd 2.')"); r.klik('#toast'); expect(page.locator('#toast.show')).to_have_count(0)
         # kod techniczny tylko w Ustawieniach, w komunikacie jest słowo „konto”, bez „bazy” i „folderu”
