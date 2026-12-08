@@ -1087,7 +1087,7 @@ def scenariusz(r):
     def pole(j, f='kg', root='#workout'):
         return page.locator(f'{root} input[data-bind="wset"][data-j="{j}"][data-f="{f}"]')
 
-    def wyjdz(neutralny='#workout .srow.head span'):
+    def wyjdz(neutralny='BLUR'):
         """Wyjście z pola: stuknięcie obok, a gdy pole nadal ma fokus (iOS/WebKit nie zdejmuje fokusu przy stuknięciu w tekst), blur jak przycisk „Gotowe”."""
         if neutralny != 'BLUR': r.klik(neutralny)   # 'BLUR' = bez stuknięcia: w WebKit po fokusie układ się przesuwa i stuknięcie w nagłówek trafiało w przycisk rozgrzewki (F2)
         page.evaluate("() => { const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); }")
