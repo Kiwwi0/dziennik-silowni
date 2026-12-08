@@ -171,6 +171,10 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.4}
 .search .input{padding-left:42px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips::-webkit-scrollbar{display:none}
+.cf-mus summary{min-height:44px;padding:4px 0;cursor:pointer}
+.cf-mus .cf-sum{display:block;font-size:13px;color:var(--muted);line-height:1.35}
+.cf-mus .stack{padding-top:8px}
+.cf-mus .chip{min-height:44px}
 .chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:13.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
@@ -527,21 +531,21 @@ main{padding-block:2px 28px}
 .tb-time{font-weight:800;font-stretch:115%;font-size:46px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .tbar.idle .tb-time{color:var(--tb-muted)}
 .tbar.soon .tb-time{color:var(--tb-warn)}
-.tbar.over{background:var(--tb-over);color:var(--tb-over-ink)}
-.tbar.over .tb-lbl{color:var(--tb-over-ink)}
+.tbar.over,.tbar.goal{background:var(--tb-over);color:var(--tb-over-ink)}
+.tbar.over .tb-lbl,.tbar.goal .tb-lbl{color:var(--tb-over-ink)}
 .tb-btns{display:flex;gap:6px}
 .tbtn{min-width:50px;height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--tb-line);background:transparent;color:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .tbtn.main{background:var(--tb-ink);color:var(--tb-bg);border-color:var(--tb-ink)}
-.tbar.over .tbtn{border-color:var(--tb-over-ink)}
-.tbar.over .tbtn.main{background:var(--tb-over-ink);color:var(--tb-over)}
+.tbar.over .tbtn,.tbar.goal .tbtn{border-color:var(--tb-over-ink)}
+.tbar.over .tbtn.main,.tbar.goal .tbtn.main{background:var(--tb-over-ink);color:var(--tb-over)}
 .tbar .tb-rir .wrap{display:flex;align-items:center;gap:6px;padding-block:8px 0}
 .tb-rir span{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--tb-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb-rir button{flex:none;min-width:48px;min-height:44px;border-radius:10px;border:1px solid var(--tb-line);background:transparent;color:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .tb-rir button[aria-pressed="true"]{background:var(--tb-ink);color:var(--tb-bg);border-color:var(--tb-ink)}
-.tbar.over .tb-rir span{color:var(--tb-over-ink)}
-.tbar.over .tb-rir button{border-color:var(--tb-over-ink)}
-.tbar.over .tb-rir button[aria-pressed="true"]{background:var(--tb-over-ink);color:var(--tb-over)}
-.tbar.over .tb-lbl{font-size:21px;font-weight:800;line-height:1.1}
+.tbar.over .tb-rir span,.tbar.goal .tb-rir span{color:var(--tb-over-ink)}
+.tbar.over .tb-rir button,.tbar.goal .tb-rir button{border-color:var(--tb-over-ink)}
+.tbar.over .tb-rir button[aria-pressed="true"],.tbar.goal .tb-rir button[aria-pressed="true"]{background:var(--tb-over-ink);color:var(--tb-over)}
+.tbar.over .tb-lbl,.tbar.goal .tb-lbl{font-size:21px;font-weight:800;line-height:1.1}
 .tbar.flash{animation:tbflash .6s ease-in-out 5}
 @keyframes tbflash{0%,100%{filter:none}50%{filter:brightness(1.45) saturate(1.3)}}
 @media (prefers-reduced-motion: reduce){.tbar.flash{animation:none}}
@@ -1285,7 +1289,7 @@ function openFolder(f){
   }, () => {});
   watchActive(fid);
   render();
-  if (SHARE_PENDING){ const c = SHARE_PENDING; SHARE_PENDING = null; setTimeout(() => openShareImport(c), 300); }
+  if (SHARE_PENDING){ const c = SHARE_PENDING; SHARE_PENDING = null; setTimeout(() => openShareImport(c, true), 300); }
   else setTimeout(a2hsMaybe, 800);
 }
 /* Podpowiedź o ekranie początkowym: tylko iPhone, tylko w karcie Safari (nie z ikony), po wejściu na konto, najwyżej raz na 30 dni. */
@@ -1310,12 +1314,20 @@ const shareFmt = c => c.slice(0, 3) + '-' + c.slice(3);
 const shareClean = s => String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 const shareLink = c => location.origin + location.pathname + '?plan=' + c;
 function shareNewCode(){ return [...crypto.getRandomValues(new Uint8Array(6))].map(x => SHARE_ABC[x % SHARE_ABC.length]).join(''); }
-let SHARE_PENDING = null, shareBusy = false, shareKnown = null;
+let SHARE_PENDING = null, shareBusy = false, shareKnown = null, SHARE_OPENED = false;
 const shareSent = new Map();   // kod → treść ostatnio wysłana do bazy
+// E6-15: kod z linku ?plan= zdejmujemy z adresu, ale trzymamy w sessionStorage (ta karta) do chwili użycia albo zamknięcia arkusza „Plan z kodu” –
+// odświeżenie strony przed podaniem PIN-u go nie gubi. Zwykła zmienna zostaje na wypadek, gdyby sessionStorage było zablokowane.
+const SHARE_SS = 'dz.sharePending';
+const shareStash = c => { try { if (c) sessionStorage.setItem(SHARE_SS, c); else sessionStorage.removeItem(SHARE_SS); } catch {} };
 try {
   const q = new URLSearchParams(location.search).get('plan');
-  if (q){ SHARE_PENDING = shareClean(q); history.replaceState(null, '', location.pathname + location.hash); }
+  if (q){ SHARE_PENDING = shareClean(q); shareStash(SHARE_PENDING); history.replaceState(null, '', location.pathname + location.hash); }
+  else { let v = null; try { v = sessionStorage.getItem(SHARE_SS); } catch {} if (v) SHARE_PENDING = shareClean(v); }
 } catch {}
+function shareStashSync(){   // arkusz „Plan z kodu” otwarty z linku zniknął (zamknięty, dodany plan, inny arkusz) → kod do niczego już niepotrzebny
+  if (SHARE_OPENED && !sheets.some(x => x.type === 'shareImp')){ SHARE_OPENED = false; shareStash(null); }
+}
 function sharePayload(p){
   const items = p.items.map(({id, ...it}) => it);
   const ids = new Set(items.map(i => i.exId));
@@ -1348,24 +1360,51 @@ function shareSanitize(d){
   const str = (v, n) => String(v ?? '').slice(0, n);
   const num = (v, a, b, def) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(b, Math.max(a, +v)) : def;
   const strs = v => Array.isArray(v) ? v.slice(0, 30).map(x => str(x, 300)) : [];
-  const custom = (Array.isArray(d.custom) ? d.custom : []).filter(c => c && /^c_[a-z0-9]{1,30}$/.test(c.id)).slice(0, 60).map(c => ({
+  const seenC = new Set();   // E2-15: dwa ćwiczenia o tym samym id w kodzie – bierzemy pierwsze
+  const custom = (Array.isArray(d.custom) ? d.custom : []).filter(c => c && typeof c.id === 'string' && /^c_[a-z0-9]{1,30}$/.test(c.id) && !seenC.has(c.id) && seenC.add(c.id)).slice(0, 60).map(c => ({
     id:c.id, name:str(c.name, 80) || 'Ćwiczenie', group:str(c.group, 40), equipment:str(c.equipment, 40), mode:c.mode === 'time' ? 'time' : 'reps',
     steps:strs(c.steps), tips:strs(c.tips), primary:strs(c.primary), secondary:strs(c.secondary), custom:true, level:str(c.level, 20)}));
+  const cids = new Set(custom.map(c => c.id));
+  const known = id => EXMAP.has(id) || cids.has(id);   // E2-15: ćwiczenie z bazy albo własne dołączone do kodu (własne odbiorcy się nie liczą)
   const items = d.plan.items.filter(it => it && typeof it.exId === 'string').slice(0, 60).map(it => ({
     exId:str(it.exId, 120), mode:it.mode === 'time' ? 'time' : 'reps',
     rest:num(it.rest, 0, LIM.sec, S.settings.restSet), restAfter:num(it.restAfter, 0, LIM.sec, S.settings.restEx), note:str(it.note, 500), ssNext:!!it.ssNext,
     sets:clampSets((Array.isArray(it.sets) ? it.sets : []).slice(0, MAX_SETS).filter(t => t && typeof t === 'object')
       .map(t => it.mode === 'time' ? {sec:num(t.sec, 0, LIM.sec, 30), kg:num(t.kg, 0, LIM.kg, null), ...warmFlag(t)}
         : {reps:num(t.reps, 0, LIM.reps, 10), kg:num(t.kg, 0, LIM.kg, null), ...(num(t.bReps, 0, LIM.reps, null) != null ? {bReps:num(t.bReps, 0, LIM.reps, null)} : {}), ...warmFlag(t)}))}));
-  if (!items.length) return null;
-  return {from:str(d.from, 40), name:str(d.plan.name, 60), items, custom};
+  // E2-15: pozycja bez serii albo z nieznanym ćwiczeniem nie trafia do planu (była „Usunięte ćwiczenie” z kartą „0 z 0”); superseria zamyka się wokół pominiętej
+  const kept = [];
+  for (const it of items){
+    if (!it.sets.length || !known(it.exId)){ const l = kept[kept.length - 1]; if (l && l.ssNext) l.ssNext = it.ssNext; continue; }
+    kept.push(it);
+  }
+  if (!kept.length) return null;
+  if (kept[kept.length - 1].ssNext) kept[kept.length - 1].ssNext = false;
+  return {from:str(d.from, 40), name:str(d.plan.name, 60), items:kept, custom, skipped:d.plan.items.length - kept.length};
+}
+// E2-15: własne ćwiczenia z kodu wobec własnych odbiorcy. To samo id i ta sama treść → to samo ćwiczenie (bez powielania); to samo id, ale inna treść → nowe id
+// (chyba że odbiorca ma już identyczną kopię pod innym id); brak id u odbiorcy → bez zmian. Zwraca ćwiczenia do dopisania i mapę id → id w planie.
+const shareExKey = c => JSON.stringify([String(c.name ?? ''), String(c.group ?? ''), String(c.equipment ?? ''), c.mode === 'time' ? 'time' : 'reps', c.steps || [], c.tips || [], c.primary || [], c.secondary || [], String(c.level ?? '')]);
+function shareCustomPlan(d){
+  const add = [], map = new Map();
+  for (const c of d.custom){
+    const same = S.custom.find(x => x.id === c.id);
+    if (!same){ add.push(c); continue; }
+    if (shareExKey(same) === shareExKey(c)) continue;
+    const twin = S.custom.find(x => shareExKey(x) === shareExKey(c)) || add.find(x => shareExKey(x) === shareExKey(c) && x.id !== c.id);
+    if (twin){ map.set(c.id, twin.id); continue; }
+    let id; do id = 'c_' + uid(); while (S.custom.some(x => x.id === id) || add.some(x => x.id === id) || d.custom.some(x => x.id === id));
+    map.set(c.id, id); add.push({...c, id});
+  }
+  return {add, map};
 }
 function shareExName(d, id){
   const c = d.custom.find(x => x.id === id) || S.custom.find(x => x.id === id);
   return c ? c.name : EXMAP.has(id) ? getEx(id).name : 'Nieznane ćwiczenie';
 }
-function openShareImport(code){
+function openShareImport(code, fromLink){
   sheets.length = 0; openSheet({type:'shareImp', code:code || '', err:'', busy:false, d:null});
+  SHARE_OPENED = !!code && fromLink;
   if (code) ACT.shareFind(); else setTimeout(() => $('#shcode')?.focus(), 80);
 }
 /* ---------- PIN folderu ----------
@@ -2232,6 +2271,18 @@ const MUSCLE_REGIONS = {
 const GROUP_MUSCLES = {'Klatka piersiowa':['klatka piersiowa'], 'Plecy':['najszerszy grzbietu','środek pleców'], 'Barki':['barki'],
   'Biceps':['biceps'], 'Triceps':['triceps'], 'Czworogłowe uda':['czworogłowe uda'], 'Dwugłowe uda':['dwugłowe uda'],
   'Pośladki i biodra':['pośladki'], 'Łydki':['łydki'], 'Brzuch':['brzuch']};
+// E7-04: mięśnie do wyboru w formularzu własnego ćwiczenia – te same ogólne nazwy, które manekin przelicza na szczegółowe (MUSCLE_COARSE).
+// Wybór zapisuje się w polach primary / secondary (jak w ćwiczeniach z bazy); puste primary = mięśnie z partii (GROUP_MUSCLES), jak dotąd.
+const CF_MUSCLES = ['klatka piersiowa', 'najszerszy grzbietu', 'środek pleców', 'kaptury', 'prostowniki grzbietu', 'barki', 'biceps', 'triceps', 'przedramiona',
+  'brzuch', 'czworogłowe uda', 'dwugłowe uda', 'pośladki', 'przywodziciele', 'odwodziciele', 'łydki', 'szyja'];
+const cfPicked = list => CF_MUSCLES.filter(m => (list || []).includes(m));
+const cfMusSum = f => f.primary.length || f.secondary.length ? [f.primary.length ? 'główne: ' + cfPicked(f.primary).join(', ') : 'główne: z partii', f.secondary.length ? 'pomocnicze: ' + cfPicked(f.secondary).join(', ') : ''].filter(Boolean).join(' · ') : 'z partii, bez pomocniczych';
+function cfMuscles(f){
+  const group = (r, label) => `<div class="field"><span class="lbl">${label}</span><div class="chips" role="group" aria-label="${label}">${CF_MUSCLES.map(m => `<button class="chip" data-act="cfMus" data-r="${r}" data-m="${m}" aria-pressed="${f[r].includes(m)}">${m}</button>`).join('')}</div></div>`;
+  return `<details class="cf-mus" ${f.primary.length || f.secondary.length ? 'open' : ''}><summary><span class="lbl">Mięśnie (opcjonalnie)</span><span class="cf-sum">${esc(cfMusSum(f))}</span></summary>
+    <div class="stack">${group('primary', 'Główne')}${group('secondary', 'Pomocnicze')}
+    <p class="note" style="margin:0">Mięsień główny to 1 seria na mapie tygodnia i w ocenie planu, pomocniczy pół. Bez wyboru głównych liczę mięśnie z partii.</p></div></details>`;
+}
 function musclesOf(e){
   const primary = (e.primary || []).length ? e.primary : (GROUP_MUSCLES[e.group] || []);
   return {primary, secondary:e.secondary || []};
@@ -2240,8 +2291,10 @@ function musclesOf(e){
 function exMuscles(e){
   if (typeof MUSCLE_EX !== 'undefined' && MUSCLE_EX[e.id]) return MUSCLE_EX[e.id];
   const {primary, secondary} = musclesOf(e);
-  const conv = list => [...new Set(list.flatMap(m => (typeof MUSCLE_COARSE !== 'undefined' && MUSCLE_COARSE[m]) || []))];
-  return {p:conv(primary), s:conv(secondary)};
+  const conv = list => [...new Set(list.flatMap(m => typeof MUSCLE_COARSE !== 'undefined' && Object.prototype.hasOwnProperty.call(MUSCLE_COARSE, m) ? MUSCLE_COARSE[m] : []))];
+  let p = conv(primary);
+  if (!p.length) p = conv(GROUP_MUSCLES[e.group] || []);   // zapisane primary nic nie mówi manekinowi (np. obce nazwy z kopii): mięśnie z partii
+  return {p, s:conv(secondary).filter(k => !p.includes(k))};   // mięsień główny nie powtarza się wśród pomocniczych (obły większy jest w dwóch ogólnych nazwach)
 }
 // Manekin 3D (obracany) jest dostępny w wersji webowej: window.M3D = {js, glb}. W innym razie płaski manekin.
 const has3D = (() => { try { return !!(window.M3D && document.createElement('canvas').getContext('webgl')); } catch (e) { return false; } })();
@@ -3154,6 +3207,7 @@ function closeSheet(){
 const topSheet = () => sheets[sheets.length - 1];
 function sheetHead(title){ return `<div class="sheet-h"><h2>${esc(title)}</h2><button class="iconbtn" data-act="closeSheet" aria-label="Zamknij">${svg('x')}</button></div>`; }
 function renderSheet(){
+  shareStashSync();
   const w = $('#sheet-wrap'), el = $('#sheet'), s = topSheet();
   scanStop();   // aparat działa tylko w arkuszu skanera
   if (!s){ w.hidden = true; el.innerHTML = ''; fitSheet(); lockBody(); animStop(); ytStop(); bm3dStop(); bm3dMount(); return; }
@@ -3210,12 +3264,13 @@ const SHEETS = {
     if (s.busy) return h + `<p class="muted" style="margin:0">Szukam planu…</p>`;
     if (s.err) return h + `<p role="alert" style="margin:0;color:var(--bad);font-weight:600">${esc(s.err)}</p>`;
     const d = s.d; if (!d) return h;
-    const nSets = d.items.reduce((a, it) => a + workCount(it.sets), 0);
+    const nSets = d.items.reduce((a, it) => a + workCount(it.sets), 0), nNew = shareCustomPlan(d).add.length;
     const setTxt = it => { const w = workSets(it.sets), t = (w.length ? w : it.sets)[0]; if (!t) return ''; return `${w.length || it.sets.length} × ${it.mode === 'time' ? t.sec + ' s' : t.reps}`; };
     h += `<div class="tpl"><div class="tpl-h"><b>${esc(d.name || 'Plan bez nazwy')}</b></div>
       <p class="muted small" style="margin:0">${d.from ? 'Od: ' + esc(d.from) + ' · ' : ''}${d.items.length} ${pl(d.items.length, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')} · ${nSets} ${pl(nSets, 'seria', 'serie', 'serii')}</p>
       <ol class="share-list">${d.items.map(it => `<li>${esc(shareExName(d, it.exId))} <span>${setTxt(it)}</span></li>`).join('')}</ol></div>
-      <p class="note">Plan dodam jako nowy – Twoje obecne plany się nie zmienią.${d.custom.length ? ` Dodam też własne ćwiczenia tej osoby użyte w planie (${d.custom.length}).` : ''}</p>
+      ${d.skipped ? `<p class="note" role="status">Pominąłem ${d.skipped} ${pl(d.skipped, 'pozycję', 'pozycje', 'pozycji')} bez serii albo z nieznanym ćwiczeniem.</p>` : ''}
+      <p class="note">Plan dodam jako nowy – Twoje obecne plany się nie zmienią.${nNew ? ` Dodam też własne ćwiczenia tej osoby użyte w planie (${nNew}).` : ''}</p>
       <div class="sheet-f"><button class="btn primary" data-act="shareAdd" ${store.ready ? '' : 'disabled'}>${store.ready ? 'Dodaj do moich planów' : 'Wczytuję Twoje plany…'}</button></div>`;
     return h;
   },
@@ -3269,6 +3324,7 @@ const SHEETS = {
       <div class="row" style="align-items:flex-start"><div class="field" style="flex:1;min-width:140px"><label class="lbl" for="cf-group">Partia mięśniowa</label><select class="input" id="cf-group" data-bind="cf" data-f="group">${GROUPS.map(g => `<option ${f.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
       <div class="field" style="flex:1;min-width:140px"><label class="lbl" for="cf-eq">Sprzęt</label><select class="input" id="cf-eq" data-bind="cf" data-f="equipment">${EQUIPS.map(g => `<option ${f.equipment === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div></div>
       <div class="field"><span class="lbl">Rodzaj serii</span><div class="seg" role="group"><button data-act="cfMode" data-mode="reps" aria-pressed="${f.mode !== 'time'}">Powtórzenia</button><button data-act="cfMode" data-mode="time" aria-pressed="${f.mode === 'time'}">Czas</button></div></div>
+      ${cfMuscles(f)}
       <div class="field"><label class="lbl" for="cf-steps">Technika (każdy krok w nowej linii)</label><textarea class="input" id="cf-steps" maxlength="3000" data-bind="cf" data-f="steps">${esc(f.steps)}</textarea></div>
       <div class="field"><label class="lbl" for="cf-tips">Na co uważać (opcjonalnie)</label><textarea class="input" id="cf-tips" maxlength="3000" data-bind="cf" data-f="tips">${esc(f.tips)}</textarea></div>
       <div class="sheet-f"><button class="btn primary" data-act="customSave">Zapisz ćwiczenie</button></div>`;
@@ -3637,13 +3693,16 @@ function updateTimer(){
   else {
     const rem = (T.endsAt - now) / 1000;
     // praca: bez nazwy ćwiczenia w napisie, bo długa nazwa ucinała pasek (E5-03)
-    if (T.kind === 'work'){ state = 'work'; label = 'Seria w toku'; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
+    if (T.kind === 'work'){
+      if (rem > 0){ state = 'work'; label = 'Seria w toku'; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
+      else { state = 'goal'; label = 'Cel osiągnięty!'; time = fmtClock(Math.min(LIM.sec, Math.floor(T.total - rem))); frac = 1; }   // F3: po celu zegar liczy dalej w górę
+    }
     else if (rem > 0){ state = rem <= 10 ? 'soon' : 'rest'; label = T.late ? 'Przerwa · minęło ' + fmtClock(T.total - rem) : T.label; time = fmtClock(Math.ceil(rem)); frac = 1 - rem / T.total; }
     else { state = 'over'; label = 'Koniec przerwy!'; time = '+' + fmtClock(-rem); frac = 1; }
   }
-  bar.className = 'tbar ' + state + (state === 'over' && Date.now() - (ui.flashAt || 0) < 3000 ? ' flash' : '');
+  bar.className = 'tbar ' + state + ((state === 'over' || state === 'goal') && Date.now() - (ui.flashAt || 0) < 3000 ? ' flash' : '');
   $('#tb-lbl').textContent = label; $('#tb-time').textContent = time; $('#tb-fill').style.width = Math.min(100, Math.max(0, frac * 100)) + '%';
-  const cat = state === 'soon' ? 'rest' : state;
+  const cat = state === 'soon' ? 'rest' : state === 'goal' ? 'work' : state;
   if (cat !== tbState){
     tbState = cat;
     $('#tb-btns').innerHTML = cat === 'idle' ? `<button class="tbtn main" data-act="tbStart">Start przerwy</button>`
@@ -3652,6 +3711,10 @@ function updateTimer(){
       : `<button class="tbtn main" data-act="tbSkip">OK</button>`;
   }
 }
+// F3 (E3-17): seria na czas po celu liczy dalej do stuknięcia „Zakończ serię” (zapis = faktyczny czas, najwyżej LIM.sec). Bez stuknięcia przez
+// WORK_GRACE_MS po celu kończy się sama z czasem docelowym, a przerwa liczy się od końca celu (jak przy zablokowanym ekranie). Czas z zegara (Date.now), nie z licznika tyknięć.
+const WORK_GRACE_MS = 60e3;
+function workGoalHit(T){ T.hit = true; alarm(); ui.flashAt = Date.now(); saveActive(); }   // sygnał raz; `hit` zapisuje się w treningu, więc po odświeżeniu nie powtarza się
 // `from` = od kiedy liczyć (E5-05): przerwa po serii na czas liczy się od planowanego końca serii, nie od chwili, gdy telefon znów działa;
 // późniejszy start (>3 s wstecz) = `late`: pasek pokazuje, ile przerwy już minęło, a skończona przerwa od razu jest w stanie „koniec” (bez drugiego sygnału)
 function startTimer(kind, sec, label, focus, extra={}, from=Date.now()){
@@ -3712,8 +3775,8 @@ function alarm(){
   } catch {}
 }
 function onTimerEnd(T){
-  alarm(); ui.flashAt = Date.now();   // błysk paska i duży napis (E1-13)
-  if (T.kind === 'work'){
+  if (T.kind !== 'work'){ alarm(); ui.flashAt = Date.now(); }   // błysk paska i duży napis (E1-13); serii na czas sygnał dał `workGoalHit` przy celu
+  if (T.kind === 'work'){   // minęło okno po celu bez stuknięcia: zapis = czas docelowy, przerwa od końca celu
     const s = ACTIVE.ex[T.i]?.sets[T.j];
     if (!s){ ACTIVE.timer = null; saveActive(); renderWorkout(); return; }
     s.sec = T.total; s.done = true;
@@ -3753,7 +3816,13 @@ function tick(){
   const el = fmtClock(woElapsed());
   $$('[data-elapsed]').forEach(e => { e.textContent = el; });
   const T = ACTIVE.timer;
-  if (T && !T.fired && Date.now() >= T.endsAt){ T.fired = true; onTimerEnd(T); }
+  if (T && !T.fired){
+    const now = Date.now();
+    if (T.kind === 'work'){
+      if (now >= T.endsAt && !T.hit) workGoalHit(T);
+      if (now >= T.endsAt + WORK_GRACE_MS){ T.fired = true; onTimerEnd(T); }
+    } else if (now >= T.endsAt){ T.fired = true; onTimerEnd(T); }
+  }
   if (ui.showWorkout) updateTimer();
 }
 setInterval(tick, 250);
@@ -4034,8 +4103,9 @@ const ACT = {
     let name = d.name || 'Plan';
     if (names.has(name)) name = d.from ? `${name} · ${d.from}` : name + ' (kopia)';
     for (let k = 2; names.has(name); k++) name = `${d.name || 'Plan'} (${k})`;
-    for (const c of d.custom) if (!S.custom.some(x => x.id === c.id)) S.custom.push(c);
-    const p = {id:uid(), name:name.slice(0, 60), items:d.items.map(it => ({id:uid(), ...it}))};
+    const cp = shareCustomPlan(d);   // E2-15: ćwiczenie z kodu o zajętym id i innej treści dostaje nowe id, plan wskazuje na nowe
+    for (const c of cp.add) S.custom.push(c);
+    const p = {id:uid(), name:name.slice(0, 60), items:d.items.map(it => ({id:uid(), ...it, exId:cp.map.get(it.exId) || it.exId}))};
     S.plans.push(p); sheets.length = 0; renderSheet();
     ui.planId = p.id; ui.openItem = null; commit();
     if (location.hash !== '#plany') location.hash = 'plany'; scrollTo(0, 0);
@@ -4104,13 +4174,20 @@ const ACT = {
   exAddToPlan(el){ openSheet({type:'addToPlan', id:el.dataset.id}); },
   addToPlanGo(el){ const p = planById(el.dataset.plan); planAppend(p, newItem(el.dataset.id)); persist(); sheets.length = 0; renderSheet(); render(); toast(`Dodano do: ${p.name || 'Plan bez nazwy'}`); },
   newPlanWith(el){ const p = {id:uid(), name:nextPlanName(), items:[newItem(el.dataset.id)]}; S.plans.push(p); persist(); sheets.length = 0; renderSheet(); ui.planId = p.id; location.hash = 'plany'; render(); },
-  customNew(){ openSheet({type:'custom', f:{name:'', group:ui.exGroup || GROUPS[0], equipment:'Maszyna', mode:'reps', steps:'', tips:''}}); },
-  customEdit(el){ const e = getEx(el.dataset.id); sheets.pop(); openSheet({type:'custom', editId:e.id, f:{name:e.name, group:e.group, equipment:e.equipment, mode:e.mode, steps:(e.steps || []).join('\n'), tips:(e.tips || []).join('\n')}}); },
+  customNew(){ openSheet({type:'custom', f:{name:'', group:ui.exGroup || GROUPS[0], equipment:'Maszyna', mode:'reps', primary:[], secondary:[], steps:'', tips:''}}); },
+  customEdit(el){ const e = getEx(el.dataset.id); sheets.pop(); openSheet({type:'custom', editId:e.id, f:{name:e.name, group:e.group, equipment:e.equipment, mode:e.mode, primary:cfPicked(e.primary), secondary:cfPicked(e.secondary), steps:(e.steps || []).join('\n'), tips:(e.tips || []).join('\n')}}); },
   cfMode(el){ const s = topSheet(); s.f.mode = el.dataset.mode; $$('[data-act="cfMode"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === s.f.mode)); },
+  cfMus(el){
+    const s = topSheet(), r = el.dataset.r, m = el.dataset.m, other = r === 'primary' ? 'secondary' : 'primary';
+    if (s.f[r].includes(m)) s.f[r] = s.f[r].filter(x => x !== m);
+    else { s.f[r] = [...s.f[r], m]; s.f[other] = s.f[other].filter(x => x !== m); }   // mięsień jest albo główny, albo pomocniczy
+    $$('#sheet [data-act="cfMus"]').forEach(b => b.setAttribute('aria-pressed', s.f[b.dataset.r].includes(b.dataset.m)));
+    $('#sheet .cf-sum').textContent = cfMusSum(s.f);
+  },
   customSave(){
     const s = topSheet(); const f = s.f; if (!f.name.trim()){ toast('Wpisz nazwę ćwiczenia.'); $('#cf-name')?.focus(); return; }
     const lines = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
-    const data = {name:f.name.trim(), group:f.group, equipment:f.equipment, mode:f.mode, steps:lines(f.steps), tips:lines(f.tips), primary:[], secondary:[], custom:true, level:''};
+    const data = {name:f.name.trim(), group:f.group, equipment:f.equipment, mode:f.mode, steps:lines(f.steps), tips:lines(f.tips), primary:cfPicked(f.primary), secondary:cfPicked(f.secondary), custom:true, level:''};
     if (s.editId){ Object.assign(S.custom.find(c => c.id === s.editId), data); }
     else S.custom.push({id:'c_' + uid(), ...data});
     sheets.pop(); renderSheet(); commit(); toast('Zapisano ćwiczenie.');
@@ -4314,8 +4391,10 @@ const ACT = {
     const T = ACTIVE.timer; if (!T || T.kind !== 'work') return;
     const s = ACTIVE.ex[T.i]?.sets[T.j];
     if (!s){ ACTIVE.timer = null; saveActive(); renderWorkout(); return; }   // serii już nie ma (usunięta, zamieniona): zdejmij pasek
-    s.sec = Math.max(1, Math.round((Date.now() - (T.endsAt - T.total * 1000)) / 1000)); s.done = true;
-    T.fired = true; afterSetDone(T.i); saveActive(); renderWorkout();
+    const now = Date.now(); T.fired = true; s.done = true;
+    if (now >= T.endsAt + WORK_GRACE_MS){ s.sec = T.total; afterSetDone(T.i, T.endsAt); }   // okno po celu minęło, zanim tick zdążył (np. wstrzymana karta): jak samoczynny koniec
+    else { s.sec = Math.min(LIM.sec, Math.max(1, Math.round((now - (T.endsAt - T.total * 1000)) / 1000))); afterSetDone(T.i); }   // F3: faktyczny czas, także dłuższy niż cel
+    saveActive(); renderWorkout();
   },
   // „Ustaw” z podpowiedzi: ciężary seria po serii (data-kg = lista dla kolejnych serii; puste = serii nie ruszamy)
   wProg(el){ const x = ACTIVE.ex[+el.dataset.i], list = el.dataset.kg.split(',').map(v => v === '' ? null : +v), set = [];

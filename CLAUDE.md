@@ -49,6 +49,7 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
 ## Budowanie, test, wdrożenie (z katalogu repozytorium)
 - Strona: `python3 -I zrodla/build_web.py .` → `web/` (wstawia bazę ćwiczeń, Firebase, manekina 3D, wersję service workera).
 - Wersja testowa: `python3 -I zrodla/build.py` → `zrodla/dist/index.html` (bez Firebase i bez 3D; dane w localStorage).
+- Testy logiki (E3), jedna komenda: `python3 testy/logika/uruchom.py` (buduje wersję testową i równolegle uruchamia zapis, progresję, ocenę planu, postępy, dietę, dane i kopię, kompletność danych, `produkty.csv`; ok. 1 min; `--pokrycie` = tabela funkcji, `--szczegoly` = każdy przypadek). Funkcje biorą się ze zbudowanego `zrodla/dist/index.html`, nie są kopiowane do testów; nowa funkcja logiki = przypadek zwykły i brzegowy w `testy/logika/*.py`, a poprawka błędu zaczyna się od testu, który go pokazuje (błąd, którego nie naprawiasz od razu: `znany='opis'` i `znany_tekst='fragment komunikatu'` przy przypadku; inny wyjątek = błąd). Karta ćwiczenia (D5), test dymny i start offline zostają osobno (ekrany, nie logika).
 - Test: `python3 testy/dymny/dymny.py --silniki chromium` (lokalnie Chrome z `/usr/bin/google-chrome`; WebKit zwykle tylko w Actions) zamiast własnych skryptów,
   a zasada brzmi: nowy błąd = nowy krok w tym teście (błąd aplikacji, którego nie naprawiasz od razu, wpisz do `ZNANE_BLEDY` z numerem).
 - Test logiki zapisu planów i treningów (A6): `node testy/zapis/test_zapis.js` (Node, bez przeglądarki i bez Firebase; sztuczny serwer i dwa urządzenia,
@@ -96,6 +97,8 @@ wdrożeniem przez push do `main`. Przy dostępie tylko do odczytu nie da się wd
   E3-22: zamienniki (`swapCandidates`) – punkty za wspólne mięśnie plus premia za tę samą partię, a tylko w niej za poziom `ORDER_TIERS` (`SWAP_*`; pola 20–28 to jeden poziom, `swapLevel`),
   w tej samej partii wystarczy dopasowanie przez mięsień pomocniczy kandydata, z jednego pola innego niż pole oryginału najwyżej `SWAP_PER_TIER` propozycji,
   własne ćwiczenia są kandydatami (do `SWAP_OWN` z partii ma zawsze miejsce), cardio tylko za cardio. Zmiana punktów = przypadek tam.
+  E7-04: mięśnie własnego ćwiczenia (formularz `cfMuscles`, lista `CF_MUSCLES` = klucze `MUSCLE_COARSE`) zapisują się w istniejących polach `primary` / `secondary`
+  (przechodzą przez `normalize`, `importSanitize`, `shareSanitize`); `primary` puste albo bez żadnej znanej nazwy = mięśnie z partii. Nowa nazwa w `MUSCLE_COARSE` = dopisz ją do `CF_MUSCLES` (pilnuje test).
 - Test startu bez sieci (A7a): `python3 testy/offline/offline.py --silniki chromium[,webkit]` (z katalogu repozytorium; potrzebuje Node i npm – przy pierwszym uruchomieniu buduje do katalogu tymczasowego prawdziwe moduły Firebase 10.14.1 z npm pod adresem udającym gstatic).
   Prawdziwy service worker i SDK; sztuczne są tylko odpowiedzi Google (logowanie anonimowe, token App Check, skrypt reCAPTCHA), baza jest nieosiągalna. Sprawdza po wejściu online i „zniknięciu sieci”: odświeżenie i nowa karta pokazują dane,
   Firebase startuje (`FB.db`) i logowanie się rozwiązuje, zmiana planu i trening zapisują się lokalnie (stan, kolejka, lista niewysłanych); osobny scenariusz: internet jest, ale skrypt reCAPTCHA niedostępny (bloker).
