@@ -970,7 +970,9 @@ test('30. rozmiar: ostrzeżenie przy zwykłym zapisie liczy bajty UTF-8 i mieśc
 });
 
 /* Test statyczny kodu strony: te miejsca w app.html nie są osiągalne z Node, a test 22 i 24 sprawdzają tylko funkcje z zapis.js. Wywołania sprawdza też krok „zapis: dwie karty…” w teście dymnym. */
-const fs = require('node:fs'), APP = fs.readFileSync(path.join(__dirname, '..', '..', 'zrodla', 'src', 'app.html'), 'utf8');
+const fs = require('node:fs'), SRC_APP = path.join(__dirname, '..', '..', 'zrodla', 'src');
+// kod strony po podziale pliku (E1): szkielet + skrypt z src/app/NN-*.js sklejony w kolejności numerów (jak w build.py)
+const APP = fs.readFileSync(path.join(SRC_APP, 'app.html'), 'utf8') + fs.readdirSync(path.join(SRC_APP, 'app')).filter(f => /^\d\d-.*\.js$/.test(f)).sort().map(f => fs.readFileSync(path.join(SRC_APP, 'app', f), 'utf8')).join('');
 function ciało(src, start){   // treść od podanego początku do zamykającego nawiasu klamrowego
   const i = src.indexOf(start); assert.ok(i >= 0, 'w app.html nie ma: ' + start);
   let d = 0, j = src.indexOf('{', i); for (let k = j; k < src.length; k++){ if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); }
