@@ -273,6 +273,29 @@ przypadek('E3-22-6: podciąganie ma ściąganie drążka wyciągu górnego w pie
 }""")
 
 
+@przypadek('E4z-1: pod modelem 3D (karta i mapa tygodnia) jest napis „BodyParts3D (CC BY-SA)”; nic nie wychodzi w bok (375 i 390 px)')
+def _(page, zap):
+    def sprawdz(gdzie, w):
+        czekaj(page, MODEL_GOTOWY, 'model ' + gdzie, 40000)
+        r = page.evaluate("""(gdzie) => { const k = document.querySelector(gdzie + ' .bm3d-credit'), h = document.querySelector(gdzie + ' .bm3d-hint'), b = k.getBoundingClientRect(), hb = h.getBoundingClientRect();
+          return {t:k.textContent, w:getComputedStyle(k).visibility, prawo:b.right, lewo:b.left, gora:b.top, hdol:hb.bottom, szer:innerWidth, przew:document.documentElement.scrollWidth, sheet:(document.querySelector('#sheet') || {}).scrollWidth, sheetW:(document.querySelector('#sheet') || {}).clientWidth}; }""", gdzie)
+        assert r['t'] == 'BodyParts3D (CC BY-SA)' and r['w'] == 'visible', f'{gdzie} {w}: napis {r}'
+        assert 0 <= r['lewo'] and r['prawo'] <= r['szer'] and r['gora'] >= r['hdol'] - 1, f'{gdzie} {w}: napis poza ekranem albo nad podpowiedzią {r}'
+        assert r['przew'] <= r['szer'], f'{gdzie} {w}: przewijanie w bok {r}'
+        if gdzie == '#sheet':
+            assert r['sheet'] <= r['sheetW'], f'{gdzie} {w}: przewijanie w bok w arkuszu {r}'
+    for w, h in ((375, 812), (390, 844)):
+        page.set_viewport_size({'width': w, 'height': h})
+        page.evaluate('() => { bm3dStop(); sheets.length = 0; renderSheet(); }')
+        otworz(page, 'Barbell_Squat')
+        assert page.evaluate("() => getComputedStyle(arkusz().querySelector('.bm3d-credit')).visibility") == 'hidden', 'przed wczytaniem modelu napisu nie ma'
+        page.tap('#sheet .bm3d-load', position={'x': 170, 'y': 40})
+        sprawdz('#sheet', w)
+    page.evaluate("""() => { bm3dStop(); sheets.length = 0; renderSheet(); location.hash = 'historia'; ui.tab = 'historia'; ui.hist = 'tydzien';
+      SESS = [{id:'s', date:new Date().toISOString(), ex:[{exId:'Barbell_Squat', mode:'reps', sets:[{kg:50, reps:5}]}]}]; render(); }""")
+    sprawdz('#view', 390)
+
+
 def main():
     plik = REPO / 'zrodla' / 'dist' / 'index.html'
     if not plik.exists():
