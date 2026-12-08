@@ -778,6 +778,8 @@ function toastErr(msg){
   toast(msg, TOAST_ERR_MS);   // przez toast(), żeby testy podsłuchujące toast widziały też błędy
   const t = $('#toast'); t.classList.add('err'); t.dataset.act = 'toastClose'; t.setAttribute('role', 'alert'); toastErrOn = true; clearTimeout(toastT); toastT = setTimeout(toastErrEnd, TOAST_ERR_MS);
 }
+// D8 (E5-11): komunikat błędu zamyka się już przy puszczeniu palca; w WebKit stuknięcie w element bez przycisku nie zawsze składa się na zdarzenie click
+document.addEventListener('pointerup', e => { if (toastErrOn && e.target.closest && e.target.closest('#toast.err')) toastErrEnd(); });
 // toast z przyciskiem „Cofnij” (kopiowanie w diecie): dłużej widoczny i klikalny
 function toastUndo(msg, fn){
   if (toastErrOn){ toastQ = () => toastUndo(msg, fn); return; }
@@ -6362,7 +6364,7 @@ SHEETS.dietTplEdit = s => `${sheetHead(s.tid ? 'Edytuj gotowy posiłek' : 'Nowy 
   ${errLine(s)}
   <div class="sheet-f"><button class="btn primary" data-act="tplSave">Zapisz</button></div>`;
 Object.assign(ACT, {
-  toastClose(){ toastErrEnd(); },
+  toastClose(){ if (toastErrOn) toastErrEnd(); },   // D8: zamknięcie może przyjść z pointerup (niżej) albo z click; drugie nic nie robi
   toastUndo(){ const fn = undoFn; undoFn = null; const t = $('#toast'); t.classList.remove('show', 'act'); if (fn) fn(); },
   dietMealMenu(el){ openSheet({type:'dietMealMenu', meal:el.dataset.meal, day:dietKey()}); },
   mealCopy(){
