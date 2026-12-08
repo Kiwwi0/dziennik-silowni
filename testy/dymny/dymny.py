@@ -1797,6 +1797,42 @@ def scenariusz(r):
         assert b4 == ['i1', 1794000000000, 8], f'import kopii: kgAt i cel bazowy (B4) mają przejść bez utraty: {b4}'
     r.krok('kopia zapasowa: eksport i import jak przed zmianą (porównanie z main)', kopia_przed_i_po, 'kopia-po-imporcie')
 
+    # ---- D7 (E1-15, E7-03): kopia do pliku i eksport CSV w Ustawieniach ----
+    def kopia_plik_csv():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        stan = json.loads((REPO / 'testy' / 'zapis' / 'kopia_stan.json').read_text(encoding='utf-8'))
+        page.evaluate('(fx) => { S = normalize(fx.state); SESS = sortSess(fx.sessions); render(); }', stan)
+        r.klik('[data-act="openSettings"]')
+        expect(page.get_by_role('button', name='Przygotuj kopię')).to_be_visible()
+        r.klik('[data-act="exportPrep"]')
+        page.wait_for_function("document.querySelector('#exp') && document.querySelector('#exp').value.length > 10")
+        for przycisk in ('Zapisz kopię do pliku', 'Kopiuj tekst', 'Treningi (CSV)', 'Dieta (CSV)'):
+            expect(page.get_by_role('button', name=przycisk)).to_be_visible()
+        with page.expect_download() as dl:
+            r.klik('[data-act="exportFile"][data-what="treningi"]')
+        assert dl.value.suggested_filename.endswith('.csv'), 'eksport treningów do CSV'
+        with page.expect_download() as dl:
+            r.klik('[data-act="exportFile"][data-what="kopia"]')
+        assert dl.value.suggested_filename.endswith('.json'), 'kopia do pliku'
+        expect(page.locator('#bk-box')).to_contain_text('Ostatnia kopia do pliku')
+        page.locator('#sheet').evaluate('(el) => { el.scrollTop = el.scrollHeight; }')
+        expect(page.get_by_role('button', name='Wybierz plik kopii')).to_be_visible()
+    r.krok('kopia zapasowa: zapis do pliku, eksport CSV i wybór pliku w Ustawieniach (D7)', kopia_plik_csv, 'kopia-plik-csv')
+
+    # ---- D7 (E6-05): pełna pamięć przeglądarki – jeden komunikat, aplikacja działa dalej ----
+    def pamiec_pelna():
+        page.goto(BASE + '/', wait_until='load')
+        page.evaluate('() => localStorage.clear()')
+        page.evaluate("() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = function(){ throw new DOMException('pełna', 'QuotaExceededError'); }; }")
+        page.evaluate("() => { saveSession({id:'pelna1', date:new Date().toISOString(), dur:60, planName:'P', dayName:'P', ex:[]}); render(); }")
+        expect(page.locator('#toast')).to_contain_text('Pamięć tej przeglądarki jest pełna')
+        assert page.evaluate("() => SESS.length") == 1, 'trening zostaje w pamięci aplikacji mimo pełnej pamięci przeglądarki'
+        r.klik('[data-act="openSettings"]')
+        expect(page.get_by_role('button', name='Przygotuj kopię')).to_be_visible()
+        page.evaluate("() => { Storage.prototype.setItem = window.__setItem; }")
+    r.krok('pamięć przeglądarki pełna: komunikat, aplikacja działa dalej (D7, E6-05)', pamiec_pelna, 'pamiec-pelna')
+
     # ---- B5 (E5-12): ekran główny pokazuje plan na dziś ----
     def b5_ustaw(nazwy, sesje, aktywny=False):
         """Czysta strona, plany o podanych nazwach (id = P0, P1, …), SESS z listy planId (od najnowszego); None = trening bez planu."""
