@@ -54,6 +54,10 @@ jobs:
         run: python3 testy/logika/uruchom.py --bez-budowania
       - name: Test karty ćwiczenia (D5, Chromium, sztuczne dane i sztuczny YouTube)
         run: python3 testy/karta/test_karta.py
+      - name: Test kopii do pliku, eksportu CSV i przywracania (D7, Chromium, sztuczne dane i sztuczny Firebase)
+        run: python3 testy/kopia/test_kopia.py
+      - name: Test porządku w pamięci przeglądarki i usuwania kont (D7, Chromium, sztuczne dane i sztuczny Firebase)
+        run: python3 testy/pamiec/test_pamiec.py
       - name: Test planu z kodu i linku (D6, Chromium, sztuczne dane i sztuczny Firebase)
         run: python3 testy/udostepnianie/test_plan_z_kodu.py
       - name: Test serii na czas po celu (F3, Chromium, sztuczny zegar)
@@ -64,6 +68,8 @@ jobs:
         env:
           PLAYWRIGHT_BUNDLED: '1'
         run: python3 testy/offline/offline.py --silniki chromium,webkit
+      - name: Test trwałej pamięci modelu 3D (D7, prawdziwy service worker, Chromium, kolejne wdrożenia i tryb offline)
+        run: python3 testy/offline/model3d.py
       - name: Zrzuty ekranu z testu
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
