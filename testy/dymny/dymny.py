@@ -1148,7 +1148,7 @@ def scenariusz(r):
         r.klik(kg(0)); expect(kg(0)).to_be_focused(); wyjdz('#view .prow.head span'); expect(kg(0)).to_have_value('10')
         assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [10, 10, 10], 'plan: stuknięcie bez klawisza nie zmienia ciężaru'
         r.klik(kg(0)); page.keyboard.press('Backspace'); wyjdz('#view .prow.head span')
-        assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [None, None, None] and kg(0).input_value() == '' and kg(2).input_value() == '', 'plan: skasowany ciężar ma zostać pusty i pójść w dół jak każda zmiana'
+        assert page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)') == [None, None, None] and kg(0).input_value() == '' and kg(2).input_value() == '', f"plan: skasowany ciężar ma zostać pusty i pójść w dół jak każda zmiana: {page.evaluate('() => S.plans[0].items[0].sets.map(s => s.kg)')} {[kg(j).input_value() for j in range(3)]}"
         # edycja zapisanego treningu
         page.evaluate("""() => { SESS = [{id:'sB1', date:new Date(Date.now() - 3600e3).toISOString(), dur:1800, planId:'PT', planName:'Plan B1', dayId:'PT', dayName:'Plan B1',
           ex:[{exId:EX[0].id, name:EX[0].name, mode:'reps', sets:[{reps:8, kg:10}, {reps:8, kg:10}]}]}]; render(); }""")
