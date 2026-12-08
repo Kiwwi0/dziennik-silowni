@@ -173,6 +173,7 @@ def usuwanie_ponawiane(page):
     # lista kont pokazuje przerwane usuwanie, wybór konta proponuje dokończenie
     page.evaluate("() => { __fb.usuniete.length = 0; render(); openSheet({type:'folders'}); }")
     ok('usuwanie przerwane' in page.evaluate("() => document.querySelector('#sheet').textContent"), 'lista kont: usuwanie przerwane')
+    page.evaluate("() => { if (toastErrOn) toastErrEnd(); }")   # D8: komunikat błędu (usuwanie nie zostało dokończone) zostaje do stuknięcia i zasłania listę
     page.click('[data-act="folderOpen"][data-id="k1"]')
     ok('Dokończyć usuwanie konta' in page.evaluate("() => document.querySelector('#sheet').textContent"), 'propozycja dokończenia')
     page.click('[data-act="confirmOk"]')

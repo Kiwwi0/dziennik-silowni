@@ -1,5 +1,5 @@
 // Pozwala korzystać z aplikacji bez internetu (np. na siłowni).
-const VERSION = 'dziennik-a5f39eff23';
+const VERSION = 'dziennik-e86300485a';
 const NAV_WAIT_MS = 3000;   // tyle czeka otwarcie strony na sieć, gdy jest zapisana kopia
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 const ASSET_HASH = {"lib/BufferGeometryUtils.js": "58cce4c39e", "lib/GLTFLoader.js": "defb010785", "lib/three.module.min.js": "512c8b83df", "miesnie3d.js": "8950cc2993", "models/LICENSE-BodyParts3D.txt": "83bdddfe5b", "models/miesnie.glb": "7e6a48b49a"};   // E6-01: wersje plików z pamięci „assets” (model 3D, lib/, miesnie3d.js)

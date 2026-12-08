@@ -1144,7 +1144,7 @@ test('33. app.html: flushFire zapisuje data/state TYLKO w transakcji (tx.set po 
 test('33b. app.html: transakcje zapisu (flushFire, flushMirror) mają limit czasu – zRun zwalnia blokadę po ZTX_MS, spóźniony wynik nie zwalnia blokady nowszej transakcji (A6g-2)', () => {
   const zr = ciało(APP, 'function zRun(fid, fn, done, quiet){'), ff = ciało(APP, 'function flushFire(){'), fm = ciało(APP, 'function flushMirror(z, fid, ref){');
   assert.ok(/let ZTX_MS = \d+;/.test(APP), 'stała ZTX_MS (limit czasu transakcji)');
-  assert.ok(/setTimeout\(\(\) => \{ if \(live\)\{ live = false; zFailed\(fid, quiet\); \} \}, ZTX_MS\)/.test(zr), 'po ZTX_MS: zFailed (zwolnienie blokady + ponowienie), tylko raz');
+  assert.ok(/setTimeout\(\(\) => \{ if \(live\)\{ live = false; zFailed\(fid, quiet(, \{code:'timeout'\})?\); \} \}, ZTX_MS\)/.test(zr), 'po ZTX_MS: zFailed (zwolnienie blokady + ponowienie), tylko raz');
   assert.ok(/FB\.runTransaction\(FB\.db, fn\)/.test(zr) && /done\(r, now\)/.test(zr), 'zRun uruchamia transakcję i przekazuje, czy wynik zdążył przed limitem');
   for (const [n, b] of [['flushFire', ff], ['flushMirror', fm]]){
     assert.ok(!/FB\.runTransaction\(/.test(b), n + ': transakcja tylko przez zRun (z limitem czasu)');
