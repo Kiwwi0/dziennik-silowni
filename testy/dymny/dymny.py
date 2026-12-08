@@ -635,6 +635,40 @@ def scenariusz(r):
         r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
     r.krok('Dieta: skan – ostrzeżenie, „niepotwierdzone” i karta Open Food Facts nad „Dodaj” (C3)', dieta_skan_ostrzezenia)
 
+    def zrodla_danych():
+        # E4: autorstwo modelu 3D i manekina w Ustawieniach, napis z odnośnikiem przy produkcie z Open Food Facts (tylko dla pobranego przez to urządzenie)
+        page.evaluate("() => { sheets.length = 0; openSheet({type:'settings'}); }")
+        widoczne('#sheet')
+        t = page.locator('#sheet').inner_text()
+        for fraza in ('Źródła danych', 'Model mięśni: BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 Japan', 'react-native-body-highlighter', 'licencja MIT',
+                      'Wspólna baza produktów łączy dane Open Food Facts z poprawkami użytkowników i jest dostępna na tej samej licencji ODbL'):
+            assert fraza.lower() in t.lower(), f'w Ustawieniach brak: {fraza}'
+        assert 'Dane produktów' not in t, 'stary nagłówek'
+        for a in page.locator('#sheet a.src-a').all():
+            assert a.get_attribute('target') == '_blank' and 'noopener' in a.get_attribute('rel'), 'odnośnik źródła ma otwierać się w nowej karcie'
+        assert page.locator('#sheet a.src-a').count() == 3
+        assert page.evaluate("() => document.querySelector('#sheet').scrollWidth <= document.querySelector('#sheet').clientWidth"), 'Ustawienia przewijają się w bok'
+        page.evaluate("() => { document.querySelector('#sheet a.src-a').scrollIntoView({block:'center'}); }")
+        r.zrzut('ustawienia-zrodla')
+        page.evaluate("""() => { sheets.length = 0; renderSheet();
+            const mk = (e, o) => { const p = cleanProd({id:e, n:'Skyr naturalny', brand:'Sztuczna Mleczarnia', u:'g', k:63, b:11, w:4, t:0.2, f:0, src:'scan', ean:e, ...o}); SCAN_CACHE.set(e, p); return p; };
+            mk('5900000000015', {off:true}); mk('5900000000022', {});
+            openDietQty({meal:'sn', pid:'5900000000015'}); }""")
+        a = page.locator('#sheet .dq-src a')
+        expect(a).to_have_count(1)
+        assert a.get_attribute('href') == 'https://world.openfoodfacts.org/product/5900000000015', a.get_attribute('href')
+        assert a.get_attribute('target') == '_blank' and 'noopener' in a.get_attribute('rel')
+        expect(page.locator('#sheet .dq-src')).to_contain_text('Dane: Open Food Facts (ODbL)')
+        assert page.evaluate("() => { const b = document.querySelector('#sheet .dq-src').getBoundingClientRect(), f = document.querySelector('#sheet .sheet-f').getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= f.top && document.querySelector('#sheet').scrollWidth <= document.querySelector('#sheet').clientWidth; }"), 'napis źródła zasłania przycisk albo przewija w bok'
+        with page.context.expect_page() as nowa:
+            a.click()
+        nowa.value.close()
+        r.zrzut('dieta-zrodlo-off')
+        page.evaluate("() => { sheets.length = 0; renderSheet(); openDietQty({meal:'sn', pid:'5900000000022'}); }")
+        assert page.locator('#sheet .dq-src a').count() == 0 and 'Open Food Facts' not in page.locator('#sheet').inner_text(), 'produkt nie z Open Food Facts nie ma napisu ani odnośnika'
+        r.klik('#sheet [data-act="closeSheet"]'); ukryte('#sheet-wrap')
+    r.krok('Źródła danych: Ustawienia i odnośnik do produktu w Open Food Facts w nowej karcie (E4)', zrodla_danych)
+
     def dieta_skaner():
         zapytania = []
         notuj = lambda req: zapytania.append(req.url)
@@ -1343,7 +1377,7 @@ def scenariusz(r):
         r.klik('#workout [data-act="wMenu"][data-i="0"]'); r.klik('#workout [data-act="wDelEx"][data-i="0"]')
         expect(page.locator('#sheet [data-act="confirmOk"]')).to_be_visible()
         # w tle kończy się seria na czas w ćwiczeniu B: zrobione ćwiczenie wędruje na górę, A przesuwa się na pozycję 1
-        page.evaluate("() => { ACT.startWork({dataset:{i:'1', j:'0'}}); ACTIVE.timer.endsAt = Date.now() - 1; }")
+        page.evaluate("() => { ACT.startWork({dataset:{i:'1', j:'0'}}); ACTIVE.timer.endsAt = Date.now() - 61000; }")   # F3: koniec okna 60 s po celu
         page.wait_for_function("() => ACTIVE.ex[0].sets[0].done === true && ACTIVE.ex.length === 3")
         assert klucze()[0] == k[1] and klucze()[1] == k[0], f'lista miała się przestawić: {klucze()} / {k}'
         r.klik('#sheet [data-act="confirmOk"]')
@@ -1519,9 +1553,11 @@ def scenariusz(r):
         assert 56 <= page.evaluate("() => (ACTIVE.timer.endsAt - Date.now()) / 1000") <= 61, 'zostało ok. 60 s'
         # seria odhaczona w chwili planowanego końca, nie teraz
         assert page.evaluate("() => Date.now() - ACTIVE.lastSetAt") > 55000, 'lastSetAt = planowany koniec serii'
-        # normalny przebieg (bez blokady): bez „minęło”
+        # normalny przebieg (bez blokady, stuknięcie „Zakończ serię” tuż po celu, F3): bez „minęło”
         page.evaluate("() => { ACTIVE.timer = null; ACT.startWork({dataset:{i:'0', j:'1'}}); ACTIVE.timer.endsAt = Date.now() - 100; }")
-        page.wait_for_function('() => ACTIVE.ex[0].sets[1].done === true')
+        page.wait_for_function('() => ACTIVE.timer && ACTIVE.timer.hit === true')
+        page.evaluate('() => ACT.stopWork()')
+        assert page.evaluate('() => ACTIVE.ex[0].sets[1].done === true')
         assert page.evaluate("() => ACTIVE.timer === null || !ACTIVE.timer.late"), 'bez blokady ekranu przerwa nie jest „nadrobiona”'
         # przerwa, która skończyła się w całości przy zablokowanym ekranie: od razu „koniec” z dużym napisem i błyskiem
         nowy_trening([{'mode': 'time', 'sets': [(30, None), (30, None)]}])
@@ -1537,6 +1573,24 @@ def scenariusz(r):
         page.evaluate("() => { AC = null; document.dispatchEvent(new Event('visibilitychange')); }")
         assert page.evaluate("() => !!AC"), 'powrót do karty ma odblokować dźwięk (AudioContext)'
     r.krok('seria na czas po zablokowanym ekranie: przerwa od planowanego końca, „minęło”, błysk i duży napis, dźwięk po powrocie (E5-05, E1-13)', b3_seria_na_czas_po_blokadzie, 'trening-e5-05')
+
+    def f3_seria_po_celu():
+        # F3 (E3-17): po celu seria na czas liczy dalej (zielony pasek „Cel osiągnięty!”), „Zakończ serię” zapisuje faktyczny czas;
+        # bez stuknięcia przez 60 s seria kończy się sama z czasem docelowym. Dokładne czasy i przypadki brzegowe: testy/seria_czas/test_seria_czas.py
+        nowy_trening([{'mode': 'time', 'sets': [(30, None), (30, None)]}])
+        r.klik('#workout .chk[data-act="startWork"][data-j="0"]')
+        page.evaluate("() => { ACTIVE.timer.endsAt = Date.now() - 12000; }")   # cel minął 12 s temu: zegar pokazuje 0:42
+        page.wait_for_function('() => ACTIVE.timer && ACTIVE.timer.hit === true')
+        expect(page.locator('#tbar')).to_have_class(re.compile(r'\bgoal\b'))
+        assert page.locator('#tb-lbl').inner_text() == 'Cel osiągnięty!'
+        assert re.fullmatch(r'0:4[2-4]', page.locator('#tb-time').inner_text()), page.locator('#tb-time').inner_text()
+        assert page.evaluate('() => ACTIVE.ex[0].sets[0].done') is False, 'po celu seria ma trwać do stuknięcia'
+        assert page.evaluate("() => document.getElementById('tb-lbl').scrollWidth <= document.getElementById('tb-lbl').clientWidth"), 'napis po celu się ucina'
+        r.klik('#tbar [data-act="stopWork"]')
+        sec = page.evaluate('() => ACTIVE.ex[0].sets[0].sec')
+        assert page.evaluate('() => ACTIVE.ex[0].sets[0].done') is True and 42 <= sec <= 44, f'zapis faktycznego czasu (ok. 42 s), jest {sec}'
+        assert page.evaluate('() => ACTIVE.timer.kind') == 'rest' and not page.evaluate('() => !!ACTIVE.timer.late'), 'przerwa od stuknięcia'
+    r.krok('seria na czas po celu: pasek „Cel osiągnięty!”, zegar liczy dalej, stuknięcie zapisuje faktyczny czas (F3, E3-17)', f3_seria_po_celu, 'trening-f3')
 
     def b3_ujemne():
         # E5-14: liczba poniżej zera ma własny komunikat, powyżej limitu dalej „Maksymalnie 100 powtórzeń”
@@ -2118,6 +2172,21 @@ def scenariusz(r):
         expect(historia.locator('.chart svg')).to_have_count(1)
         historia.evaluate("el => el.scrollIntoView({block:'start'})")
     r.krok('D5: karta ćwiczenia z historią (miniatura filmu, rekord, 5 treningów, mały wykres)', d5_karta, 'd5-karta-historia')
+
+    def d5_wlasne():
+        page.evaluate('() => { sheets.length = 0; renderSheet(); ACT.customNew(); }')
+        page.locator('#sheet #cf-name').fill('Maszyna testowa')
+        r.klik('#sheet details.cf-mus summary')
+        r.klik('#sheet [data-act="cfMus"][data-r="primary"][data-m="klatka piersiowa"]')
+        r.klik('#sheet [data-act="cfMus"][data-r="secondary"][data-m="triceps"]')
+        expect(page.locator('#sheet .cf-sum')).to_have_text('główne: klatka piersiowa · pomocnicze: triceps')
+        r.zrzut('d5-wlasne-formularz')
+        r.klik('#sheet [data-act="customSave"]')
+        expect(page.locator('#sheet-wrap')).to_be_hidden()
+        assert page.evaluate('() => { const c = S.custom[S.custom.length - 1]; return [c.primary, c.secondary]; }') == [['klatka piersiowa'], ['triceps']]
+        page.evaluate("() => openSheet({type:'swap', ctx:'p', plan:'x', item:'x', exId:'Barbell_Bench_Press_-_Medium_Grip'})")
+        expect(page.locator('#sheet .exlist').first).to_contain_text('Maszyna testowa')
+    r.krok('D5 (E7-04, E3-22): własne ćwiczenie z wyborem mięśni i na liście zamienników', d5_wlasne, 'd5-wlasne-zamiennik')
 
     # ---- na koniec: krótkie odczekanie i jeszcze raz strażnicy (późny pageerror) ----
     def pozno():
