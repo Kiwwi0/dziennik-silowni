@@ -4,12 +4,12 @@ function syncWorkout(){
   if (!ACTIVE || !ui.showWorkout){ if (!el.hidden){ el.hidden = true; el.innerHTML = ''; } lockBody(); return; }
   if (el.hidden || !el.firstChild) renderWorkout();
 }
-// ćwiczenie „otwarte” = nie pominięte i ma niezrobione serie; „zakończone” = pominięte albo wszystkie serie zrobione
-const exOpen = x => !!x && !x.skip && x.sets.some(s => !s.done);
+// ćwiczenie „otwarte” = ma niezrobione serie; „zakończone” = wszystkie serie zrobione
+const exOpen = x => !!x && x.sets.some(s => !s.done);
 const nextWorkSet = x => x.sets.findIndex(s => !s.done && !isWarm(s));   // F2: najbliższa niezrobiona seria robocza (−1 = brak)
-const exFin = x => !!x && (x.skip || (x.sets.length > 0 && x.sets.every(s => s.done)));
+const exFin = x => !!x && x.sets.length > 0 && x.sets.every(s => s.done);
 // czeka pytanie o zapas po ostatniej serii: karta zostaje na swoim miejscu na liście (zwinięta od B1b), aż padnie odpowiedź albo następna seria
-const rirPending = x => !x.skip && S.settings.askRir !== false && ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key && x.sets[ACTIVE.rirAsk.j] && x.sets[ACTIVE.rirAsk.j].done && x.sets[ACTIVE.rirAsk.j].rir == null;
+const rirPending = x => S.settings.askRir !== false && ACTIVE.rirAsk && ACTIVE.rirAsk.key === x.key && x.sets[ACTIVE.rirAsk.j] && x.sets[ACTIVE.rirAsk.j].done && x.sets[ACTIVE.rirAsk.j].rir == null;
 // zakończone ćwiczenia (całe superserie razem) na górę listy, reszta w dotychczasowej kolejności.
 // Zmienia kolejność w ACTIVE.ex, więc indeksy minutnika przeliczamy po kluczach. Zwraca true, gdy coś się przesunęło.
 function floatDone(){
@@ -137,8 +137,8 @@ const rirTxt = v => v >= 3 ? '3+' : String(v);
 function woProgress(){
   let tot = 0, done = 0, sec = 0; const open = ACTIVE.ex.filter(x => exOpen(x)), lastOpen = open[open.length - 1];
   for (const x of ACTIVE.ex){
-    const o = x.skip ? [] : x.sets.filter(s => !s.done), d = x.sets.filter(s => s.done).length;   // pominięte: liczą się tylko zrobione serie
-    tot += x.skip ? d : x.sets.length; done += d; if (!o.length) continue;
+    const o = x.sets.filter(s => !s.done), d = x.sets.filter(s => s.done).length;
+    tot += x.sets.length; done += d; if (!o.length) continue;
     sec += x.mode === 'time' ? o.reduce((a, s) => a + (+(s.sec ?? s.tSec) || 30), 0) : o.length * 40;
     if (!x.ssNext){ const k = ACTIVE.ex.indexOf(x); sec += ssRest(ACTIVE.ex, k) * (o.length - 1) + (x !== lastOpen ? ssRest(ACTIVE.ex, k, 'restAfter') : 0); }
     sec += 30;
@@ -152,7 +152,7 @@ const RIR_GUARD_MS = 400;
 function rirBarHTML(){
   const A = ACTIVE && ACTIVE.rirAsk; if (!A || S.settings.askRir === false) return '';
   const i = ACTIVE.ex.findIndex(x => x.key === A.key), x = ACTIVE.ex[i], s = x && x.sets[A.j];
-  if (!s || !s.done || x.skip || x.mode === 'time') return '';
+  if (!s || !s.done || x.mode === 'time') return '';
   return `<div class="tb-rir" role="group" aria-label="Powtórzenia w zapasie po serii ${A.j + 1}"><div class="wrap"><span>Zapas · seria ${A.j + 1}</span>${[0, 1, 2, 3].map(v => `<button data-act="wRir" data-i="${i}" data-wk="${x.key}" data-j="${A.j}" data-v="${v}" aria-pressed="${s.rir === v}" aria-label="${v === 0 ? 'Zero, do upadku' : rirTxt(v) + ' w zapasie'}">${rirTxt(v)}</button>`).join('')}</div></div>`;
 }
 function wCard(x, i, cur, curR){
@@ -167,10 +167,10 @@ function wCard(x, i, cur, curR){
   if (!isCur && !manual){
     const fin = exFin(x), setTxt = s => (isWarm(s) ? 'R ' : '') + (t ? (s.sec ?? s.tSec ?? '–') + ' s' : ((s.kg ?? s.tKg) != null ? fmtN(s.kg ?? s.tKg) + '×' : '') + (s.reps ?? s.tReps ?? '–'));
     const sum = (fin ? x.sets.filter(s => s.done) : x.sets).map(setTxt).join(' · ');
-    const meta = x.skip ? 'Pominięte' + (doneN ? ` · ${doneN} z ${x.sets.length} serii` : '') : fin ? `${svg('check','i s')} ${esc(sum)}` : `${doneN} z ${x.sets.length} · ${esc(sum)}`;
-    return `<article class="wex mini${fin ? ' alldone' : ' todo'}${x.skip ? ' skipped' : ''}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}"><div class="wex-h">${thumb(x.exId)}
+    const meta = fin ? `${svg('check','i s')} ${esc(sum)}` : `${doneN} z ${x.sets.length} · ${esc(sum)}`;
+    return `<article class="wex mini${fin ? ' alldone' : ' todo'}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}"><div class="wex-h">${thumb(x.exId)}
       <div><span class="nm">${esc(ex.name)}</span><div class="meta">${meta}</div></div>
-      <button class="btn sm" data-act="${x.skip ? 'wUnskip' : 'wOpenCard'}" data-i="${i}" data-wk="${x.key}">${x.skip ? 'Przywróć' : 'Pokaż'}</button><button class="iconbtn sm plain" data-act="wDelEx" data-i="${i}" data-wk="${x.key}" aria-label="Usuń ćwiczenie z treningu: ${esc(ex.name)}">${svg('trash','i s')}</button></div></article>`;
+      <button class="btn sm" data-act="wOpenCard" data-i="${i}" data-wk="${x.key}">Pokaż</button><button class="iconbtn sm plain" data-act="wDelEx" data-i="${i}" data-wk="${x.key}" aria-label="Usuń ćwiczenie z treningu: ${esc(ex.name)}">${svg('trash','i s')}</button></div></article>`;
   }
   let h = `${sp && sp.k === 0 ? `<div class="ss-wlbl">Superseria · robisz na zmianę, przerwa po rundzie</div>` : ''}<article class="wex ${i === cur ? 'cur' : ''} ${all ? 'alldone' : ''}${sp ? ' ss' + (sp.k < sp.n - 1 ? ' ss-link' : '') : ''}" id="wex-${x.key}">
     <div class="wex-h"><button class="iconbtn plain" style="width:auto;height:auto;padding:0" data-act="exInfo" data-id="${esc(x.exId)}" aria-label="Technika: ${esc(ex.name)}">${thumb(x.exId)}</button>
@@ -399,7 +399,7 @@ function buildSession(){
   // kolejność w zapisie = kolejność pierwszej odhaczonej serii (firstAt); starsze treningi w toku bez firstAt zostają w kolejności listy
   const ord = ACTIVE.ex.map((x, k) => ({x, k})).sort((a, b) => (a.x.firstAt ?? Infinity) - (b.x.firstAt ?? Infinity) || a.k - b.k).map(o => o.x);
   // n = liczba serii roboczych ćwiczenia w tym treningu (także niezrobionych, bez rozgrzewek): podpowiedź progresji odróżnia przerwany trening od kompletu
-  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' && !x.skip ? {n:workCount(x.sets)} : {}),
+  const ex = ord.map(x => ({exId:x.exId, name:getEx(x.exId).name, mode:x.mode, ...(x.wnote ? {note:x.wnote} : {}), ...(x.mode !== 'time' ? {n:workCount(x.sets)} : {}),
     sets:x.sets.filter(s => s.done).map(s => x.mode === 'time' ? {sec:Math.round(s.sec ?? 0), kg:s.kg || null, ...warmFlag(s)} : {reps:Math.round(s.reps ?? 0), kg:s.kg || null, ...(s.rir != null && !isWarm(s) ? {rir:s.rir} : {}), ...warmFlag(s)})})).filter(x => x.sets.length);
   // zawieszony trening: czas liczony do ostatniej serii, a nie do chwili zapisania (np. kilka dni później)
   const end = isStale() ? (ACTIVE.lastSetAt || ACTIVE.startedAt + STALE_MS) : Date.now();

@@ -233,13 +233,6 @@ function ytTick(){
 function ytToggle(){ if (!YP.ready){ ytStart(); return; } const st = YP.p.getPlayerState(); (st === 1 || st === 3) ? YP.p.pauseVideo() : YP.p.playVideo(); }
 
 /* ---------- mapa mięśni (sylwetka z przodu i z tyłu) ---------- */
-// nasze nazwy mięśni → obszary manekina (sufiks F/B = tylko przód / tylko tył)
-const MUSCLE_REGIONS = {
-  'klatka piersiowa':['chest'], 'barki':['delts'], 'biceps':['biceps'], 'triceps':['triceps'], 'przedramiona':['forearm'],
-  'brzuch':['abs','obliques'], 'czworogłowe uda':['quads'], 'przywodziciele':['adductors'], 'odwodziciele':['abductors'],
-  'pośladki':['glutes','abductors'], 'dwugłowe uda':['hamstrings'], 'łydki':['calves'], 'najszerszy grzbietu':['lats'],
-  'środek pleców':['midback','trapsB'], 'prostowniki grzbietu':['erectors'], 'kaptury':['traps'], 'szyja':['neck'],
-};
 const GROUP_MUSCLES = {'Klatka piersiowa':['klatka piersiowa'], 'Plecy':['najszerszy grzbietu','środek pleców'], 'Barki':['barki'],
   'Biceps':['biceps'], 'Triceps':['triceps'], 'Czworogłowe uda':['czworogłowe uda'], 'Dwugłowe uda':['dwugłowe uda'],
   'Pośladki i biodra':['pośladki'], 'Łydki':['łydki'], 'Brzuch':['brzuch']};

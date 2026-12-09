@@ -16,7 +16,6 @@ const PRESS = ['Opuszczanie', 'Wyciskanie'];
 const PULL = ['Przyciąganie', 'Opuszczanie'];
 const RAISE = ['Unoszenie', 'Opuszczanie'];
 const CURL = ['Uginanie', 'Opuszczanie'];
-const EXT = ['Prostowanie', 'Uginanie'];
 const angOf = v => Math.atan2(v[1], v[0]) * 180 / Math.PI;
 
 /* ---------- wspólne elementy sprzętu ---------- */

@@ -348,13 +348,6 @@ function templatePlans(t){
   return t.days.map(([day, items]) => ({id:uid(), name:(t.id.startsWith('fbw') ? day : t.name.replace(' · ', ' ') + ' · ' + day),
     items:items.filter(([id]) => EXMAP.has(id)).map(([id, n, reps, sec]) => ({...newItem(id), mode:sec ? 'time' : 'reps', sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, bReps:reps, kg:null})}))}));
 }
-function samplePlans(){
-  const mk = (exId, n, reps, kg, sec) => ({...newItem(exId), sets:Array.from({length:n}, () => sec ? {sec, kg:null} : {reps, bReps:reps, kg})});
-  return [
-    {id:uid(), name:'FBW A (przykład)', items:[mk('Barbell_Squat',3,8,40), mk('Barbell_Bench_Press_-_Medium_Grip',3,8,40), mk('Bent_Over_Barbell_Row',3,10,30), mk('Seated_Dumbbell_Press',3,10,12), mk('Plank',3,null,null,45)]},
-    {id:uid(), name:'FBW B (przykład)', items:[mk('Barbell_Deadlift',3,5,60), mk('Incline_Dumbbell_Press',3,10,16), mk('Dumbbell_Lunges',3,10,10), mk('Wide-Grip_Lat_Pulldown',3,10,40), mk('Hanging_Leg_Raise',3,12,null)]},
-  ];
-}
 
 /* ---------- sugerowana kolejność ćwiczeń ----------
    Poziomy: dynamiczne i wielostawowe (0–28), izolowane na duże partie (30), na małe partie (40, 42), brzuch, kondycja, cardio.

@@ -270,8 +270,6 @@ main{padding-block:2px 28px}
 
 /* plany */
 .plan{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.plan-h{display:flex;align-items:center;gap:8px;padding:12px 14px}
-.plan-h h3{font-family:var(--f-display);font-weight:800;font-size:24px;line-height:1;text-transform:uppercase;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
 .dayrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
 .dayrow .dn{font-weight:700}
 .plan > .dayrow:first-child,.day > .item:first-child{border-top:0}
@@ -292,8 +290,6 @@ main{padding-block:2px 28px}
 .sw-del .i{stroke:#fff}
 @media (prefers-reduced-motion: reduce){.sw > .sw-in{transition:none}}
 .day{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:4px 14px 14px}
-.day-h{display:flex;gap:6px;align-items:center;padding-block:10px}
-.day-h .input{font-weight:700}
 .item{border-top:1px solid var(--line)}
 .item.ss{box-shadow:inset 4px 0 0 var(--accent);padding-left:8px}
 .item.ss:not(.ss-a){border-top:1px dashed var(--line)}
@@ -369,8 +365,7 @@ main{padding-block:2px 28px}
 .wex.mini{padding-top:10px;padding-bottom:10px}
 .wex.mini .wex-h{align-items:center}
 .wex.mini .meta{display:flex;align-items:center;gap:4px;color:var(--good);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wex.mini.skipped .meta,.wex.mini.todo .meta{color:var(--muted)}
-.wex.mini.skipped .nm{text-decoration:line-through}
+.wex.mini.todo .meta{color:var(--muted)}
 .last{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .cal{display:grid;gap:8px}
 .sum-lead{margin:0;font-weight:600}

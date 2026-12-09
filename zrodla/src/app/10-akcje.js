@@ -190,7 +190,6 @@ const ACT = {
   openTemplates(){ openSheet({type:'templates'}); },
   tplAdd(el){ const t = TEMPLATES.find(q => q.id === el.dataset.id); if (!t) return; const ps = templatePlans(t); S.plans.push(...ps); commit(); clearSheets(); renderSheet(); ui.planId = null;
     if (location.hash !== '#trening') setHash('trening'); else render(); scrollTo(0, 0); toast(`Dodano ${ps.length} ${pl(ps.length, 'plan', 'plany', 'planów')}: ${t.name}. Wpisz swoje ciężary w edycji planu.`); },
-  loadSample(){ S.plans.push(...samplePlans()); commit(); toast('Dodano plany „FBW A” i „FBW B”. Dopasuj ciężary w edycji planu.'); },
   planMove(el){ const p = planById(el.dataset.plan); move(S.plans, S.plans.indexOf(p), +el.dataset.dir); commit(); },
   editPlan(el){ ui.planId = el.dataset.plan; ui.openItem = null; if (ui.tab !== 'plany') setHash('plany'); else render(); scrollTo(0, 0); },
   closePlan(){ ui.planId = null; render(); },
@@ -549,7 +548,6 @@ const ACT = {
     if (ui.wOpen) grp.forEach(y => delete ui.wOpen[y.key]);
     saveActive(); renderWorkout(); toast(getEx(x.exId).name + ': przesunięte, teraz ' + getEx(next[0].exId).name + '.');
   },
-  wUnskip(el){ const x = ACTIVE.ex[+el.dataset.i]; delete x.skip; saveActive(); renderWorkout(); },
   wSS(el){ const x = ACTIVE.ex[+el.dataset.i]; x.ssNext = !x.ssNext; ui.wMenu = null; saveActive(); renderWorkout(); },
   wSwap(el){ const x = ACTIVE.ex[+el.dataset.i]; ui.wMenu = null; openSheet({type:'swap', ctx:'w', key:x.key, exId:x.exId}); },
   itemSwap(el){ const {p, it} = itemRef(el); openSheet({type:'swap', ctx:'p', plan:p.id, item:it.id, exId:it.exId}); },
