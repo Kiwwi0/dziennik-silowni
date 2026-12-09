@@ -181,7 +181,7 @@ function wCard(x, i, cur, curR){
   const rec = last ? recordFor(x.exId, x.mode) : null;
   if (last) h += `<div class="last">Ostatni trening: ${fmtDate(last.date)}${rec ? ` · rekord: <b>${esc(recText(rec, x.mode, isBW(x.exId)))}</b>` : ''}${last.sets.length < whole.sets.length ? ` · wszystkie serie: ${esc(whole.sets.map(q => setShort(q, whole.mode, isBW(x.exId))).join(', '))}` : ''}${whole.note ? ` · <i>„${esc(whole.note)}”</i>` : ''}</div>`;
   h += progHint(x, i, last);
-  h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
+  h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span${kgLabel(x.exId, 'kg') !== 'kg' ? ' class="hd-wrap"' : ''}>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
   let wn = 0;   // F2: numer serii roboczej (rozgrzewki mają „R” i nie zajmują numeru)
   x.sets.forEach((s, j) => {
     const f = t ? 'sec' : 'reps'; const running = W && W.i === i && W.j === j; const warm = isWarm(s); if (!warm) wn++;
