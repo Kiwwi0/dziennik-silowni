@@ -477,6 +477,8 @@ main{padding-block:2px 28px}
 .srow{display:grid;grid-template-columns:22px minmax(0,1fr) 60px 64px 50px;gap:6px;align-items:center}
 .srow.head{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;color:var(--muted)}
 .srow.head span:nth-child(n+3){text-align:center}
+/* długi podpis kolumny ciężaru („kg (jedna hantla)”) zawija się w 2 wiersze zamiast nachodzić na „Powt.” */
+.srow.head .hd-wrap{white-space:normal;line-height:1.15;overflow-wrap:anywhere}
 .srow .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 /* F2: seria rozgrzewkowa – numer serii to przycisk (stuknięcie: R <-> numer); w treningu pole dotyku 44 × 44 px bez zabierania miejsca kolumnie celu:
    kolumna numeru zostaje 22 px, przycisk wystaje 17 px w lewo (w odstęp karty) i w odstęp po prawej (6 px), numer jest wyśrodkowany w kolumnie (padding-left) */

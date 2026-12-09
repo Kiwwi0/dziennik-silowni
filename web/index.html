@@ -499,6 +499,8 @@ main{padding-block:2px 28px}
 .srow{display:grid;grid-template-columns:22px minmax(0,1fr) 60px 64px 50px;gap:6px;align-items:center}
 .srow.head{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;color:var(--muted)}
 .srow.head span:nth-child(n+3){text-align:center}
+/* długi podpis kolumny ciężaru („kg (jedna hantla)”) zawija się w 2 wiersze zamiast nachodzić na „Powt.” */
+.srow.head .hd-wrap{white-space:normal;line-height:1.15;overflow-wrap:anywhere}
 .srow .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 /* F2: seria rozgrzewkowa – numer serii to przycisk (stuknięcie: R <-> numer); w treningu pole dotyku 44 × 44 px bez zabierania miejsca kolumnie celu:
    kolumna numeru zostaje 22 px, przycisk wystaje 17 px w lewo (w odstęp karty) i w odstęp po prawej (6 px), numer jest wyśrodkowany w kolumnie (padding-left) */
@@ -5609,7 +5611,7 @@ function wCard(x, i, cur, curR){
   const rec = last ? recordFor(x.exId, x.mode) : null;
   if (last) h += `<div class="last">Ostatni trening: ${fmtDate(last.date)}${rec ? ` · rekord: <b>${esc(recText(rec, x.mode, isBW(x.exId)))}</b>` : ''}${last.sets.length < whole.sets.length ? ` · wszystkie serie: ${esc(whole.sets.map(q => setShort(q, whole.mode, isBW(x.exId))).join(', '))}` : ''}${whole.note ? ` · <i>„${esc(whole.note)}”</i>` : ''}</div>`;
   h += progHint(x, i, last);
-  h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
+  h += `<div class="sets"><div class="srow head"><span>#</span><span>${last ? 'Cel · ostatnio' : 'Cel'}</span><span${kgLabel(x.exId, 'kg') !== 'kg' ? ' class="hd-wrap"' : ''}>${kgLabel(x.exId, 'kg')}</span><span>${t ? 'Sek.' : 'Powt.'}</span><span></span></div>`;
   let wn = 0;   // F2: numer serii roboczej (rozgrzewki mają „R” i nie zajmują numeru)
   x.sets.forEach((s, j) => {
     const f = t ? 'sec' : 'reps'; const running = W && W.i === i && W.j === j; const warm = isWarm(s); if (!warm) wn++;
